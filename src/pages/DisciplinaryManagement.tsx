@@ -19,8 +19,13 @@ import {
   Calendar, 
   Edit, 
   Eye,
-  Loader2
+  Loader2,
+  MessageSquare,
+  Send
 } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { Concern } from '@/types/database.types';
 import { db } from '@/services/supabase/database';
 import { useToast } from '@/hooks/use-toast';
 
@@ -28,6 +33,11 @@ const DisciplinaryManagement = () => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [incidents, setIncidents] = useState<any[]>([]);
+  const [concerns, setConcerns] = useState<Concern[]>([]);
+  const [loadingConcerns, setLoadingConcerns] = useState(true);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [statusDrafts, setStatusDrafts] = useState<Record<string, Concern['status']>>({});
+  const [savingConcernId, setSavingConcernId] = useState<string | null>(null);
   const { user } = useAuth();
   const canDecide = ['admin', 'principal'].includes(user?.role ?? '');
 
@@ -87,15 +97,56 @@ const DisciplinaryManagement = () => {
     }
   }, []);
 
+  const loadConcerns = useCallback(async () => {
+    try {
+      const data = await db.getConcerns();
+      setConcerns(data || []);
+    } catch (err) {
+      console.error('Failed to load concerns:', err);
+      setConcerns([]);
+    } finally {
+      setLoadingConcerns(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadIncidents();
-  }, [loadIncidents]);
+    loadConcerns();
+  }, [loadIncidents, loadConcerns]);
 
   useRealtimeSubscription({
     table: 'disciplinary_incidents',
     onChange: loadIncidents,
     onReconnect: loadIncidents,
   });
+
+  useRealtimeSubscription({
+    table: 'concerns',
+    onChange: loadConcerns,
+    onReconnect: loadConcerns,
+  });
+
+  const handleConcernUpdate = async (concern: Concern) => {
+    const nextStatus = statusDrafts[concern.id] || concern.status;
+    const notes = (replyDrafts[concern.id] ?? concern.resolution_notes ?? '').trim();
+    setSavingConcernId(concern.id);
+    try {
+      await db.updateConcernStatus(concern.id, nextStatus, notes || undefined);
+      toast({
+        title: 'Concern updated',
+        description: `Status set to ${nextStatus}${notes ? ' with reply sent to submitter' : ''}.`,
+      });
+      await loadConcerns();
+    } catch (err: any) {
+      toast({
+        title: 'Update failed',
+        description: err?.message || 'Could not update concern.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingConcernId(null);
+    }
+  };
 
   const handleIncidentReported = async (newIncident: any) => {
     const sb: any = supabase;
@@ -166,7 +217,7 @@ const DisciplinaryManagement = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6">
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-foreground mb-2">Disciplinary Management</h1>
@@ -174,10 +225,19 @@ const DisciplinaryManagement = () => {
         </div>
 
         <Tabs defaultValue="incidents" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="incidents" className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4" />
               <span className="hidden sm:inline">Incidents</span>
+            </TabsTrigger>
+            <TabsTrigger value="concerns" className="flex items-center gap-2">
+              <MessageSquare className="h-4 w-4" />
+              <span className="hidden sm:inline">Concerns</span>
+              {concerns.filter(c => c.status === 'Pending' || c.status === 'In Progress').length > 0 && (
+                <Badge variant="destructive" className="ml-1 h-5 px-1.5 text-[10px]">
+                  {concerns.filter(c => c.status === 'Pending' || c.status === 'In Progress').length}
+                </Badge>
+              )}
             </TabsTrigger>
             <TabsTrigger value="reports" className="flex items-center gap-2">
               <FileText className="h-4 w-4" />
@@ -284,6 +344,103 @@ const DisciplinaryManagement = () => {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="concerns" className="mt-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Parent &amp; Student Concerns</CardTitle>
+                <CardDescription>Review submitted concerns and send administrative replies</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loadingConcerns ? (
+                  <div className="flex justify-center items-center py-8">
+                    <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : concerns.length === 0 ? (
+                  <div className="py-12 text-center text-sm text-muted-foreground border rounded-lg">
+                    <MessageSquare className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
+                    <p className="text-base font-semibold text-foreground/80">No Concerns Submitted</p>
+                    <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                      Concerns and inquiries submitted by parents or students will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {concerns.map((c) => {
+                      const currentStatus = statusDrafts[c.id] || c.status;
+                      const currentReply = replyDrafts[c.id] ?? c.resolution_notes ?? '';
+                      return (
+                        <div key={c.id} className="border rounded-lg p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h3 className="font-semibold">{c.subject}</h3>
+                              <p className="text-xs text-muted-foreground">
+                                From: {c.is_anonymous ? 'Anonymous' : (c.user_name || c.student_name || 'Parent / Student')} •{' '}
+                                <span className="capitalize">{c.concern_type || 'General'}</span> •{' '}
+                                Priority: <span className="capitalize">{c.priority}</span> •{' '}
+                                {new Date(c.created_at || Date.now()).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <Badge variant={c.status === 'Resolved' ? 'secondary' : c.status === 'Pending' ? 'destructive' : 'default'}>
+                              {c.status}
+                            </Badge>
+                          </div>
+
+                          <p className="text-sm text-foreground/90 whitespace-pre-line">{c.description}</p>
+
+                          {c.resolution_notes && (
+                            <div className="p-3 rounded-md bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs">
+                              <p className="font-semibold text-emerald-700 dark:text-emerald-400">Current Reply</p>
+                              <p className="mt-0.5 whitespace-pre-line">{c.resolution_notes}</p>
+                            </div>
+                          )}
+
+                          {canDecide && (
+                            <div className="pt-2 border-t space-y-2">
+                              <Textarea
+                                rows={2}
+                                placeholder="Write an administrative reply to the parent/student..."
+                                value={currentReply}
+                                onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                              />
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Select
+                                  value={currentStatus}
+                                  onValueChange={(val) => setStatusDrafts((prev) => ({ ...prev, [c.id]: val as Concern['status'] }))}
+                                >
+                                  <SelectTrigger className="w-44 h-8 text-xs">
+                                    <SelectValue placeholder="Status" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="Pending">Pending</SelectItem>
+                                    <SelectItem value="In Progress">In Progress</SelectItem>
+                                    <SelectItem value="Resolved">Resolved</SelectItem>
+                                    <SelectItem value="Dismissed">Dismissed</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                <Button
+                                  size="sm"
+                                  disabled={savingConcernId === c.id}
+                                  onClick={() => handleConcernUpdate(c)}
+                                >
+                                  {savingConcernId === c.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                                  ) : (
+                                    <Send className="h-3.5 w-3.5 mr-1.5" />
+                                  )}
+                                  Save &amp; Reply
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>

@@ -66,11 +66,11 @@ export default function SportsManagement() {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [events, teams]);
 
-  if (loading) return <div className="min-h-screen bg-background"><Navigation showBackButton backUrl="/dashboard" backLabel="Back to Dashboard" /><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></div>;
+  if (loading) return <div className="min-h-screen bg-background"><Navigation /><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></div>;
 
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6 space-y-6">
         <div><h1 className="text-3xl font-bold">Sports &amp; activities</h1><p className="text-muted-foreground">Events, teams and participation.</p></div>
         {error && <p className="text-sm text-destructive flex items-center gap-1"><AlertTriangle className="h-4 w-4" />{error}</p>}

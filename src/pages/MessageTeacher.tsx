@@ -83,7 +83,10 @@ const MessageTeacher = () => {
       }
 
       const allProfiles = await db.getAllProfiles();
-      const teacherProfiles = allProfiles.filter(p => p.role === 'teacher');
+      let teacherProfiles: Array<{ id: string; name: string; department?: string }> = allProfiles.filter(p => p.role === 'teacher');
+      if (teacherProfiles.length === 0) {
+        teacherProfiles = await db.getTeachersDirectory();
+      }
 
       let resolvedTeachers: TeacherItem[] = [];
 
@@ -191,15 +194,19 @@ const MessageTeacher = () => {
         throw new Error('Failed to deliver message via database.');
       }
 
-      // Real-time notification dispatch to recipient
-      await db.createNotification({
-        user_id: teacher.id,
-        title: `Message from ${user.name}: ${subject.trim()}`,
-        message: `${message.trim().slice(0, 100)}`,
-        type: 'info',
-        priority: 'high',
-        is_read: false
-      });
+      // Real-time notification dispatch to recipient (best-effort under RLS)
+      try {
+        await db.createNotification({
+          user_id: teacher.id,
+          title: `Message from ${user.name}: ${subject.trim()}`,
+          message: `${message.trim().slice(0, 100)}`,
+          type: 'info',
+          priority: 'high',
+          is_read: false
+        });
+      } catch (notifErr) {
+        console.warn('Teacher notification note:', notifErr);
+      }
 
       toast({
         title: "Message sent successfully",

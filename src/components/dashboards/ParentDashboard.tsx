@@ -28,11 +28,13 @@ import {
   GraduationCap,
   Bus,
   MapPin,
-  Navigation
+  Navigation,
+  Building
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { matchesCourseAndSemester } from '@/constants/courses';
 import { Profile, StudentFee, FeeReceipt, ExamResult, TimetableSlot, ExamSchedule, Assignment } from '@/types/database.types';
 
 // Sub-components
@@ -53,6 +55,7 @@ import { ParentAnnouncementsView } from '@/components/parent/ParentAnnouncements
 import { ParentNotificationsView } from '@/components/parent/ParentNotificationsView';
 import { ParentContactCollegeView } from '@/components/parent/ParentContactCollegeView';
 import { ParentSettingsView } from '@/components/parent/ParentSettingsView';
+import { ParentHostelView } from '@/components/parent/ParentHostelView';
 
 export function ParentDashboard() {
   const { user } = useAuth();
@@ -67,11 +70,12 @@ export function ParentDashboard() {
   const [selectedChildId, setSelectedChildId] = useState<string>('');
 
   // Child metrics state (synced with active child)
-  const [attendanceRate, setAttendanceRate] = useState<number>(88);
+  const [attendanceRate, setAttendanceRate] = useState<number>(0);
   const [examResults, setExamResults] = useState<ExamResult[]>([]);
   const [pendingFeeAmount, setPendingFeeAmount] = useState<number>(0);
   const [upcomingExamsCount, setUpcomingExamsCount] = useState<number>(0);
   const [pendingAssignmentsCount, setPendingAssignmentsCount] = useState<number>(0);
+  const [transportAssignment, setTransportAssignment] = useState<any | null>(null);
 
   // Load all verified linked children for authenticated parent
   const loadLinkedChildren = useCallback(async () => {
@@ -123,13 +127,22 @@ export function ParentDashboard() {
     if (!activeChild?.id) return;
 
     try {
-      const [attendance, results, fees, schedules, assignments] = await Promise.all([
+      const [attendance, results, fees, allSchedules, assignments, tele] = await Promise.all([
         db.getStudentAttendance(activeChild.id),
         db.getExamResults(activeChild.id),
         db.getStudentFees(activeChild.id),
-        db.getExamSchedules({ className: activeChild.class_name || 'Semester 1' }),
-        db.getAssignments(activeChild.class_name || 'Semester 1'),
+        db.getExamSchedules(),
+        db.getAssignments({
+          className: activeChild.class_name || 'Semester 1',
+          department: activeChild.department || '',
+          studentId: activeChild.id,
+        }),
+        db.getChildTelemetry(activeChild.id),
       ]);
+
+      const schedules = (allSchedules || []).filter((s) =>
+        matchesCourseAndSemester(s.class_name, activeChild.department, activeChild.class_name)
+      );
 
       // Calculate attendance rate
       if (attendance && attendance.length > 0) {
@@ -141,14 +154,15 @@ export function ParentDashboard() {
       }
 
       setExamResults(results || []);
-      const totalF = (fees || []).reduce((sum, f) => sum + Number((f as any).total_due ?? (f as any).amount ?? 0), 0);
+      const totalF = (fees || []).reduce((sum, f) => sum + Number((f as any).total_due ?? 0), 0);
       setPendingFeeAmount(totalF > 0 ? totalF : 0);
-      setUpcomingExamsCount((schedules || []).length);
+      setUpcomingExamsCount(schedules.length);
       setPendingAssignmentsCount((assignments || []).length);
+      setTransportAssignment(tele?.transport_assignment || null);
     } catch (err) {
       console.warn('Failed to load active child metrics:', err);
     }
-  }, [activeChild?.id, activeChild?.class_name]);
+  }, [activeChild?.id, activeChild?.class_name, activeChild?.department]);
 
   useEffect(() => {
     loadActiveChildData();
@@ -176,6 +190,7 @@ export function ParentDashboard() {
     { id: 'fees', label: 'Fees & Receipts', icon: CreditCard },
     { id: 'transit', label: 'Ward Transit & Bus', icon: Bus },
     { id: 'assignments', label: 'Assignments', icon: BookOpen },
+    { id: 'hostel', label: 'Hostel', icon: Building },
     { id: 'announcements', label: 'Announcements', icon: Bell },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'contact', label: 'Contact College', icon: Phone },
@@ -507,10 +522,10 @@ export function ParentDashboard() {
             <div>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Bus className="h-5 w-5 text-primary" />
-                Campus Bus & Transit — {activeChild.name}
+                Campus Bus &amp; Transit — {activeChild.name}
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Real-time transport telematics, driver verification, and route stops
+                Assigned college transport route and driver details
               </CardDescription>
             </div>
             <Button size="sm" onClick={() => window.location.href = '/track-bus'}>
@@ -519,54 +534,41 @@ export function ParentDashboard() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 bg-muted/40 rounded-lg">
-                <span className="text-xs text-muted-foreground block">Assigned Fleet Vehicle</span>
-                <span className="font-bold text-sm text-foreground">TN-38-AD-1001 (Bus #01)</span>
-                <span className="text-xs text-emerald-600 block mt-0.5">● Active on Schedule</span>
+            {!transportAssignment?.vehicle ? (
+              <div className="p-8 text-center text-sm text-muted-foreground border rounded-xl">
+                No campus bus route is currently assigned to {activeChild.name}.
               </div>
-              <div className="p-3 bg-muted/40 rounded-lg">
-                <span className="text-xs text-muted-foreground block">Current Location / Stop</span>
-                <span className="font-semibold text-sm text-foreground">Gandhipuram Central Bus Bay</span>
-                <span className="text-xs text-muted-foreground block mt-0.5">ETA: 8 mins to next stop</span>
-              </div>
-              <div className="p-3 bg-muted/40 rounded-lg">
-                <span className="text-xs text-muted-foreground block">Driver Contact</span>
-                <span className="font-semibold text-sm text-foreground">College Transport Driver</span>
-                <a href="tel:+919876543218" className="text-xs text-primary font-medium hover:underline block mt-0.5">
-                  📞 +91 98765 43218
-                </a>
-              </div>
-            </div>
-
-            <div className="border rounded-lg p-4 bg-card">
-              <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-primary" />
-                Transit Stops Timeline
-              </h4>
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between p-2 rounded bg-muted/30">
-                  <span className="font-medium">1. Coimbatore Railway Junction</span>
-                  <Badge variant="outline" className="text-emerald-700 bg-emerald-50">Completed (07:15 AM)</Badge>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 bg-muted/40 rounded-lg">
+                  <span className="text-xs text-muted-foreground block">Assigned Fleet Vehicle</span>
+                  <span className="font-bold text-sm text-foreground">
+                    {transportAssignment.vehicle.vehicle_number || 'Assigned Bus'}
+                    {transportAssignment.vehicle.route_name ? ` (${transportAssignment.vehicle.route_name})` : ''}
+                  </span>
+                  <span className="text-xs text-emerald-600 block mt-0.5 capitalize">
+                    ● {transportAssignment.vehicle.status || 'Active'}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between p-2 rounded bg-muted/30">
-                  <span className="font-medium">2. Gandhipuram Central Bus Stand</span>
-                  <Badge variant="outline" className="text-emerald-700 bg-emerald-50">Completed (07:30 AM)</Badge>
+                <div className="p-3 bg-muted/40 rounded-lg">
+                  <span className="text-xs text-muted-foreground block">Assigned Boarding Stop</span>
+                  <span className="font-semibold text-sm text-foreground">
+                    {transportAssignment.stop_name || transportAssignment.pickup_point || 'Main Campus Stop'}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between p-2 rounded bg-muted/30">
-                  <span className="font-medium">3. Lakshmi Mills Junction</span>
-                  <Badge variant="outline" className="text-emerald-700 bg-emerald-50">Completed (07:45 AM)</Badge>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded bg-blue-50/70 border border-blue-200 dark:bg-blue-950/40">
-                  <span className="font-semibold text-primary">4. Peelamedu Hope College Stop</span>
-                  <Badge className="bg-primary text-white">Current Stop (08:00 AM)</Badge>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded bg-muted/30">
-                  <span className="font-medium">5. Campus Bay</span>
-                  <Badge variant="outline">Upcoming (08:25 AM)</Badge>
+                <div className="p-3 bg-muted/40 rounded-lg">
+                  <span className="text-xs text-muted-foreground block">Driver Contact</span>
+                  <span className="font-semibold text-sm text-foreground">
+                    {transportAssignment.vehicle.driver_name || 'Transport Driver'}
+                  </span>
+                  {transportAssignment.vehicle.driver_phone && (
+                    <a href={`tel:${transportAssignment.vehicle.driver_phone}`} className="text-xs text-primary font-medium hover:underline block mt-0.5">
+                      {transportAssignment.vehicle.driver_phone}
+                    </a>
+                  )}
                 </div>
               </div>
-            </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -574,9 +576,14 @@ export function ParentDashboard() {
       {activeTab === 'assignments' && activeChild && (
         <ParentAssignmentsView
           className={activeChild.class_name || 'Semester 1'}
+          department={activeChild.department || ''}
           studentId={activeChild.id}
           studentName={activeChild.name}
         />
+      )}
+
+      {activeTab === 'hostel' && (
+        <ParentHostelView linkedChildren={linkedChildren} parentId={user?.id} />
       )}
 
       {activeTab === 'announcements' && (
@@ -593,6 +600,7 @@ export function ParentDashboard() {
           studentName={activeChild.name}
           studentId={activeChild.id}
           className={activeChild.class_name || 'Semester 1'}
+          department={activeChild.department || ''}
           parentId={user?.id}
         />
       )}

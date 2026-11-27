@@ -38,7 +38,7 @@ flowchart TD
     A["Admin / Receptionist Uploads CSV or Enters Details"] --> B["Validate File Structure & Email Formats"]
     B --> C["Match Student ID against Official 'profiles' Records"]
     C -->|Student ID Missing| D["Flag Row as Error & Add to Error Ledger"]
-    C -->|Student ID Valid| E["Check for Existing Supabase Auth Account"]
+    C -->|Student ID Valid| E["Check for Existing Supabase Total Account"]
     E -->|Account Exists| F["Reuse Existing User ID / Skip Creation"]
     E -->|Account New| G["Create Supabase Auth User with Provided Initial Password"]
     G --> H["Update 'profiles' Record with Auth UID"]

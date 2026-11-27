@@ -85,7 +85,7 @@ export default function AlumniManagement() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6">
         <div className="space-y-6">
           <div className="flex items-center justify-between">

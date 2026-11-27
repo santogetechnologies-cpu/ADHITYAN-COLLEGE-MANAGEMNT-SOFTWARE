@@ -9,12 +9,14 @@ import { Assignment, AssignmentSubmission } from '@/types/database.types';
 
 interface ParentAssignmentsViewProps {
   className: string;
+  department?: string;
   studentId: string;
   studentName: string;
 }
 
 export function ParentAssignmentsView({
   className,
+  department,
   studentId,
   studentName,
 }: ParentAssignmentsViewProps) {
@@ -28,7 +30,7 @@ export function ParentAssignmentsView({
     setLoading(true);
     try {
       const [asgData, subData] = await Promise.all([
-        db.getAssignments(className || 'Semester 1'),
+        db.getAssignments({ className: className || 'Semester 1', department, studentId }),
         db.getAssignmentSubmissions(studentId),
       ]);
       setAssignments(asgData || []);
@@ -38,7 +40,7 @@ export function ParentAssignmentsView({
     } finally {
       setLoading(false);
     }
-  }, [className, studentId]);
+  }, [className, department, studentId]);
 
   useEffect(() => {
     loadAssignmentsAndSubmissions();

@@ -7,13 +7,15 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertTriangle, CalendarPlus, FilePlus2, Loader2, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, FilePlus2, FileSpreadsheet, Loader2, Trash2 } from 'lucide-react';
+import { BulkExamImportDialog } from './BulkExamImportDialog';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { examService, type ExamItem, type ExamScheduleItem } from '@/services/examService';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
-import { OFFICIAL_COURSES } from '@/constants/courses';
+import { OFFICIAL_COURSES, getCourseSemesters } from '@/constants/courses';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { askConfirm, askText } from '@/lib/dialogs';
 
 const sb: any = supabase;   // generated typings in this repo do not resolve update payloads
@@ -37,9 +39,21 @@ export const ExamScheduling = () => {
 
   const [examOpen, setExamOpen] = useState(false);
   const [paperOpen, setPaperOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ex, setEx] = useState({ name: '', term: '', academic_year: '', start_date: '', end_date: '', course: '', semester: '', exam_category: '' });
-  const [pp, setPp] = useState({ exam_id: '', class_name: '', subject: '', subject_code: '', room: '', exam_date: '', start_time: '09:00', end_time: '12:00', max_marks: '100', passing_marks: '40', credits: '' });
+  const { courses: collegeCourses } = useCollegeCourses();
+  const availableCourses = collegeCourses.length > 0 ? collegeCourses : OFFICIAL_COURSES;
+  const [pp, setPp] = useState({ exam_id: '', course: '', semester: '', subject: '', subject_code: '', room: '', exam_date: '', start_time: '09:00', end_time: '12:00', max_marks: '100', passing_marks: '40', credits: '' });
+
+  const availableSemestersForPaper = useMemo(() => {
+    if (!pp.course) return [];
+    const found = availableCourses.find((c) => c.name === pp.course);
+    if (found && found.durationYears) {
+      return Array.from({ length: found.durationYears * 2 }, (_, i) => `Semester ${i + 1}`);
+    }
+    return getCourseSemesters(pp.course);
+  }, [pp.course, availableCourses]);
 
   const load = useCallback(async () => {
     try {
@@ -79,10 +93,11 @@ export const ExamScheduling = () => {
 
   const createPaper = async () => {
     const max = Number(pp.max_marks); const pass = Number(pp.passing_marks);
-    if (!pp.exam_id || !pp.class_name || !pp.subject.trim() || !pp.exam_date) {
-      toast({ title: 'Incomplete details', description: 'Choose the examination, class, subject and date.', variant: 'destructive' });
+    if (!pp.exam_id || !pp.course || !pp.semester || !pp.subject.trim() || !pp.exam_date) {
+      toast({ title: 'Incomplete details', description: 'Choose the examination, course, semester, subject and date.', variant: 'destructive' });
       return;
     }
+    const targetClassName = `${pp.course} (${pp.semester})`;
     if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(pass) || pass < 0 || pass > max) {
       toast({ title: 'Check the marks', description: 'Maximum marks must be above zero and passing marks cannot exceed it.', variant: 'destructive' });
       return;
@@ -90,10 +105,10 @@ export const ExamScheduling = () => {
     setBusy(true);
     try {
       await examService.createSchedule({
-        exam_id: pp.exam_id, class_name: pp.class_name, subject: pp.subject.trim(), subject_code: pp.subject_code.trim() || undefined,
+        exam_id: pp.exam_id, class_name: targetClassName, subject: pp.subject.trim(), subject_code: pp.subject_code.trim() || undefined,
         room: pp.room.trim() || undefined, exam_date: pp.exam_date, start_time: pp.start_time, end_time: pp.end_time, max_marks: max, passing_marks: pass, credits: pp.credits ? Number(pp.credits) : null,
       });
-      toast({ title: 'Paper scheduled', description: `${pp.subject} · ${pp.class_name} · ${pp.exam_date}` });
+      toast({ title: 'Paper scheduled', description: `${pp.subject} · ${targetClassName} · ${pp.exam_date}` });
       setPaperOpen(false);
       setPp((p) => ({ ...p, subject: '', subject_code: '' }));
       await load();
@@ -135,8 +150,9 @@ export const ExamScheduling = () => {
           <p className="text-muted-foreground">Create an examination, add its papers, then publish the timetable to students.</p>
         </div>
         {canManage && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setExamOpen(true)}><FilePlus2 className="h-4 w-4 mr-2" /> New examination</Button>
+            <Button variant="outline" onClick={() => setBulkImportOpen(true)}><FileSpreadsheet className="h-4 w-4 mr-2" /> Bulk Exam Import</Button>
             <Button onClick={() => { setPp((p) => ({ ...p, exam_id: p.exam_id || exams[0]?.id || '' })); setPaperOpen(true); }} disabled={exams.length === 0}>
               <CalendarPlus className="h-4 w-4 mr-2" /> Add paper
             </Button>
@@ -223,13 +239,50 @@ export const ExamScheduling = () => {
                 <SelectContent>{exams.map((e) => <SelectItem key={e.id} value={e.id}>{e.title} · {e.academic_year}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5 col-span-2">
-              <Label className="text-xs font-semibold">Class / programme *</Label>
-              <Select value={pp.class_name} onValueChange={(v) => setPp({ ...pp, class_name: v })}>
-                <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
-                <SelectContent>{OFFICIAL_COURSES.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}</SelectContent>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Course *</Label>
+              <Select
+                value={pp.course}
+                onValueChange={(courseVal) => {
+                  const found = availableCourses.find((c) => c.name === courseVal);
+                  const sems = found?.durationYears
+                    ? Array.from({ length: found.durationYears * 2 }, (_, i) => `Semester ${i + 1}`)
+                    : getCourseSemesters(courseVal);
+                  setPp({
+                    ...pp,
+                    course: courseVal,
+                    semester: sems.includes(pp.semester) ? pp.semester : (sems[0] || 'Semester 1'),
+                  });
+                }}
+              >
+                <SelectTrigger><SelectValue placeholder="Choose course" /></SelectTrigger>
+                <SelectContent>
+                  {availableCourses.map((c) => (
+                    <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Semester *</Label>
+              <Select
+                value={pp.semester}
+                onValueChange={(semVal) => setPp({ ...pp, semester: semVal })}
+                disabled={!pp.course}
+              >
+                <SelectTrigger><SelectValue placeholder={pp.course ? 'Choose semester' : 'Select course first'} /></SelectTrigger>
+                <SelectContent>
+                  {availableSemestersForPaper.map((sem) => (
+                    <SelectItem key={sem} value={sem}>{sem}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {pp.course && pp.semester && (
+              <div className="col-span-2 text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2.5 py-1.5 font-medium">
+                Assigned strictly to: <strong>{pp.course} ({pp.semester})</strong>
+              </div>
+            )}
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Subject *</Label><Input value={pp.subject} onChange={(e) => setPp({ ...pp, subject: e.target.value })} maxLength={120} /></div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Subject code</Label><Input value={pp.subject_code} onChange={(e) => setPp({ ...pp, subject_code: e.target.value })} maxLength={20} className="font-mono" /></div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Date *</Label><Input type="date" value={pp.exam_date} onChange={(e) => setPp({ ...pp, exam_date: e.target.value })} /></div>
@@ -243,6 +296,16 @@ export const ExamScheduling = () => {
           <DialogFooter><Button variant="outline" onClick={() => setPaperOpen(false)} disabled={busy}>Cancel</Button><Button onClick={createPaper} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}Schedule paper</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* bulk exam import */}
+      <BulkExamImportDialog
+        open={bulkImportOpen}
+        onOpenChange={setBulkImportOpen}
+        availableCourses={availableCourses}
+        existingExams={exams}
+        existingSchedules={papers}
+        onSuccess={load}
+      />
     </div>
   );
 };

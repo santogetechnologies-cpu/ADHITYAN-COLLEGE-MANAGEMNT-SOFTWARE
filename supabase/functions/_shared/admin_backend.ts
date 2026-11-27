@@ -39,6 +39,7 @@ const ACTION_ROLES: Record<string, string[]> = {
   create_concern: [...KNOWN_ROLES],
   get_parent_student_links: ["parent", ...ADMISSION_ROLES],
   get_child_telemetry: ["parent", "student", ...STAFF_STUDENT_VIEWERS],
+  list_teachers: [...KNOWN_ROLES],
   // teaching
   create_assignment: TEACHER_ROLES, record_attendance: TEACHER_ROLES, submit_marks: TEACHER_ROLES,
   // finance
@@ -265,13 +266,19 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           }
         }
 
-        // Fetch student profile, attendance, fees, receipts, and exam results
-        const [profRes, attRes, feesRes, recRes, resultsRes] = await Promise.all([
+        // Fetch student profile, attendance, fees, receipts, exam results, assignments, hall tickets, concerns, teachers & transport
+        const [profRes, attRes, feesRes, recRes, resultsRes, asgRes, subRes, htRes, concRes, teachRes, transRes] = await Promise.all([
           supabaseAdmin.from('profiles').select('id, name, email, role, roll_number, student_id, class_name, department, phone, avatar_url, status').eq('id', studentId).maybeSingle(),
-          supabaseAdmin.from('student_attendance_records').select('*').eq('student_id', studentId).order('created_at', { ascending: false }),
+          supabaseAdmin.from('student_attendance').select('*').eq('student_id', studentId).order('date', { ascending: false }),
           supabaseAdmin.from('student_fees').select('*').eq('student_id', studentId),
           supabaseAdmin.from('fee_receipts').select('*').eq('student_id', studentId).order('payment_date', { ascending: false }),
           (() => { const q = supabaseAdmin.from('exam_results').select('*').eq('student_id', studentId).order('created_at', { ascending: false }); return isStaffViewer ? q : q.eq('is_published', true); })(),
+          supabaseAdmin.from('assignments').select('*').order('due_date', { ascending: true }),
+          supabaseAdmin.from('assignment_submissions').select('*').eq('student_id', studentId).order('submitted_at', { ascending: false }),
+          supabaseAdmin.from('hall_tickets').select('*').eq('student_id', studentId).order('created_at', { ascending: false }),
+          supabaseAdmin.from('concerns').select('*').or(`student_id.eq.${studentId},user_id.eq.${callerUser.id}`).order('created_at', { ascending: false }),
+          supabaseAdmin.from('profiles').select('id, name, department, email').eq('role', 'teacher'),
+          supabaseAdmin.from('transport_assignments').select('*, vehicle:transport_vehicles(*)').eq('student_id', studentId).maybeSingle(),
         ]);
 
         return {
@@ -282,9 +289,25 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             attendance: attRes.data || [],
             fees: feesRes.data || [],
             receipts: recRes.data || [],
-            exam_results: resultsRes.data || []
+            exam_results: resultsRes.data || [],
+            assignments: asgRes.data || [],
+            assignment_submissions: subRes.data || [],
+            hall_tickets: htRes.data || [],
+            concerns: concRes.data || [],
+            teachers: teachRes.data || [],
+            transport_assignment: transRes.data || null,
           }
         };
+      }
+
+      case 'list_teachers': {
+        const { data: teachers, error: tErr } = await supabaseAdmin
+          .from('profiles')
+          .select('id, name, department')
+          .eq('role', 'teacher')
+          .order('name');
+        if (tErr) return { status: 500, body: { error: tErr.message } };
+        return { status: 200, body: { success: true, teachers: teachers || [] } };
       }
 
       case 'check_student_id_availability': {
@@ -433,13 +456,25 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           documents: docs, extra: { custom_fields: fieldCheck.cleaned ?? {}, fee_payment: a.fee_payment ?? null },
         }).select().single();
         if (insErr || !created) {
-          return { status: insErr?.code === '23505' ? 409 : 400, body: { error: insErr?.code === '23505' ? 'This student ID is already used by another application.' : 'The application could not be saved.', code: insErr?.code === '23505' ? 'DUPLICATE_STUDENT_ID' : 'APPLICATION_FAILED' } };
+          console.error('[create_admission_application] insert error:', insErr);
+          return {
+            status: insErr?.code === '23505' ? 409 : 400,
+            body: {
+              error: insErr?.code === '23505'
+                ? 'This student ID is already used by another application.'
+                : (insErr?.message ? `The application could not be saved: ${insErr.message}` : 'The application could not be saved.'),
+              code: insErr?.code === '23505' ? 'DUPLICATE_STUDENT_ID' : (insErr?.code || 'APPLICATION_FAILED'),
+            },
+          };
         }
         if (docs.length > 0) {
-          await supabaseAdmin.from('admission_document_verifications').insert(docs.map((d: any) => ({
+          const { error: docErr } = await supabaseAdmin.from('admission_document_verifications').insert(docs.map((d: any) => ({
             application_id: created.id, student_name: name, document_type: String(d.type || 'Document').slice(0, 100),
             document_url: d.file_url || null, status: 'Pending', submission_date: new Date().toISOString().split('T')[0],
           })));
+          if (docErr) {
+            console.error('[create_admission_application] document verification insert error:', docErr);
+          }
         }
         // Registering an application never creates login accounts or a student record.
         return { status: 200, body: { success: true, application: created } };
@@ -544,7 +579,10 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           p_academic_year: g.academic_year ? String(g.academic_year) : null, p_due_date: dateOrNull(g.due_date),
           p_include_yearly: g.include_yearly === true, p_include_one_time: g.include_one_time === true, p_actor: callerUser.id,
         });
-        if (error) return { status: 500, body: { error: 'The fees could not be generated.', code: 'FEE_RUN_FAILED' } };
+        if (error) {
+          console.error('[fee_generate] RPC error:', error);
+          return { status: 500, body: { error: error.message || 'The fees could not be generated.', code: error.code || 'FEE_RUN_FAILED' } };
+        }
         if (!data?.success) return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: data?.error ?? 'Rejected.', code: data?.code, already_billed: data?.already_billed } };
         return { status: 200, body: data };
       }

@@ -88,6 +88,18 @@ export function StudentFeesTab() {
   const paymentPct = grossTotal > 0 ? Math.round((totalPaid / grossTotal) * 100) : 0;
 
   // Handle Apply Scholarship
+  const handleSelectScholarship = (id: string) => {
+    setSelectedScholarshipId(id);
+    const chosen = scholarships.find(s => s.id === id);
+    if (!chosen) return;
+    if (chosen.discount_type === 'Percentage') {
+      const base = pendingBalance > 0 ? pendingBalance : totalFee;
+      setRequestedAmount(base > 0 ? Math.round((base * Number(chosen.discount_value)) / 100) : 0);
+    } else {
+      setRequestedAmount(Number(chosen.discount_value) || 0);
+    }
+  };
+
   const handleApplyScholarship = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.id || !selectedScholarshipId) {
@@ -96,19 +108,29 @@ export function StudentFeesTab() {
     }
     const chosen = scholarships.find(s => s.id === selectedScholarshipId);
     if (!chosen) return;
+    if (!Number.isFinite(Number(requestedAmount)) || Number(requestedAmount) <= 0) {
+      toast({ title: 'Invalid amount', description: 'Requested concession amount must be greater than zero.', variant: 'destructive' });
+      return;
+    }
+    const dup = myApplications.find(a => a.scholarship_id === chosen.id && !['Rejected', 'Cancelled'].includes(a.status));
+    if (dup) {
+      toast({ title: 'Already applied', description: `You already have a ${dup.status} application for ${chosen.scholarship_name}.`, variant: 'destructive' });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       const app = await db.submitScholarshipApplication({
         student_id: user.id,
         student_name: user.name || 'Student',
-        roll_number: user.roll_number || user.student_id || 'STU-2026-0001',
-        department: user.department || 'B.Sc Medical Laboratory Technology (B.Sc MLT)',
+        roll_number: user.roll_number || user.student_id || '—',
+        department: user.department || 'Paramedical Sciences',
         scholarship_id: chosen.id,
         scholarship_name: chosen.scholarship_name,
-        academic_year: '2026-2027',
+        academic_year: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
         requested_amount: Number(requestedAmount),
-        remarks: remarks || 'Academic merit & family eligibility criteria met.',
+        sanctioned_amount: 0,
+        remarks: remarks || 'Academic merit & eligibility criteria met.',
         status: 'Submitted',
       });
 
@@ -118,8 +140,17 @@ export function StudentFeesTab() {
           description: 'Your scholarship request has been routed to Accounts & Principal.',
         });
         setScholarshipModalOpen(false);
+        setSelectedScholarshipId('');
+        setRequestedAmount(0);
+        setRemarks('');
         loadData();
       }
+    } catch (err: any) {
+      toast({
+        title: 'Submission Failed',
+        description: err?.message || 'Could not submit scholarship application.',
+        variant: 'destructive',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -311,7 +342,7 @@ export function StudentFeesTab() {
           <form onSubmit={handleApplyScholarship} className="space-y-4 text-xs">
             <div>
               <Label className="text-xs font-bold">Select Scholarship Scheme</Label>
-              <Select value={selectedScholarshipId} onValueChange={setSelectedScholarshipId}>
+              <Select value={selectedScholarshipId} onValueChange={handleSelectScholarship}>
                 <SelectTrigger className="h-9 text-xs mt-1"><SelectValue placeholder="Choose scheme..." /></SelectTrigger>
                 <SelectContent>
                   {scholarships.map((s) => (
@@ -321,6 +352,11 @@ export function StudentFeesTab() {
                   ))}
                 </SelectContent>
               </Select>
+              {selectedScholarshipId && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Eligibility: {scholarships.find(s => s.id === selectedScholarshipId)?.eligibility_criteria}
+                </p>
+              )}
             </div>
 
             <div>

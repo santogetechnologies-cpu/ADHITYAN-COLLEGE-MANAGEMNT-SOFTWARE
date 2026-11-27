@@ -16,6 +16,7 @@ import {
   MapPin
 } from 'lucide-react';
 import { Department, CalendarEvent, DailyTeachingUpdate } from '@/types/database.types';
+import { WeeklyTimetableBoxTable } from '@/components/shared/WeeklyTimetableBoxTable';
 
 interface AcademicsModuleProps {
   departments: Department[];
@@ -177,37 +178,18 @@ export function AcademicsModule({
             </div>
           </div>
 
-          <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
-            {filteredTimetable.length === 0 ? (
-              <div className="py-12 text-center text-xs text-muted-foreground">
-                <Calendar className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                <p className="font-semibold text-slate-800">No Timetable Slots Scheduled</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Class period schedules registered in Timetable Management will appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {filteredTimetable.map((slot) => (
-                  <div key={slot.id} className="p-3 flex items-center justify-between text-xs hover:bg-slate-50">
-                    <div>
-                      <div className="font-bold text-slate-900 flex items-center space-x-2">
-                        <span>{slot.subject}</span>
-                        <Badge variant="outline" className="text-[10px]">{slot.day}</Badge>
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {slot.start_time} - {slot.end_time} • Room: {slot.room_lab || slot.room || 'Lecture Hall'}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-medium text-slate-800 block">{slot.teacher}</span>
-                      <span className="text-[10px] text-muted-foreground">{slot.course_name}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+          <WeeklyTimetableBoxTable
+            slots={filteredTimetable.map((slot) => ({
+              id: slot.id,
+              day: slot.day_of_week || slot.day,
+              startTime: (slot.start_time || '').slice(0, 5),
+              endTime: (slot.end_time || '').slice(0, 5),
+              subject: slot.subject,
+              classroom: slot.room_lab || slot.room || 'Lecture Hall',
+              teacher: slot.teacher_name || slot.teacher || 'Assigned Faculty',
+            }))}
+            emptyDayMessage="No timetable slots scheduled for this day."
+          />
         </TabsContent>
 
         {/* Tab 3: Academic Calendar */}

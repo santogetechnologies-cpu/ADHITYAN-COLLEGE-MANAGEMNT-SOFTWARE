@@ -58,19 +58,6 @@ export const ALL_SMART_MODULES: SmartNavModule[] = [
   // 1. PEOPLE
   // -------------------------------------------------------------
   {
-    id: 'account-provisioning',
-    title: 'Account Provisioning & Admissions',
-    shortTitle: 'Account Provisioning',
-    url: '/admin/account-provisioning',
-    icon: UserPlus,
-    description: 'Decoupled student admission, student login provisioning, and parent linking',
-    category: 'people',
-    department: 'people',
-    roles: ['admin', 'principal', 'receptionist'],
-    badge: 'Workflows',
-    keywords: ['student login', 'parent account', 'bulk import', 'csv', 'admission']
-  },
-  {
     id: 'students',
     title: 'Student Directory & Accounts',
     shortTitle: 'Students',

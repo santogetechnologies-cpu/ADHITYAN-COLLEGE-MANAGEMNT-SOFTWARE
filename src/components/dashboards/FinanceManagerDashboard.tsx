@@ -110,6 +110,7 @@ export default function FinanceManagerDashboard() {
 
   const [newInvoice, setNewInvoice] = useState({
     student_id: '',
+    student_record_id: '',
     student_name: '',
     class_name: `${OFFICIAL_COURSES[0].name} - Semester 1`,
     total_due: '65000',
@@ -160,15 +161,16 @@ export default function FinanceManagerDashboard() {
   useRealtimeSubscription({ table: 'finance_transactions', onChange: loadFinanceData, onReconnect: loadFinanceData });
   useRealtimeSubscription({ table: 'fee_receipts', onChange: loadFinanceData, onReconnect: loadFinanceData });
 
-  // Real financial calculations
+  // Real financial calculations (exclude cancelled/waived fees from active outstanding dues)
+  const activeFees = studentFees.filter(f => f.status !== 'cancelled' && f.status !== 'waived');
   const totalCollected = studentFees.reduce((acc, curr) => acc + Number(curr.paid_amount || 0), 0);
-  const totalOutstanding = studentFees.reduce((acc, curr) => acc + Number(curr.total_due || 0), 0);
+  const totalOutstanding = activeFees.reduce((acc, curr) => acc + Number(curr.total_due || 0), 0);
   const totalInvoiced = totalCollected + totalOutstanding;
   const collectionPercentage = totalInvoiced > 0 ? Number(((totalCollected / totalInvoiced) * 100).toFixed(1)) : 100;
 
-  const paidStudentsCount = studentFees.filter(f => f.status === 'paid').length;
-  const pendingStudentsCount = studentFees.filter(f => f.status === 'pending' || f.status === 'partially_paid').length;
-  const overdueStudentsCount = studentFees.filter(f => f.status === 'overdue').length;
+  const paidStudentsCount = activeFees.filter(f => f.status === 'paid').length;
+  const pendingStudentsCount = activeFees.filter(f => f.status === 'pending' || f.status === 'partially_paid').length;
+  const overdueStudentsCount = activeFees.filter(f => f.status === 'overdue').length;
 
   const payrollTransactions = transactions.filter(t => t.type?.toLowerCase().includes('payroll'));
   const monthlyPayrollTotal = payrollTransactions.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
@@ -197,7 +199,7 @@ export default function FinanceManagerDashboard() {
       title: 'Total Fee Realized', 
       value: `₹${totalCollected.toLocaleString('en-IN')}`, 
       icon: DollarSign, 
-      trend: `${studentFees.length} active fee accounts`, 
+      trend: `${activeFees.length} active fee accounts`, 
       positive: true 
     },
     { 
@@ -225,12 +227,16 @@ export default function FinanceManagerDashboard() {
 
   // Filtered Student Fees
   const filteredFees = useMemo(() => {
-    return studentFees.filter((fee) => {
+    return studentFees.filter((fee: any) => {
       // Search
-      const searchMatch = !feeSearch.trim() || 
-        fee.student_name?.toLowerCase().includes(feeSearch.toLowerCase()) ||
-        fee.class_name?.toLowerCase().includes(feeSearch.toLowerCase()) ||
-        fee.student_id?.toLowerCase().includes(feeSearch.toLowerCase());
+      const q = feeSearch.trim().toLowerCase();
+      const searchMatch = !q || 
+        fee.student_name?.toLowerCase().includes(q) ||
+        fee.class_name?.toLowerCase().includes(q) ||
+        fee.student_id?.toLowerCase().includes(q) ||
+        fee.student_code?.toLowerCase().includes(q) ||
+        fee.description?.toLowerCase().includes(q) ||
+        fee.term_label?.toLowerCase().includes(q);
 
       // Course filter
       const courseMatch = feeCourseFilter === 'all' || 
@@ -238,7 +244,8 @@ export default function FinanceManagerDashboard() {
 
       // Semester filter
       const semMatch = feeSemesterFilter === 'all' || 
-        fee.class_name?.toLowerCase().includes(feeSemesterFilter.toLowerCase());
+        fee.class_name?.toLowerCase().includes(feeSemesterFilter.toLowerCase()) ||
+        fee.term_label?.toLowerCase().includes(feeSemesterFilter.toLowerCase());
 
       // Status filter
       const statusMatch = feeStatusFilter === 'all' || fee.status === feeStatusFilter;
@@ -330,18 +337,21 @@ export default function FinanceManagerDashboard() {
     try {
       const created = await db.createStudentFee({
         student_id: newInvoice.student_id || undefined,
+        student_record_id: newInvoice.student_record_id || undefined,
         student_name: newInvoice.student_name,
         class_name: newInvoice.class_name,
+        original_amount: dueNum,
         total_due: dueNum,
         paid_amount: 0,
         due_date: newInvoice.due_date,
         status: 'pending'
-      });
+      } as any);
       if (created) {
         toast({ title: 'Fee Invoice Created', description: `Invoice of ₹${dueNum.toLocaleString('en-IN')} created for ${created.student_name}.` });
         setAddFeeInvoiceOpen(false);
         setNewInvoice({
           student_id: '',
+          student_record_id: '',
           student_name: '',
           class_name: `${OFFICIAL_COURSES[0].name} - Semester 1`,
           total_due: '65000',
@@ -816,7 +826,10 @@ export default function FinanceManagerDashboard() {
                     </tr>
                   ) : (
                     filteredFees.map((fee) => {
-                      const matchedStudent = students.find(s => s.id === fee.student_id);
+                      const matchedStudent = students.find((s: any) =>
+                        (fee.student_id && s.id === fee.student_id) ||
+                        (fee.student_record_id && s.student_record_id === fee.student_record_id)
+                      );
                       const displayId = fee.student_code || matchedStudent?.student_id || matchedStudent?.roll_number || '—';
 
                       return (
@@ -915,35 +928,17 @@ export default function FinanceManagerDashboard() {
                               variant="ghost"
                               className="h-7 text-xs"
                               onClick={() => {
-                                // Match official fee receipt if exists or construct temporary view
-                                const existingReceipt = receipts.find(r => r.student_id === fee.student_id);
+                                const existingReceipt = receipts.find(r => (r as any).student_fee_id === fee.id);
                                 if (existingReceipt) {
                                   setSelectedReceipt(existingReceipt);
                                   setReceiptModalOpen(true);
                                 } else {
-                                  // Construct receipt object for viewing
-                                  const previewReceipt: FeeReceipt = {
-                                    id: fee.id,
-                                    receipt_number: `REC-${fee.id.slice(0, 8).toUpperCase()}`,
-                                    student_id: fee.student_id,
-                                    student_name: fee.student_name,
-                                    roll_number: displayId,
-                                    department: fee.class_name,
-                                    academic_year: '2026-2027',
-                                    semester: fee.class_name,
-                                    fee_type: 'Tuition & Academic Composite Fee',
-                                    gross_amount: Number(fee.total_due) + Number(fee.paid_amount),
-                                    discount_applied: 0,
-                                    amount_paid: Number(fee.paid_amount),
-                                    balance_remaining: Number(fee.total_due),
-                                    payment_mode: 'Verified Counter / Online',
-                                    transaction_reference: `TXN-${fee.id.slice(0, 8)}`,
-                                    payment_date: fee.created_at,
-                                    qr_verification_token: `QR-AIP-${fee.id.slice(0, 6)}`,
-                                    created_at: fee.created_at
-                                  };
-                                  setSelectedReceipt(previewReceipt);
-                                  setReceiptModalOpen(true);
+                                  toast({
+                                    title: 'No official receipt issued yet',
+                                    description: Number(fee.paid_amount) > 0
+                                      ? 'Check the Receipts & Audit tab for payment receipts.'
+                                      : 'Record a payment first to issue an official receipt.',
+                                  });
                                 }
                               }}
                             >
@@ -1167,11 +1162,11 @@ export default function FinanceManagerDashboard() {
                   const f: any = openFeesForPayment.find((x: any) => x.id === id);
                   setPaymentForm(prev => ({ ...prev, student_fee_id: id, amount: f ? String(f.total_due) : prev.amount }));
                 }}
-                disabled={!paymentForm.student_id || openFeesForPayment.length === 0}
+                disabled={(!paymentForm.student_id && !paymentForm.student_record_id) || openFeesForPayment.length === 0}
               >
                 <SelectTrigger className="h-8 text-xs mt-1">
                   <SelectValue placeholder={
-                    !paymentForm.student_id ? 'Select a student first'
+                    (!paymentForm.student_id && !paymentForm.student_record_id) ? 'Select a student first'
                       : openFeesForPayment.length === 0 ? 'No outstanding invoices' : 'Select invoice'
                   } />
                 </SelectTrigger>
@@ -1184,7 +1179,7 @@ export default function FinanceManagerDashboard() {
                   ))}
                 </SelectContent>
               </Select>
-              {paymentForm.student_id && openFeesForPayment.length === 0 && (
+              {(paymentForm.student_id || paymentForm.student_record_id) && openFeesForPayment.length === 0 && (
                 <p className="text-[11px] text-slate-500 mt-1">This student has nothing outstanding. Issue an invoice first.</p>
               )}
             </div>
@@ -1277,10 +1272,11 @@ export default function FinanceManagerDashboard() {
               <Label className="text-xs font-bold">Select Enrolled Student *</Label>
               <StudentSearchSelect
                 value={newInvoice.student_id}
-                onSelect={(st) => {
+                onSelect={(st: any) => {
                   setNewInvoice(prev => ({
                     ...prev,
                     student_id: st?.id || '',
+                    student_record_id: st?.student_record_id || '',
                     student_name: st?.name || '',
                     class_name: st?.class_name || st?.department || prev.class_name,
                   }));

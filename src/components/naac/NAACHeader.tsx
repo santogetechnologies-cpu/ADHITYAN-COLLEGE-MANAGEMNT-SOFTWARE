@@ -22,12 +22,6 @@ export function NAACHeader() {
         {/* Left section */}
         <div className="flex items-center space-x-4">
           <SidebarTrigger />
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/dashboard" className="flex items-center space-x-2">
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Admin</span>
-            </Link>
-          </Button>
           <div className="flex items-center space-x-3">
             <img
               src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"

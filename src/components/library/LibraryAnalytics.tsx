@@ -15,31 +15,53 @@ export const LibraryAnalytics = () => {
   });
 
   const [readingTrends, setReadingTrends] = useState<Array<{ month: string; borrowed: number; returned: number }>>([]);
-  const [subjectDistribution, setSubjectDistribution] = useState<Array<{ title: string; count: number; color: string }>>([]);
+  const [genreDistribution, setGenreDistribution] = useState<Array<{ title: string; count: number; color: string }>>([]);
 
   const loadAnalytics = useCallback(async () => {
     try {
       setLoading(true);
-      const [books, issues] = await Promise.all([
+      const [books, issues, circulations] = await Promise.all([
         db.getLibraryBooks(),
-        db.getIssuedBooks()
+        db.getIssuedBooks(),
+        db.getLibraryCirculation(),
       ]);
 
+      const combinedRecords = [
+        ...(issues || []).map((i: any) => ({
+          readerKey: i.user_id || i.student_id || i.student_name,
+          isReturned: i.status === 'Returned' || !!i.return_date,
+          issueDate: i.issue_date,
+          returnDate: i.return_date,
+          dueDate: i.due_date,
+        })),
+        ...(circulations || []).map((c: any) => ({
+          readerKey: c.user_id || c.user_name,
+          isReturned: c.status === 'Returned' || !!c.return_date,
+          issueDate: c.issue_date,
+          returnDate: c.return_date,
+          dueDate: c.due_date,
+        })),
+      ];
+
       const totalCopies = (books || []).reduce((sum, b) => sum + Number(b.total_copies || 1), 0);
-      const activeBorrowers = new Set((issues || []).filter((i: any) => i.status === 'Issued' || i.status === 'Overdue').map((i: any) => i.student_id)).size;
-      const returnedCount = (issues || []).filter((i: any) => i.status === 'Returned').length;
-      const totalIssues = (issues || []).length;
+      const activeBorrowers = new Set(
+        combinedRecords.filter(r => !r.isReturned && r.readerKey).map(r => r.readerKey)
+      ).size;
+      const returnedCount = combinedRecords.filter(r => r.isReturned).length;
+      const totalIssues = combinedRecords.length;
       const returnPct = totalIssues > 0 ? Math.round((returnedCount / totalIssues) * 100) : 0;
 
       let totalDays = 0;
       let countedDays = 0;
-      (issues || []).forEach((i: any) => {
-        if (i.issue_date && (i.return_date || i.due_date)) {
-          const start = new Date(i.issue_date).getTime();
-          const end = new Date(i.return_date || i.due_date).getTime();
-          const days = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)));
-          totalDays += days;
-          countedDays++;
+      combinedRecords.forEach((r) => {
+        if (r.issueDate && (r.returnDate || r.dueDate)) {
+          const start = new Date(r.issueDate).getTime();
+          const end = new Date(r.returnDate || r.dueDate).getTime();
+          if (Number.isFinite(start) && Number.isFinite(end)) {
+            const days = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)));
+            totalDays += days;
+            countedDays++;
+          }
         }
       });
       const avgDays = countedDays > 0 ? Number((totalDays / countedDays).toFixed(1)) : 0;
@@ -51,37 +73,39 @@ export const LibraryAnalytics = () => {
         avgReadingDays: avgDays
       });
 
-      // Subject distribution from actual books
-      const subMap = new Map<string, number>();
+      // Genre / Category distribution from actual books
+      const genreMap = new Map<string, number>();
       (books || []).forEach(b => {
-        const cat = b.subject || b.category || 'General';
-        subMap.set(cat, (subMap.get(cat) || 0) + Number(b.total_copies || 1));
+        const genre = (b.category || 'Uncategorized').trim();
+        genreMap.set(genre, (genreMap.get(genre) || 0) + Number(b.total_copies || 1));
       });
 
-      const colors = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
-      const subList: Array<{ title: string; count: number; color: string }> = [];
+      const colors = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
+      const genreList: Array<{ title: string; count: number; color: string }> = [];
       let cIdx = 0;
-      subMap.forEach((count, title) => {
-        subList.push({ title, count, color: colors[cIdx % colors.length] });
+      genreMap.forEach((count, title) => {
+        genreList.push({ title, count, color: colors[cIdx % colors.length] });
         cIdx++;
       });
-      setSubjectDistribution(subList);
+      setGenreDistribution(genreList);
 
-      // Monthly trends from actual book issues
-      const monthMap = new Map<string, { borrowed: number; returned: number }>();
-      (issues || []).forEach((i: any) => {
-        if (i.issue_date) {
-          const m = new Date(i.issue_date).toLocaleString('default', { month: 'short' });
-          if (!monthMap.has(m)) monthMap.set(m, { borrowed: 0, returned: 0 });
-          monthMap.get(m)!.borrowed++;
-          if (i.status === 'Returned') monthMap.get(m)!.returned++;
+      // Monthly trends from actual book issues + library circulation (chronological)
+      const monthMap = new Map<string, { label: string; borrowed: number; returned: number }>();
+      combinedRecords.forEach((r) => {
+        if (r.issueDate) {
+          const d = new Date(r.issueDate);
+          if (!Number.isFinite(d.getTime())) return;
+          const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          const label = d.toLocaleString('default', { month: 'short', year: '2-digit' });
+          if (!monthMap.has(sortKey)) monthMap.set(sortKey, { label, borrowed: 0, returned: 0 });
+          monthMap.get(sortKey)!.borrowed++;
+          if (r.isReturned) monthMap.get(sortKey)!.returned++;
         }
       });
 
-      const trends: Array<{ month: string; borrowed: number; returned: number }> = [];
-      monthMap.forEach((val, month) => {
-        trends.push({ month, borrowed: val.borrowed, returned: val.returned });
-      });
+      const trends = Array.from(monthMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, val]) => ({ month: val.label, borrowed: val.borrowed, returned: val.returned }));
       setReadingTrends(trends);
 
     } catch (err) {
@@ -97,6 +121,7 @@ export const LibraryAnalytics = () => {
 
   useRealtimeSubscription({ table: 'library_books', onChange: loadAnalytics, onReconnect: loadAnalytics });
   useRealtimeSubscription({ table: 'book_issues', onChange: loadAnalytics, onReconnect: loadAnalytics });
+  useRealtimeSubscription({ table: 'library_circulation', onChange: loadAnalytics, onReconnect: loadAnalytics });
 
   return (
     <div className="space-y-6">
@@ -167,34 +192,35 @@ export const LibraryAnalytics = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle>Subject Distribution</CardTitle>
-            <CardDescription>Breakdown of catalog inventory across academic subjects</CardDescription>
+            <CardTitle>Genre / Category Distribution</CardTitle>
+            <CardDescription>Breakdown of catalog inventory across book genres &amp; categories</CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
               <div className="flex justify-center items-center h-60">
                 <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
               </div>
-            ) : subjectDistribution.length === 0 ? (
+            ) : genreDistribution.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-60 text-center text-sm text-muted-foreground border rounded-lg">
                 <Library className="w-8 h-8 text-muted-foreground/40 mb-2" />
                 <p className="font-semibold text-foreground/80">No Books in Catalog</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Subject distribution chart will render as books are cataloged.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Genre distribution chart will render as books are cataloged.</p>
               </div>
             ) : (
               <div className="h-60">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={subjectDistribution}
+                      data={genreDistribution}
                       cx="50%"
                       cy="50%"
                       outerRadius={80}
                       fill="#8884d8"
                       dataKey="count"
+                      nameKey="title"
                       label={({ title, count }) => `${title} (${count})`}
                     >
-                      {subjectDistribution.map((entry, index) => (
+                      {genreDistribution.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>

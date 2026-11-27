@@ -113,7 +113,7 @@ export const db = {
         try {
           const { data: aData, error: aErr } = await admin.from('profiles').update(updates).eq('id', userId).select();
           return !aErr && !!aData && aData.length > 0;
-        } catch (e) {}
+        } catch (e) { }
       }
       return false;
     }
@@ -247,7 +247,7 @@ export const db = {
 
       if (typeof filter === 'string') {
         const lower = filter.toLowerCase();
-        return all.filter(s => 
+        return all.filter(s =>
           (s.class_name && s.class_name.toLowerCase().includes(lower)) ||
           (s.course_name && s.course_name.toLowerCase().includes(lower))
         );
@@ -402,12 +402,26 @@ export const db = {
   // ---------------------------------------------------------------------------
   // ASSIGNMENTS & HOMEWORK
   // ---------------------------------------------------------------------------
-  async getAssignments(className?: string): Promise<T.Assignment[]> {
+  async getAssignments(classFilter?: string | { className?: string; department?: string; studentId?: string }): Promise<T.Assignment[]> {
     try {
+      const targetClass = typeof classFilter === 'string' ? classFilter : classFilter?.className;
+      const targetDept = typeof classFilter === 'string' ? classFilter : (classFilter?.department || classFilter?.className);
+      const studentId = typeof classFilter === 'object' ? classFilter?.studentId : undefined;
+
       let { data, error } = await supabase
         .from('assignments')
         .select('*')
         .order('due_date', { ascending: true });
+
+      if ((error || !data || data.length === 0) && studentId) {
+        try {
+          const tele = await callAdminBackendAction('get_child_telemetry', { studentId });
+          if (tele?.success && Array.isArray(tele.assignments)) {
+            data = tele.assignments;
+            error = null;
+          }
+        } catch { }
+      }
 
       if ((error || !data || data.length === 0)) {
         const admin = await getAdminClient();
@@ -421,12 +435,12 @@ export const db = {
       }
 
       const list = data || [];
-      if (!className) return list;
+      if (!targetClass && !targetDept) return list;
       return list.filter((a: any) => {
         if (!a.classes || a.classes.length === 0) return true;
         return a.classes.some((c: string) => {
-          if (c === className) return true;
-          return matchesStudentClass(c, { class_name: className, department: className });
+          if (targetClass && c === targetClass) return true;
+          return matchesStudentClass(c, { class_name: targetClass, department: targetDept });
         });
       });
     } catch (err) {
@@ -459,7 +473,7 @@ export const db = {
             priority: 'medium',
             is_read: false,
           });
-        } catch {}
+        } catch { }
       }
       return data;
     } catch (err) {
@@ -495,6 +509,15 @@ export const db = {
       const { data, error } = await query.order('submitted_at', { ascending: false });
       if (!error && data && data.length > 0) return data;
 
+      if (filterId) {
+        try {
+          const tele = await callAdminBackendAction('get_child_telemetry', { studentId: filterId });
+          if (tele?.success && Array.isArray(tele.assignment_submissions) && tele.assignment_submissions.length > 0) {
+            return tele.assignment_submissions;
+          }
+        } catch { }
+      }
+
       const admin = await getAdminClient();
       if (admin) {
         let adminQuery = admin.from('assignment_submissions').select('*');
@@ -519,7 +542,7 @@ export const db = {
           }
           const { data: adminData } = await adminQuery.order('submitted_at', { ascending: false });
           if (adminData) return adminData as any;
-        } catch (e) {}
+        } catch (e) { }
       }
       return [];
     }
@@ -557,7 +580,7 @@ export const db = {
     try {
       let query = supabase.from('profiles').select('*').eq('role', 'student');
       let { data, error } = await query.order('name');
-      
+
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
@@ -623,7 +646,7 @@ export const db = {
       }));
 
       // Filter students strictly matching the teacher's assigned classes
-      return allStudents.filter(student => 
+      return allStudents.filter(student =>
         assignedClasses.some(ac => matchesStudentClass(ac, student))
       );
     } catch (err: any) {
@@ -633,6 +656,15 @@ export const db = {
   },
 
   async getAllStudents(): Promise<T.Profile[]> {
+    const mapStudentRow = (s: any): T.Profile => ({
+      ...s,
+      id: s.user_id || s.id,
+      student_record_id: s.id,
+      role: 'student',
+      student_id: s.student_id || s.roll_number || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
+      roll_number: s.roll_number || s.student_id || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
+    });
+
     try {
       let { data, error } = await supabase
         .from('profiles')
@@ -640,27 +672,41 @@ export const db = {
         .eq('role', 'student')
         .order('name');
 
-      if (error || !data || data.length === 0) {
-        const admin = await getAdminClient();
-        if (admin) {
-          const res = await admin
-            .from('profiles')
-            .select('*')
-            .eq('role', 'student')
-            .order('name');
-          if (!res.error && res.data && res.data.length > 0) {
-            data = res.data;
-            error = null;
-          }
+      if (!error && data && data.length > 0) {
+        return data.map(p => ({
+          ...p,
+          student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+          roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+        }));
+      }
+
+      // Fallback for roles (e.g. finance_manager, financier, accountant, receptionist) whose RLS reads public.students
+      const { data: studentRows, error: stuErr } = await supabase
+        .from('students')
+        .select('*')
+        .order('name');
+      if (!stuErr && studentRows && studentRows.length > 0) {
+        return studentRows.map(mapStudentRow);
+      }
+
+      const admin = await getAdminClient();
+      if (admin) {
+        const res = await admin
+          .from('profiles')
+          .select('*')
+          .eq('role', 'student')
+          .order('name');
+        if (!res.error && res.data && res.data.length > 0) {
+          return res.data.map(p => ({
+            ...p,
+            student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+          }));
         }
       }
 
       if (error) throw error;
-      return (data || []).map(p => ({
-        ...p,
-        student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-      }));
+      return [];
     } catch (err) {
       console.warn('getAllStudents warning:', err);
       return [];
@@ -670,17 +716,18 @@ export const db = {
   async searchStudents(searchTerm: string): Promise<T.Profile[]> {
     if (!searchTerm || !searchTerm.trim()) return [];
     const term = searchTerm.trim();
+    const safeTerm = term.replace(/[%_,()*\\]/g, ' ');
     try {
       // 1. First attempt searching by student_id, roll_number, name, or email on profiles
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
         .eq('role', 'student')
-        .or(`student_id.ilike.%${term}%,roll_number.ilike.%${term}%,name.ilike.%${term}%,email.ilike.%${term}%,department.ilike.%${term}%`)
+        .or(`student_id.ilike.%${safeTerm}%,roll_number.ilike.%${safeTerm}%,name.ilike.%${safeTerm}%,email.ilike.%${safeTerm}%,department.ilike.%${safeTerm}%`)
         .order('name')
         .limit(20);
 
-      if (!error && data) {
+      if (!error && data && data.length > 0) {
         return data.map(p => ({
           ...p,
           student_id: p.student_id || p.roll_number || `AIP-${p.id.slice(0, 8).toUpperCase()}`,
@@ -688,10 +735,29 @@ export const db = {
         }));
       }
 
-      // 2. Fallback: query all active student profiles and filter in-memory
+      // 2. Query public.students directly (for finance_manager and other roles restricted from profiles RLS)
+      const { data: stuData, error: stuErr } = await supabase
+        .from('students')
+        .select('*')
+        .or(`student_id.ilike.%${safeTerm}%,roll_number.ilike.%${safeTerm}%,name.ilike.%${safeTerm}%,email.ilike.%${safeTerm}%,department.ilike.%${safeTerm}%`)
+        .order('name')
+        .limit(20);
+
+      if (!stuErr && stuData && stuData.length > 0) {
+        return stuData.map((s: any) => ({
+          ...s,
+          id: s.user_id || s.id,
+          student_record_id: s.id,
+          role: 'student',
+          student_id: s.student_id || s.roll_number || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
+          roll_number: s.roll_number || s.student_id || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
+        }));
+      }
+
+      // 3. Fallback: query all active students and filter in-memory
       const all = await this.getAllStudents();
       const lower = term.toLowerCase();
-      return all.filter(s => 
+      return all.filter(s =>
         (s.student_id && s.student_id.toLowerCase().includes(lower)) ||
         (s.roll_number && s.roll_number.toLowerCase().includes(lower)) ||
         (s.name && s.name.toLowerCase().includes(lower)) ||
@@ -708,7 +774,7 @@ export const db = {
     if (!studentIdOrCode || !studentIdOrCode.trim()) return null;
     const clean = studentIdOrCode.trim();
     try {
-      // Try exact student_id or roll_number match first
+      // Try exact student_id or roll_number match first on profiles
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -724,12 +790,30 @@ export const db = {
         };
       }
 
+      // Try public.students for roles without full profiles SELECT access
+      const { data: stuData, error: stuErr } = await supabase
+        .from('students')
+        .select('*')
+        .or(`student_id.eq.${clean},roll_number.eq.${clean},id.eq.${clean},user_id.eq.${clean}`)
+        .maybeSingle();
+
+      if (!stuErr && stuData) {
+        return {
+          ...stuData,
+          id: stuData.user_id || stuData.id,
+          student_record_id: stuData.id,
+          role: 'student',
+          student_id: stuData.student_id || stuData.roll_number || `STU-${String(stuData.id).slice(0, 8).toUpperCase()}`,
+          roll_number: stuData.roll_number || stuData.student_id || `STU-${String(stuData.id).slice(0, 8).toUpperCase()}`,
+        } as any;
+      }
+
       // Fallback: search all students
       const all = await this.getAllStudents();
-      const match = all.find(s => 
-        s.student_id === clean || 
-        s.roll_number === clean || 
-        s.id === clean || 
+      const match = all.find(s =>
+        s.student_id === clean ||
+        s.roll_number === clean ||
+        s.id === clean ||
         s.student_id?.toLowerCase() === clean.toLowerCase() ||
         s.roll_number?.toLowerCase() === clean.toLowerCase()
       );
@@ -751,7 +835,7 @@ export const db = {
         query = query.eq('teacher_name', teacherName);
       }
       let { data, error } = await query.order('start_time');
-      
+
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
@@ -998,10 +1082,14 @@ export const db = {
     if (!data) throw new Error('The concern was not updated (it may not exist, or you may not have permission).');
     const target = data.user_id || data.student_id;
     if (target) {
-      await this.createNotification({
-        user_id: target, title: `Grievance update: ${data.subject || 'your concern'}`,
-        message: resolutionNotes || `Your concern #${String(id).slice(0, 8)} is now ${status}.`, type: 'info', priority: 'medium', is_read: false,
-      });
+      try {
+        await this.createNotification({
+          user_id: target, title: `Grievance update: ${data.subject || 'your concern'}`,
+          message: resolutionNotes || `Your concern #${String(id).slice(0, 8)} is now ${status}.`, type: 'info', priority: 'medium', is_read: false,
+        });
+      } catch (notifErr) {
+        console.warn('updateConcernStatus notification skipped:', notifErr);
+      }
     }
     return true;
   },
@@ -1021,6 +1109,21 @@ export const db = {
   // ---------------------------------------------------------------------------
   // TEACHER MESSAGES
   // ---------------------------------------------------------------------------
+  async getTeachersDirectory(): Promise<Array<{ id: string; name: string; department?: string }>> {
+    try {
+      const res = await callAdminBackendAction('list_teachers', {});
+      if (res?.success && Array.isArray(res.teachers)) {
+        return res.teachers;
+      }
+    } catch {}
+    const all = await this.getAllProfiles();
+    return all.filter(p => p.role === 'teacher').map(p => ({
+      id: p.id,
+      name: p.name,
+      department: p.department,
+    }));
+  },
+
   async getTeacherMessages(userId?: string): Promise<T.TeacherMessage[]> {
     try {
       let query = supabase.from('teacher_messages').select('*');
@@ -1623,24 +1726,84 @@ export const db = {
 
   async createInventoryItem(item: Omit<T.InventoryItem, 'id' | 'created_at'>): Promise<T.InventoryItem | null> {
     try {
-      const admin = await getAdminClient();
-      const client = admin || supabase;
-      const { data, error } = await client.from('inventory_items').insert(item).select().single();
+      const cur = Math.max(0, Number(item.current_stock ?? 0));
+      const min = Math.max(1, Number(item.minimum_stock ?? 10));
+      const urgency = cur === 0 ? 'critical' : cur <= min ? 'high' : cur <= Math.ceil(min * 1.5) ? 'medium' : 'low';
+      const { data: existing } = await supabase
+        .from('inventory_items')
+        .select('id')
+        .ilike('name', item.name.trim())
+        .maybeSingle();
+      if (existing) {
+        throw new Error(`An inventory item named "${item.name.trim()}" already exists.`);
+      }
+      const { data, error } = await supabase
+        .from('inventory_items')
+        .insert({ ...item, name: item.name.trim(), current_stock: cur, minimum_stock: min, urgency })
+        .select()
+        .single();
       if (error) throw error;
       return data;
-    } catch (err) {
+    } catch (err: any) {
       console.error('createInventoryItem error:', err);
-      return null;
+      throw err;
     }
   },
 
   async updateInventoryItem(id: string, updates: Partial<T.InventoryItem>): Promise<boolean> {
     try {
-      const { error } = await supabase.from('inventory_items').update(updates).eq('id', id);
+      const next: any = { ...updates, updated_at: new Date().toISOString() };
+      if (next.current_stock !== undefined || next.minimum_stock !== undefined) {
+        const { data: curRow } = await supabase.from('inventory_items').select('current_stock, minimum_stock').eq('id', id).maybeSingle();
+        const cur = Math.max(0, Number(next.current_stock ?? curRow?.current_stock ?? 0));
+        const min = Math.max(1, Number(next.minimum_stock ?? curRow?.minimum_stock ?? 10));
+        next.current_stock = cur;
+        next.minimum_stock = min;
+        next.urgency = cur === 0 ? 'critical' : cur <= min ? 'high' : cur <= Math.ceil(min * 1.5) ? 'medium' : 'low';
+      }
+      const { error } = await supabase.from('inventory_items').update(next).eq('id', id);
       if (error) throw error;
       return true;
     } catch (err) {
       console.error('updateInventoryItem error:', err);
+      return false;
+    }
+  },
+
+  async logInventoryWastage(params: { itemName: string; quantity: number; reason?: string }): Promise<{ success: boolean; error?: string }> {
+    const sb: any = supabase;
+    const { data, error } = await sb.rpc('inventory_wastage', {
+      p_item_name: params.itemName,
+      p_qty: params.quantity,
+      p_reason: params.reason ?? null,
+    });
+    if (error) return { success: false, error: error.message };
+    return data?.success ? { success: true } : { success: false, error: data?.error || 'Could not log wastage.' };
+  },
+
+  async getStoreVendors(): Promise<Array<{ id: string; name: string; contact_person?: string; phone?: string; email?: string; category?: string; notes?: string }>> {
+    try {
+      const { data, error } = await (supabase as any)
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'store_vendors')
+        .maybeSingle();
+      if (error || !data?.value?.vendors) return [];
+      return data.value.vendors;
+    } catch {
+      return [];
+    }
+  },
+
+  async saveStoreVendors(vendors: any[]): Promise<boolean> {
+    try {
+      const { error } = await (supabase as any)
+        .from('app_settings')
+        .upsert({ key: 'store_vendors', value: { vendors }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('saveStoreVendors error:', err);
       return false;
     }
   },
@@ -1728,10 +1891,12 @@ export const db = {
   async recordAdmissionDeposit(params: {
     applicationId: string; amount: number; paymentMode: string; reference?: string; idempotencyKey: string;
   }): Promise<{ duplicate: boolean; receipt?: any }> {
-    return await callAdminApi('record_admission_deposit', { deposit: {
-      application_id: params.applicationId, amount: params.amount, payment_mode: params.paymentMode,
-      transaction_reference: params.reference || null, idempotency_key: params.idempotencyKey,
-    } });
+    return await callAdminApi('record_admission_deposit', {
+      deposit: {
+        application_id: params.applicationId, amount: params.amount, payment_mode: params.paymentMode,
+        transaction_reference: params.reference || null, idempotency_key: params.idempotencyKey,
+      }
+    });
   },
 
   // ---- Fee engine (migration 040). All writes are server-side, atomic and idempotent. ----
@@ -1741,12 +1906,14 @@ export const db = {
     scopeType: 'student' | 'class' | 'department' | 'all'; scopeValue?: string; quota?: string; semester?: number | null;
     academicYear?: string; dueDate?: string; includeYearly?: boolean; includeOneTime?: boolean;
   }): Promise<any> {
-    return await callAdminApi('fee_generate', { execute, generate: {
-      plan_id: generate.planId, fee_head_id: generate.feeHeadId, amount: generate.amount, description: generate.description,
-      scope_type: generate.scopeType, scope_value: generate.scopeValue, quota: generate.quota, semester: generate.semester,
-      academic_year: generate.academicYear, due_date: generate.dueDate,
-      include_yearly: generate.includeYearly, include_one_time: generate.includeOneTime,
-    } });
+    return await callAdminApi('fee_generate', {
+      execute, generate: {
+        plan_id: generate.planId, fee_head_id: generate.feeHeadId, amount: generate.amount, description: generate.description,
+        scope_type: generate.scopeType, scope_value: generate.scopeValue, quota: generate.quota, semester: generate.semester,
+        academic_year: generate.academicYear, due_date: generate.dueDate,
+        include_yearly: generate.includeYearly, include_one_time: generate.includeOneTime,
+      }
+    });
   },
 
   async feeAdjust(studentFeeId: string, kind: 'waiver' | 'concession' | 'cancellation', amount: number | undefined, reason: string): Promise<any> {
@@ -1956,6 +2123,68 @@ export const db = {
     }
   },
 
+  async updateLibraryBook(id: string, updates: Partial<T.LibraryBook>): Promise<T.LibraryBook | null> {
+    try {
+      const { data, error } = await supabase
+        .from('library_books')
+        .update({ ...updates, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.error('updateLibraryBook error:', err);
+      return null;
+    }
+  },
+
+  async getLibraryStaffDirectory(): Promise<Array<{ user_id: string; employee_code: string; designation?: string; department?: string }>> {
+    try {
+      const { data, error } = await (supabase as any).rpc('get_library_staff_directory');
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      console.warn('getLibraryStaffDirectory warning:', err);
+      return [];
+    }
+  },
+
+  async getLibraryGenres(): Promise<string[]> {
+    const defaults = ['Textbook', 'Reference', 'E-Resource', 'Research Paper'];
+    try {
+      const [{ data: setting }, { data: bookCats }] = await Promise.all([
+        (supabase as any).from('app_settings').select('value').eq('key', 'library_genres').maybeSingle(),
+        supabase.from('library_books').select('category'),
+      ]);
+      const saved: string[] = Array.isArray(setting?.value?.genres) ? setting.value.genres : [];
+      const fromBooks: string[] = (bookCats || []).map((b: any) => b.category).filter(Boolean);
+      const merged = Array.from(new Set([...(saved.length > 0 ? saved : defaults), ...fromBooks].map((g: string) => g.trim()).filter(Boolean)));
+      return merged;
+    } catch (err) {
+      console.warn('getLibraryGenres warning:', err);
+      return defaults;
+    }
+  },
+
+  async saveLibraryGenres(genres: string[]): Promise<boolean> {
+    try {
+      const cleaned = Array.from(new Set(genres.map(g => g.trim()).filter(Boolean)));
+      const { error } = await (supabase as any)
+        .from('app_settings')
+        .upsert({
+          key: 'library_genres',
+          value: { genres: cleaned },
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'key' });
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('saveLibraryGenres error:', err);
+      return false;
+    }
+  },
+
   // ---------------------------------------------------------------------------
   // CERTIFICATES
   // ---------------------------------------------------------------------------
@@ -2090,7 +2319,7 @@ export const db = {
             priority: 'high',
             is_read: false,
           });
-        } catch {}
+        } catch { }
       }
       return data;
     } catch (err) {
@@ -2132,7 +2361,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.exam_results) && tele.exam_results.length > 0) {
             return tele.exam_results.map(formatResult);
           }
-        } catch {}
+        } catch { }
       }
 
       const admin = await getAdminClient();
@@ -2152,7 +2381,7 @@ export const db = {
           if (studentId) q = q.eq('student_id', studentId);
           const { data: aData } = await q;
           if (aData) return aData.map(formatResult);
-        } catch (e) {}
+        } catch (e) { }
       }
       return [];
     }
@@ -2994,7 +3223,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.fees) && tele.fees.length > 0) {
             return tele.fees;
           }
-        } catch {}
+        } catch { }
       }
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -3144,7 +3373,7 @@ export const db = {
         } else {
           await supabase.from('finance_transactions').insert(txRow);
         }
-      } catch (txErr) {}
+      } catch (txErr) { }
 
       return { success: true };
     } catch (err: any) {
@@ -3382,7 +3611,7 @@ export const db = {
             mood: params.mood,
             notes: params.notes || null,
           }, { onConflict: 'user_id,date,checkin_type' });
-      } catch (_) {}
+      } catch (_) { }
 
       return {
         id: 'mood-' + Date.now(),
@@ -3521,7 +3750,7 @@ export const db = {
         try {
           const { data: aData } = await admin.from('store_orders').select('*').eq('user_id', userId).order('created_at', { ascending: false });
           if (aData) return aData;
-        } catch (e) {}
+        } catch (e) { }
       }
       return [];
     }
@@ -3648,6 +3877,15 @@ export const db = {
     return this.getParentStudentLinks(parentId);
   },
 
+  async getChildTelemetry(studentId: string): Promise<any | null> {
+    try {
+      const res = await callAdminBackendAction('get_child_telemetry', { studentId });
+      return res?.success ? res : null;
+    } catch {
+      return null;
+    }
+  },
+
   async linkParentToStudent(parentId: string, studentId: string, relationship = 'Parent'): Promise<T.ParentStudentLink | null> {
     try {
       const payload = {
@@ -3692,7 +3930,7 @@ export const db = {
             .select()
             .single();
           if (aData) return aData;
-        } catch (e) {}
+        } catch (e) { }
       }
       return null;
     }
@@ -3715,7 +3953,7 @@ export const db = {
         try {
           const { error: aErr } = await admin.from('parent_student_links').delete().eq('id', linkId);
           return !aErr;
-        } catch (e) {}
+        } catch (e) { }
       }
       return false;
     }
@@ -3742,7 +3980,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.attendance) && tele.attendance.length > 0) {
             return tele.attendance;
           }
-        } catch {}
+        } catch { }
       }
 
       const admin = await getAdminClient();
@@ -3761,7 +3999,7 @@ export const db = {
         try {
           const { data: adminData } = await admin.from('student_attendance').select('*').eq('student_id', studentId).order('date', { ascending: false });
           if (adminData) return adminData as any;
-        } catch (e) {}
+        } catch (e) { }
       }
       return [];
     }
@@ -3812,7 +4050,7 @@ export const db = {
       if (className) {
         try {
           classSessions = await this.getClassAttendanceSessions({ className });
-        } catch {}
+        } catch { }
       }
 
       const totalConducted = Math.max(classSessions.length, records.length);
@@ -3823,8 +4061,8 @@ export const db = {
 
       // Effective present count: full weight for present, half weight for late
       const effectivePresent = totalPresent + (totalLate * 0.5);
-      const percentage = totalConducted > 0 
-        ? Math.min(100, Math.round((effectivePresent / totalConducted) * 100)) 
+      const percentage = totalConducted > 0
+        ? Math.min(100, Math.round((effectivePresent / totalConducted) * 100))
         : 0;
       const isEligible = percentage >= 75;
 
@@ -4112,7 +4350,7 @@ export const db = {
 
       // 2. Fetch all students in this department
       const allStudents = await this.getAllStudents();
-      const targetStudents = allStudents.filter(s => 
+      const targetStudents = allStudents.filter(s =>
         (s.department && fs.department && s.department.toLowerCase().includes(fs.department.toLowerCase())) ||
         (s.course && fs.department && s.course.toLowerCase().includes(fs.department.toLowerCase())) ||
         (!s.department && !s.course)
@@ -4123,8 +4361,8 @@ export const db = {
       let createdCount = 0;
 
       for (const student of targetStudents) {
-        const hasExisting = existingFees.some(f => 
-          f.student_id === student.id && 
+        const hasExisting = existingFees.some(f =>
+          f.student_id === student.id &&
           f.class_name?.toLowerCase().includes((params.className || fs.title).toLowerCase().slice(0, 15))
         );
         if (hasExisting) continue;
@@ -4385,11 +4623,11 @@ export const db = {
 
   async getScholarships(): Promise<T.ScholarshipMaster[]> {
     try {
-      let { data, error } = await supabase.from('scholarships_master').select('*').eq('is_active', true);
+      let { data, error } = await supabase.from('scholarships_master').select('*').eq('is_active', true).order('created_at', { ascending: false });
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
-          const res = await admin.from('scholarships_master').select('*').eq('is_active', true);
+          const res = await admin.from('scholarships_master').select('*').eq('is_active', true).order('created_at', { ascending: false });
           if (!res.error && res.data && res.data.length > 0) {
             data = res.data;
             error = null;
@@ -4401,6 +4639,37 @@ export const db = {
     } catch (err) {
       return [];
     }
+  },
+
+  async getAllScholarships(): Promise<T.ScholarshipMaster[]> {
+    const { data, error } = await supabase.from('scholarships_master').select('*').order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async createScholarshipScheme(scheme: {
+    scholarship_name: string;
+    code: string;
+    category: string;
+    discount_type: 'Percentage' | 'Fixed';
+    discount_value: number;
+    eligibility_criteria: string;
+  }): Promise<T.ScholarshipMaster> {
+    const { data, error } = await (supabase as any)
+      .from('scholarships_master')
+      .insert({ ...scheme, is_active: true })
+      .select()
+      .single();
+    if (error) throw new Error(error.code === '23505' ? `Code "${scheme.code}" is already used.` : error.message);
+    return data as T.ScholarshipMaster;
+  },
+
+  async toggleScholarshipScheme(id: string, isActive: boolean): Promise<void> {
+    const { error } = await (supabase as any)
+      .from('scholarships_master')
+      .update({ is_active: isActive })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
   },
 
   async getScholarshipApplications(studentId?: string): Promise<T.ScholarshipApplication[]> {
@@ -4428,26 +4697,22 @@ export const db = {
   },
 
   async submitScholarshipApplication(app: Partial<T.ScholarshipApplication>): Promise<T.ScholarshipApplication | null> {
-    try {
-      let { data, error } = await supabase.from('scholarship_applications').insert(app).select().single();
-      if (error) {
-        const admin = await getAdminClient();
-        if (admin) {
-          const res = await admin.from('scholarship_applications').insert(app).select().single();
-          if (!res.error && res.data) {
-            data = res.data;
-            error = null;
-          } else if (res.error) {
-            error = res.error;
-          }
+    const payload = { ...app, sanctioned_amount: app.sanctioned_amount ?? 0 };
+    let { data, error } = await supabase.from('scholarship_applications').insert(payload).select().single();
+    if (error) {
+      const admin = await getAdminClient();
+      if (admin) {
+        const res = await admin.from('scholarship_applications').insert(payload).select().single();
+        if (!res.error && res.data) {
+          data = res.data;
+          error = null;
+        } else if (res.error) {
+          error = res.error;
         }
       }
-      if (error) throw error;
-      return data;
-    } catch (err) {
-      console.error('submitScholarshipApplication error:', err);
-      return null;
     }
+    if (error) throw new Error(error.message);
+    return data;
   },
 
   /** Scholarship decisions run on the server: the concession is applied through the fee ledger (audited, waived amount tracked). */
@@ -4458,14 +4723,18 @@ export const db = {
     if (error) throw new Error(error.message);
     if (!data?.success) throw new Error(data?.error || 'The scholarship could not be updated.');
     // tell the student (best effort; the money has already moved)
-    const { data: app } = await sb.from('scholarship_applications').select('student_id, scholarship_name').eq('id', id).maybeSingle();
-    if (app?.student_id) {
-      await this.createNotification({
-        user_id: app.student_id,
-        title: decision === 'Approve' ? 'Scholarship concession sanctioned' : 'Scholarship application declined',
-        message: decision === 'Approve' ? `₹${Number(sanctionedAmount).toLocaleString('en-IN')} for ${app.scholarship_name ?? 'your scholarship'} has been applied to your fees.` : `Your application for ${app.scholarship_name ?? 'the scholarship'} was not approved.${reason ? ` Reason: ${reason}` : ''}`,
-        type: decision === 'Approve' ? 'success' : 'info', priority: 'high', is_read: false
-      } as any);
+    try {
+      const { data: app } = await sb.from('scholarship_applications').select('student_id, scholarship_name').eq('id', id).maybeSingle();
+      if (app?.student_id) {
+        await this.createNotification({
+          user_id: app.student_id,
+          title: decision === 'Approve' ? 'Scholarship concession sanctioned' : 'Scholarship application declined',
+          message: decision === 'Approve' ? `₹${Number(sanctionedAmount).toLocaleString('en-IN')} for ${app.scholarship_name ?? 'your scholarship'} has been applied to your fees.` : `Your application for ${app.scholarship_name ?? 'the scholarship'} was not approved.${reason ? ` Reason: ${reason}` : ''}`,
+          type: decision === 'Approve' ? 'success' : 'info', priority: 'high', is_read: false
+        } as any);
+      }
+    } catch (notifErr) {
+      console.warn('Scholarship notification note:', notifErr);
     }
     return true;
   },
@@ -4487,7 +4756,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.receipts) && tele.receipts.length > 0) {
             return tele.receipts;
           }
-        } catch {}
+        } catch { }
       }
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -4555,7 +4824,7 @@ export const db = {
               priority: 'medium',
               is_read: false,
             });
-          } catch {}
+          } catch { }
         }
         return data;
       }
@@ -4573,7 +4842,7 @@ export const db = {
               priority: 'medium',
               is_read: false,
             });
-          } catch {}
+          } catch { }
         }
         return res.receipt;
       }
@@ -4742,7 +5011,7 @@ export const db = {
             }
           });
         }
-      } catch (se) {}
+      } catch (se) { }
 
       // Combine and deduplicate assigned classes
       const allAssignedClasses = Array.from(new Set([
@@ -4807,7 +5076,7 @@ export const db = {
           c => c.displayName === className || c.id === className || c.shortName === className
         );
 
-        const classStudents = allTeacherStudents.filter(student => 
+        const classStudents = allTeacherStudents.filter(student =>
           matchesStudentClass(className, student)
         );
 
@@ -4852,8 +5121,8 @@ export const db = {
   },
 
   async assignClassToTeacher(
-    teacherId: string, 
-    className: string, 
+    teacherId: string,
+    className: string,
     subject: string = 'Core Paramedical Sciences',
     role: 'class_teacher' | 'subject_teacher' = 'subject_teacher'
   ): Promise<boolean> {
@@ -4907,7 +5176,7 @@ export const db = {
               }
             });
           }
-        } catch (ae) {}
+        } catch (ae) { }
       }
 
       await supabase
@@ -4980,7 +5249,7 @@ export const db = {
         }
         if (subject) qAnon = qAnon.eq('subject', subject);
         await qAnon;
-      } catch (te) {}
+      } catch (te) { }
 
       // 2. Remove from profile preferences.assigned_classes
       if (profile) {
@@ -5015,7 +5284,7 @@ export const db = {
                 }
               });
             }
-          } catch (ae) {}
+          } catch (ae) { }
         }
 
         await supabase
@@ -5079,7 +5348,7 @@ export const db = {
       }
 
       let { data: session, error: sessErr } = await client.from('class_attendance_sessions').insert(sessionData).select().single();
-      
+
       if (sessErr) {
         const admin = await getAdminClient();
         if (admin) {
@@ -5425,8 +5694,11 @@ export const db = {
         try {
           const { data: b } = await client.from('library_books').select('available_copies').eq('id', sanitized.book_id).maybeSingle();
           if (b && typeof b.available_copies === 'number') {
+            const nextCopies = Math.max(0, b.available_copies - 1);
             await client.from('library_books').update({
-              available_copies: Math.max(0, b.available_copies - 1)
+              available_copies: nextCopies,
+              status: nextCopies === 0 ? 'Issued' : 'Available',
+              updated_at: new Date().toISOString()
             }).eq('id', sanitized.book_id);
           }
         } catch (copyErr) {
@@ -5441,15 +5713,41 @@ export const db = {
     }
   },
 
-  async returnLibraryBook(id: string, finePaid: boolean): Promise<boolean> {
+  async renewLibraryCirculation(id: string, days: number = 14): Promise<boolean> {
+    try {
+      let client: any = supabase;
+      const { data: row } = await client.from('library_circulation').select('due_date, return_date').eq('id', id).maybeSingle();
+      if (!row || row.return_date) return false;
+      const base = new Date(Math.max(new Date(row.due_date).getTime(), Date.now()));
+      base.setDate(base.getDate() + days);
+      const nextDue = base.toISOString().split('T')[0];
+      let { error } = await client.from('library_circulation').update({ due_date: nextDue, status: 'Issued' }).eq('id', id);
+      if (error) {
+        const admin = await getAdminClient();
+        if (admin) {
+          const res = await admin.from('library_circulation').update({ due_date: nextDue, status: 'Issued' }).eq('id', id);
+          error = res.error;
+        }
+      }
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('renewLibraryCirculation error:', err);
+      return false;
+    }
+  },
+
+  async returnLibraryBook(id: string, finePaid: boolean, overdueDays?: number, fineAmount?: number): Promise<boolean> {
     try {
       let client: any = supabase;
       const returnDate = new Date().toISOString().split('T')[0];
-      const updates = {
+      const updates: any = {
         return_date: returnDate,
         fine_paid: finePaid,
         status: 'Returned'
       };
+      if (typeof overdueDays === 'number') updates.overdue_days = overdueDays;
+      if (typeof fineAmount === 'number') updates.fine_amount = fineAmount;
       let { data, error } = await client.from('library_circulation').update(updates).eq('id', id).select().maybeSingle();
       if (error || !data) {
         const admin = await getAdminClient();
@@ -5467,10 +5765,13 @@ export const db = {
       // Increment available_copies in library_books
       if (data?.book_id) {
         try {
-          const { data: b } = await client.from('library_books').select('available_copies').eq('id', data.book_id).maybeSingle();
+          const { data: b } = await client.from('library_books').select('available_copies, total_copies').eq('id', data.book_id).maybeSingle();
           if (b && typeof b.available_copies === 'number') {
+            const maxCopies = typeof b.total_copies === 'number' ? b.total_copies : b.available_copies + 1;
             await client.from('library_books').update({
-              available_copies: b.available_copies + 1
+              available_copies: Math.min(maxCopies, b.available_copies + 1),
+              status: 'Available',
+              updated_at: new Date().toISOString()
             }).eq('id', data.book_id);
           }
         } catch (copyErr) {
@@ -5513,40 +5814,274 @@ export const db = {
     }
   },
 
+  async saveOutpassSignature(
+    outpassId: string,
+    signerRole: 'student' | 'warden' | 'return',
+    signatureData: string,
+    signerName: string,
+    notes?: string
+  ): Promise<boolean> {
+    try {
+      const { data, error } = await (supabase as any).rpc('save_outpass_signature', {
+        p_outpass_id: outpassId,
+        p_signer_role: signerRole,
+        p_signature_data: signatureData,
+        p_signer_name: signerName,
+        p_notes: notes ?? null,
+      });
+      if (error) throw error;
+      return data?.success === true;
+    } catch (err) {
+      console.error('saveOutpassSignature error:', err);
+      return false;
+    }
+  },
+
+  async getOutpassSignatures(outpassIds: string[]): Promise<Record<string, any>> {
+    try {
+      const cleanMap = new Map(outpassIds.filter(Boolean).map(id => [`hostel_sig_${id.replace(/-/g, '')}`, id]));
+      const keys = Array.from(cleanMap.keys());
+      if (keys.length === 0) return {};
+      const { data, error } = await (supabase as any)
+        .from('app_settings')
+        .select('key, value')
+        .in('key', keys);
+      if (error) throw error;
+      const out: Record<string, any> = {};
+      (data || []).forEach((row: any) => {
+        const origId = cleanMap.get(String(row.key));
+        if (origId) out[origId] = row.value || {};
+      });
+      return out;
+    } catch (err) {
+      console.warn('getOutpassSignatures warning:', err);
+      return {};
+    }
+  },
+
+  async getStudentHostelAllotment(studentId: string): Promise<{ allotment: any; room: any } | null> {
+    try {
+      const { data: allot, error } = await (supabase as any)
+        .from('hostel_allotments')
+        .select('*')
+        .eq('student_id', studentId)
+        .eq('status', 'Active')
+        .maybeSingle();
+      if (error || !allot) return null;
+      const { data: room } = await supabase
+        .from('hostel_rooms')
+        .select('*')
+        .eq('id', allot.room_id)
+        .maybeSingle();
+      return { allotment: allot, room: room || null };
+    } catch (err) {
+      console.warn('getStudentHostelAllotment warning:', err);
+      return null;
+    }
+  },
+
+  async getHostelSetting<T = any>(key: string, fallback: T): Promise<T> {
+    try {
+      const { data, error } = await (supabase as any)
+        .from('app_settings')
+        .select('value')
+        .eq('key', key)
+        .maybeSingle();
+      if (error || !data?.value) return fallback;
+      return data.value as T;
+    } catch {
+      return fallback;
+    }
+  },
+
+  async saveHostelSetting(key: string, value: any): Promise<boolean> {
+    try {
+      const { error } = await (supabase as any)
+        .from('app_settings')
+        .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('saveHostelSetting error:', err);
+      return false;
+    }
+  },
+
+  async submitHostelMaintenance(blockRoom: string, category: string, description: string, priority: string = 'Medium'): Promise<boolean> {
+    try {
+      const { data, error } = await (supabase as any).rpc('submit_hostel_maintenance', {
+        p_block_room: blockRoom,
+        p_category: category,
+        p_description: description,
+        p_priority: priority,
+      });
+      if (error) throw error;
+      return data?.success === true;
+    } catch (err) {
+      console.error('submitHostelMaintenance error:', err);
+      return false;
+    }
+  },
+
+  async replyHostelMaintenance(ticketId: string, status: string, reply?: string): Promise<boolean> {
+    try {
+      const { data, error } = await (supabase as any).rpc('reply_hostel_maintenance', {
+        p_ticket_id: ticketId,
+        p_status: status,
+        p_reply: reply ?? null,
+      });
+      if (error) throw error;
+      return data?.success === true;
+    } catch (err) {
+      console.error('replyHostelMaintenance error:', err);
+      return false;
+    }
+  },
+
+  async getStudentHostelAttendance(studentId: string): Promise<Array<{ date: string; status: string }>> {
+    try {
+      const { data, error } = await (supabase as any)
+        .from('app_settings')
+        .select('key, value')
+        .like('key', 'hostel_att_%')
+        .order('key', { ascending: false });
+      if (error) throw error;
+      const rows: Array<{ date: string; status: string }> = [];
+      (data || []).forEach((r: any) => {
+        const raw = String(r.key || '').replace('hostel_att_', '');
+        const date = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw;
+        const st = r.value?.[studentId];
+        if (st) rows.push({ date, status: String(st) });
+      });
+      return rows;
+    } catch (err) {
+      console.warn('getStudentHostelAttendance warning:', err);
+      return [];
+    }
+  },
+
   async createPlacementDrive(drive: Partial<T.PlacementDrive>): Promise<T.PlacementDrive | null> {
     try {
+      const rawPkg = Number(drive.package_lpa ?? (drive as any).salary_package_lpa ?? 4.5);
+      const rawCgpa = Number(drive.min_cgpa ?? 6.0);
+      const rawBacklogs = Number(drive.max_backlogs ?? (drive as any).max_history_arrears ?? 0);
+      const safePkg = Number(Math.min(9999.99, Math.max(0, Number.isFinite(rawPkg) ? rawPkg : 0)).toFixed(2));
+      const safeCgpa = Number(Math.min(9.99, Math.max(0, Number.isFinite(rawCgpa) ? rawCgpa : 0)).toFixed(2));
+      const safeBacklogs = Math.min(50, Math.max(0, Math.round(Number.isFinite(rawBacklogs) ? rawBacklogs : 0)));
+
       const payload: any = {
-        company_name: drive.company_name || 'Healthcare Partner Recruiter',
-        job_title: drive.job_title || (drive as any).job_role || 'Clinical Specialist',
-        package_lpa: Number(drive.package_lpa ?? (drive as any).salary_package_lpa ?? 4.5),
-        job_location: drive.job_location || (drive as any).venue || 'Bengaluru / Chennai',
-        min_cgpa: Number(drive.min_cgpa ?? 6.0),
-        max_backlogs: Number(drive.max_backlogs ?? (drive as any).max_history_arrears ?? 0),
+        company_name: String(drive.company_name || '').trim() || 'Healthcare Partner Recruiter',
+        job_title: String(drive.job_title || (drive as any).job_role || '').trim() || 'Clinical Specialist',
+        package_lpa: safePkg,
+        job_location: drive.job_location || (drive as any).venue || null,
+        min_cgpa: safeCgpa,
+        max_backlogs: safeBacklogs,
         eligible_departments: Array.isArray(drive.eligible_departments)
           ? drive.eligible_departments
-          : ['Medical Laboratory Technology', 'Dialysis Technology'],
+          : [],
         drive_date: drive.drive_date || new Date().toISOString().split('T')[0],
         application_deadline: drive.application_deadline || drive.drive_date || new Date().toISOString().split('T')[0],
         selection_rounds: Array.isArray(drive.selection_rounds)
           ? drive.selection_rounds
           : (typeof (drive as any).rounds_description === 'string' && (drive as any).rounds_description)
-          ? (drive as any).rounds_description.split(',').map((s: string) => s.trim()).filter(Boolean)
-          : ['Technical Round', 'HR Interview'],
+            ? (drive as any).rounds_description.split(',').map((s: string) => s.trim()).filter(Boolean)
+            : ['Technical Round', 'HR Interview'],
         status: drive.status || 'Open'
       };
 
-      let { data, error } = await supabase.from('placement_drives').insert(payload).select().single();
-      if (error || !data) {
-        const admin = await getAdminClient();
-        if (admin) {
-          const res = await admin.from('placement_drives').insert(payload).select().single();
-          if (!res.error && res.data) return res.data;
-        }
-      }
+      const { data, error } = await supabase.from('placement_drives').insert(payload).select().single();
       if (error) throw error;
       return data;
     } catch (err) {
       console.error('createPlacementDrive error:', err);
+      throw err;
+    }
+  },
+
+  async updatePlacementDrive(id: string, updates: Partial<T.PlacementDrive>): Promise<T.PlacementDrive | null> {
+    try {
+      const sanitized: any = { ...updates };
+      if (sanitized.package_lpa !== undefined) {
+        sanitized.package_lpa = Number(Math.min(9999.99, Math.max(0, Number(sanitized.package_lpa) || 0)).toFixed(2));
+      }
+      if (sanitized.min_cgpa !== undefined) {
+        sanitized.min_cgpa = Number(Math.min(9.99, Math.max(0, Number(sanitized.min_cgpa) || 0)).toFixed(2));
+      }
+      if (sanitized.max_backlogs !== undefined) {
+        sanitized.max_backlogs = Math.min(50, Math.max(0, Math.round(Number(sanitized.max_backlogs) || 0)));
+      }
+      const { data, error } = await supabase.from('placement_drives').update(sanitized).eq('id', id).select().single();
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.error('updatePlacementDrive error:', err);
+      throw err;
+    }
+  },
+
+  async getPlacementStudentDirectory(): Promise<Array<{
+    user_id: string; student_code: string; name: string; email: string; phone: string;
+    department: string; course: string; semester: number; cgpa: number | null; arrears: number; skills: string[];
+  }>> {
+    try {
+      const { data, error } = await (supabase as any).rpc('get_placement_student_directory');
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      console.warn('getPlacementStudentDirectory warning:', err);
+      return [];
+    }
+  },
+
+  async getPlacementSetting<T = any>(key: string, fallback: T): Promise<T> {
+    try {
+      const { data, error } = await (supabase as any).from('app_settings').select('value').eq('key', key).maybeSingle();
+      if (error || !data?.value) return fallback;
+      return data.value as T;
+    } catch {
+      return fallback;
+    }
+  },
+
+  async savePlacementSetting(key: string, value: any): Promise<boolean> {
+    try {
+      const { error } = await (supabase as any)
+        .from('app_settings')
+        .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('savePlacementSetting error:', err);
+      return false;
+    }
+  },
+
+  async getStudentOwnPlacementProfile(userId: string): Promise<{
+    name: string; student_code: string; department: string; course: string; semester: number;
+    email: string; phone: string; cgpa: number | null; arrears: number; skills: string[];
+  } | null> {
+    try {
+      const [{ data: prof }, { data: stu }, { data: gpa }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase.from('students').select('*').eq('user_id', userId).maybeSingle(),
+        (supabase as any).rpc('student_gpa', { p_student: userId }),
+      ]);
+      const prefs = (prof as any)?.preferences || {};
+      const skills: string[] = Array.isArray(prefs.skills) ? prefs.skills : [];
+      return {
+        name: (stu as any)?.name || (prof as any)?.name || '',
+        student_code: (stu as any)?.student_id || (stu as any)?.roll_number || (prof as any)?.student_id || (prof as any)?.roll_number || '',
+        department: (stu as any)?.department || (prof as any)?.department || '',
+        course: (prof as any)?.course || (stu as any)?.class_name || (prof as any)?.class_name || '',
+        semester: Number((stu as any)?.current_semester || 1),
+        email: (stu as any)?.email || (prof as any)?.email || '',
+        phone: (stu as any)?.phone || (prof as any)?.phone || '',
+        cgpa: gpa?.cgpa !== undefined && gpa?.cgpa !== null ? Number(gpa.cgpa) : null,
+        arrears: Number(gpa?.arrears || 0),
+        skills,
+      };
+    } catch (err) {
+      console.warn('getStudentOwnPlacementProfile warning:', err);
       return null;
     }
   },
@@ -5554,15 +6089,16 @@ export const db = {
   async applyForPlacementDrive(app: Partial<T.PlacementApplication>): Promise<T.PlacementApplication | null> {
     try {
       const isUuid = (val?: string) => val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+      const safeCgpa = Number(Math.min(10, Math.max(0, Number(app.cgpa ?? 0))).toFixed(2));
       const payload: any = {
         drive_id: isUuid(app.drive_id) ? app.drive_id : null,
         student_id: isUuid(app.student_id) ? app.student_id : null,
         student_name: app.student_name || 'Applicant Student',
         roll_number: app.roll_number || 'STU-001',
         department: app.department || 'Paramedical Sciences',
-        cgpa: Number(app.cgpa ?? 7.5),
+        cgpa: safeCgpa,
         current_round: app.current_round || 'Applied',
-        status: app.status || 'In_Progress'
+        status: app.status || 'Applied'
       };
 
       let { data, error } = await supabase.from('placement_applications').insert(payload).select().single();

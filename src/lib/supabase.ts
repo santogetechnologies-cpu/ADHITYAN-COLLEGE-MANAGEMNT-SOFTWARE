@@ -8,8 +8,16 @@ try {
   // Ignore
 }
 
-const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) || process.env.VITE_SUPABASE_URL || 'https://ogbbyqxulhegwvrtinib.supabase.co';
-const supabaseAnonKey = (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env?.VITE_SUPABASE_ANON_KEY)) || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_0y2_moBKP1h2mWRaO_kYEA_qCGkvk8I';
+const metaEnv = typeof import.meta !== 'undefined' ? import.meta.env : undefined;
+const nodeEnv = typeof process !== 'undefined' ? process.env : undefined;
+
+const supabaseUrl = metaEnv?.VITE_SUPABASE_URL || nodeEnv?.VITE_SUPABASE_URL || 'https://ogbbyqxulhegwvrtinib.supabase.co';
+const supabaseAnonKey =
+  metaEnv?.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  metaEnv?.VITE_SUPABASE_ANON_KEY ||
+  nodeEnv?.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  nodeEnv?.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_0y2_moBKP1h2mWRaO_kYEA_qCGkvk8I';
 
 if (!supabaseUrl || !supabaseAnonKey) {
   const missing = [];

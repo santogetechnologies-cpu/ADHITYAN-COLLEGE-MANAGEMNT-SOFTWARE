@@ -23,13 +23,14 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { TeacherMessage } from '@/types/database.types';
+import { TeacherMessage, Concern } from '@/types/database.types';
 
 interface ParentContactCollegeViewProps {
   parentName: string;
   studentName: string;
   studentId?: string;
   className?: string;
+  department?: string;
   parentId?: string;
 }
 
@@ -38,6 +39,7 @@ export function ParentContactCollegeView({
   studentName,
   studentId,
   className,
+  department,
   parentId,
 }: ParentContactCollegeViewProps) {
   const { toast } = useToast();
@@ -56,20 +58,23 @@ export function ParentContactCollegeView({
 
   // Conversation history
   const [conversations, setConversations] = useState<TeacherMessage[]>([]);
+  const [adminConcerns, setAdminConcerns] = useState<Concern[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   // 1. Load Teachers assigned to student's class
   const loadAssignedTeachers = useCallback(async () => {
     try {
-      const slots = await db.getTimetables(className || 'Semester 1');
+      const slots = await db.getTimetables({
+        courseName: department || undefined,
+        yearSemester: className || 'Semester 1',
+      });
       const uniqueTeachers = new Map<string, { id: string; name: string; subject?: string }>();
       
       slots.forEach(s => {
-        if (s.teacher_name && s.teacher_name !== 'Unassigned') {
-          const key = s.teacher_id || s.teacher_name;
-          if (!uniqueTeachers.has(key)) {
-            uniqueTeachers.set(key, {
-              id: s.teacher_id || key,
+        if (s.teacher_id && s.teacher_name && s.teacher_name !== 'Unassigned') {
+          if (!uniqueTeachers.has(s.teacher_id)) {
+            uniqueTeachers.set(s.teacher_id, {
+              id: s.teacher_id,
               name: s.teacher_name,
               subject: s.subject,
             });
@@ -80,36 +85,46 @@ export function ParentContactCollegeView({
       const list = Array.from(uniqueTeachers.values());
       if (list.length > 0) {
         setTeachers(list);
-        setSelectedTeacherId(list[0].id);
+        setSelectedTeacherId((prev) => (prev && list.some(t => t.id === prev) ? prev : list[0].id));
       } else {
-        // Fallback: list faculty profiles
-        const allTeachers = (await db.getAllProfiles().catch(() => [])).filter((t: any) => t.role === 'teacher');
-        const facultyList = allTeachers.map(t => ({
+        // Fallback: fetch teacher directory via get_child_telemetry (bypasses profiles RLS for parents)
+        const tele = studentId ? await db.getChildTelemetry(studentId).catch(() => null) : null;
+        const teleTeachers = Array.isArray(tele?.teachers) ? tele.teachers : [];
+        const allTeachers = teleTeachers.length > 0
+          ? teleTeachers
+          : (await db.getAllProfiles().catch(() => [])).filter((t: any) => t.role === 'teacher');
+        const facultyList = allTeachers.map((t: any) => ({
           id: t.id,
           name: t.name || 'Faculty member',
           subject: t.department || '',
         }));
         setTeachers(facultyList);
-        if (facultyList.length > 0) setSelectedTeacherId(facultyList[0].id);
+        if (facultyList.length > 0) {
+          setSelectedTeacherId((prev) => (prev && facultyList.some((t: any) => t.id === prev) ? prev : facultyList[0].id));
+        }
       }
     } catch (err) {
       console.warn('Failed to load teachers for parent contact:', err);
     }
-  }, [className]);
+  }, [className, department, studentId]);
 
-  // 2. Load Parent Message History
+  // 2. Load Parent Message History & Admin Concerns/Replies
   const loadMessageHistory = useCallback(async () => {
     if (!parentId) return;
     setLoadingHistory(true);
     try {
-      const msgs = await db.getTeacherMessages(parentId);
+      const [msgs, conc] = await Promise.all([
+        db.getTeacherMessages(parentId),
+        db.getStudentConcerns(parentId, studentId ? [studentId] : []).catch(() => []),
+      ]);
       setConversations(msgs || []);
+      setAdminConcerns(conc || []);
     } catch (err) {
       console.warn('Failed to load parent message history:', err);
     } finally {
       setLoadingHistory(false);
     }
-  }, [parentId]);
+  }, [parentId, studentId]);
 
   useEffect(() => {
     loadAssignedTeachers();
@@ -117,6 +132,7 @@ export function ParentContactCollegeView({
   }, [loadAssignedTeachers, loadMessageHistory]);
 
   useRealtimeSubscription({ table: 'teacher_messages', onChange: loadMessageHistory, onReconnect: loadMessageHistory });
+  useRealtimeSubscription({ table: 'concerns', onChange: loadMessageHistory, onReconnect: loadMessageHistory });
 
   // Handle Teacher Message Submit
   const handleSendTeacherMessage = async (e: React.FormEvent) => {
@@ -185,7 +201,9 @@ export function ParentContactCollegeView({
     setSubmitting(true);
     try {
       await db.createConcern({
-        student_name: studentName,
+        user_id: parentId,
+        student_id: studentId,
+        student_name: `${parentName} (Parent of ${studentName})`,
         subject: `Parent Inquiry: ${adminSubject.trim()}`,
         description: `From Parent: ${parentName} regarding ward: ${studentName}.\n\n${adminMessage.trim()}`,
         category: 'Parent Query',
@@ -200,6 +218,7 @@ export function ParentContactCollegeView({
 
       setAdminSubject('');
       setAdminMessage('');
+      await loadMessageHistory();
     } catch (err: any) {
       toast({
         title: 'Submission Failed',
@@ -342,10 +361,10 @@ export function ParentContactCollegeView({
             <CardHeader className="pb-3 border-b border-border/50">
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#1D61E7]" />
-                Recent Message History ({conversations.length})
+                Recent Message &amp; Inquiry History ({conversations.length + adminConcerns.length})
               </CardTitle>
               <CardDescription className="text-xs">
-                Conversation threads and faculty responses
+                Teacher conversation threads, Dean/Admin inquiries, and official responses
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4 space-y-3">
@@ -353,18 +372,18 @@ export function ParentContactCollegeView({
                 <div className="flex items-center justify-center py-6 text-muted-foreground text-xs">
                   <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading message history...
                 </div>
-              ) : conversations.length === 0 ? (
+              ) : conversations.length === 0 && adminConcerns.length === 0 ? (
                 <div className="text-center py-6 text-muted-foreground text-xs">
-                  No previous messages recorded. Send an inquiry above to initiate communication with faculty.
+                  No previous messages recorded. Send an inquiry above to initiate communication with faculty or administration.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {conversations.slice(0, 5).map(msg => (
+                  {conversations.slice(0, 10).map(msg => (
                     <div key={msg.id} className="p-3.5 rounded-xl border border-border/60 bg-slate-50/50 dark:bg-slate-900/50 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-foreground flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-primary" />
-                          {msg.sender_id === parentId ? `To: ${msg.teacher_name}` : `From: ${msg.sender_name}`}
+                          {msg.sender_id === parentId ? `To: ${msg.teacher_name}` : `Reply from: ${msg.sender_name}`}
                         </span>
                         <span className="font-mono text-[10px] text-muted-foreground">
                           {msg.created_at ? new Date(msg.created_at).toLocaleDateString() : 'Recent'}
@@ -372,6 +391,30 @@ export function ParentContactCollegeView({
                       </div>
                       <div className="font-semibold text-primary text-[11px]">{msg.subject}</div>
                       <p className="text-muted-foreground leading-relaxed">{msg.message}</p>
+                    </div>
+                  ))}
+                  {adminConcerns.slice(0, 10).map(c => (
+                    <div key={c.id} className="p-3.5 rounded-xl border border-border/60 bg-slate-50/50 dark:bg-slate-900/50 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-foreground flex items-center gap-1.5">
+                          <Building2 className="w-3.5 h-3.5 text-primary" />
+                          Admin / Dean Desk
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="text-[10px]">{c.status}</Badge>
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {c.created_at ? new Date(c.created_at).toLocaleDateString() : 'Recent'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="font-semibold text-primary text-[11px]">{c.subject}</div>
+                      <p className="text-muted-foreground leading-relaxed">{c.description}</p>
+                      {(c as any).resolution_notes && (
+                        <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 text-emerald-900 dark:text-emerald-200">
+                          <span className="font-semibold block text-[11px]">Admin Reply:</span>
+                          {(c as any).resolution_notes}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

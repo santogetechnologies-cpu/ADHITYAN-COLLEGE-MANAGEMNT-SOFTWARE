@@ -42,7 +42,7 @@ export default function AuditLogViewer() {
   const pages = Math.max(1, Math.ceil(data.total / PAGE));
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><ScrollText className="w-6 h-6" /> Audit Log</h1>

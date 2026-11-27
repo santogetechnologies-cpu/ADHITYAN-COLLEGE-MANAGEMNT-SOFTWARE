@@ -20,6 +20,9 @@ export const DigitalCatalog = () => {
   const [submitting, setSubmitting] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [subjectFilter, setSubjectFilter] = useState('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState('all');
 
   // Add Resource Form
   const [newTitle, setNewTitle] = useState('');
@@ -31,20 +34,78 @@ export const DigitalCatalog = () => {
   const [newDescription, setNewDescription] = useState('');
 
   const [researchPapers, setResearchPapers] = useState<any[]>([]);
+  const [genres, setGenres] = useState<string[]>(['Textbook', 'Reference', 'E-Resource', 'Research Paper']);
+  const [previewItem, setPreviewItem] = useState<{ kind: 'book' | 'paper'; data: any } | null>(null);
+
+  const triggerDownload = async (item: { kind: 'book' | 'paper'; data: any }) => {
+    const d = item.data;
+    const url = d.fileUrl || '';
+    if (url && /^https?:\/\//i.test(url)) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = d.title || 'resource';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      const lines = item.kind === 'book'
+        ? [
+            `Title: ${d.title}`,
+            `Author: ${d.author}`,
+            `Book Code: ${d.bookCode || 'N/A'}`,
+            `ISBN: ${d.isbn || 'N/A'}`,
+            `Genre: ${d.category || 'N/A'}`,
+            `Subject: ${d.subject || 'N/A'}`,
+            `Type: ${d.type || 'N/A'}`,
+            `Copies: ${d.availableCopies}/${d.totalCopies}`,
+            `Publisher: ${d.publisher || 'N/A'} (${d.publishedYear || ''})`,
+          ]
+        : [
+            `Title: ${d.title}`,
+            `Authors: ${(d.authors || []).join(', ')}`,
+            `Journal: ${d.journal || 'N/A'}`,
+            `Published: ${d.publishedDate || 'N/A'}`,
+            `DOI: ${d.doi || 'N/A'}`,
+            ``,
+            `Abstract:`,
+            d.abstract || '',
+          ];
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `${String(d.title || 'library_resource').replace(/[^a-z0-9_-]+/gi, '_')}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    }
+
+    if (item.kind === 'paper' && d.id) {
+      await db.updateDigitalLibraryResource(d.id, { download_count: (d.downloadCount || 0) + 1 });
+      setResearchPapers(prev => prev.map(p => p.id === d.id ? { ...p, downloadCount: (p.downloadCount || 0) + 1 } : p));
+    }
+    toast({ title: 'Download Started', description: `Downloaded "${d.title}".` });
+  };
 
   const loadBooks = useCallback(async () => {
     try {
-      const [data, digitalData] = await Promise.all([
+      const [data, digitalData, genreList] = await Promise.all([
         db.getLibraryBooks(),
-        db.getDigitalLibraryResources()
+        db.getDigitalLibraryResources(),
+        db.getLibraryGenres()
       ]);
+      if (genreList && genreList.length > 0) setGenres(genreList);
 
       if (data && data.length > 0) {
         const mapped = data.map(b => ({
           id: b.id,
+          bookCode: b.book_code || '',
           title: b.title,
           author: b.author,
-          isbn: b.isbn || '978-0-123456-78-9',
+          isbn: b.isbn || 'N/A',
           category: b.category,
           subject: b.subject,
           class: b.class_level || 'General',
@@ -52,7 +113,7 @@ export const DigitalCatalog = () => {
           status: b.status,
           totalCopies: b.total_copies,
           availableCopies: b.available_copies,
-          publishedYear: b.published_year || 2024,
+          publishedYear: b.published_year || new Date().getFullYear(),
           publisher: b.publisher || 'Academic Press'
         }));
         setBooks(mapped);
@@ -62,17 +123,17 @@ export const DigitalCatalog = () => {
 
       if (digitalData && digitalData.length > 0) {
         const mappedPapers = digitalData
-          .filter((d: any) => (d.category || '').toLowerCase().includes('paper') || (d.category || '').toLowerCase().includes('journal') || (d.type || '').toLowerCase().includes('pdf'))
           .map((d: any, idx: number) => ({
             id: d.id,
             title: d.title,
-            authors: [d.uploaded_by || 'Faculty Researcher'],
-            journal: d.category || 'Adithyan College Health Repository',
-            publishedDate: d.created_at ? d.created_at.split('T')[0] : 'Recent',
-            doi: `10.1234/adithyan.${String(idx + 1).padStart(3, '0')}`,
-            abstract: d.description || 'Full-text clinical and academic reference resource.',
-            keywords: ['Paramedical', d.category || 'Allied Health'],
-            downloadCount: d.downloads || 0
+            authors: Array.isArray(d.authors) && d.authors.length > 0 ? d.authors : [d.uploaded_by || 'Faculty Researcher'],
+            journal: d.journal || d.category || 'Adithyan College Health Repository',
+            publishedDate: d.published_date || (d.created_at ? d.created_at.split('T')[0] : 'Recent'),
+            doi: d.doi || `10.1234/adithyan.${String(idx + 1).padStart(3, '0')}`,
+            abstract: d.abstract || d.description || 'Full-text clinical and academic reference resource.',
+            keywords: [d.resource_type || d.category || 'Allied Health'],
+            downloadCount: d.download_count ?? d.downloads ?? 0,
+            fileUrl: d.file_url || ''
           }));
         setResearchPapers(mappedPapers);
       } else {
@@ -193,11 +254,29 @@ export const DigitalCatalog = () => {
     }
   };
 
-  const filteredBooks = books.filter(b => 
-    b.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    b.author.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (b.isbn && b.isbn.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const uniqueSubjects = Array.from(new Set(books.map(b => b.subject).filter(Boolean)));
+
+  const filteredBooks = books.filter(b => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      b.title.toLowerCase().includes(q) ||
+      b.author.toLowerCase().includes(q) ||
+      (b.isbn && b.isbn.toLowerCase().includes(q)) ||
+      (b.bookCode && b.bookCode.toLowerCase().includes(q));
+    const matchesCategory =
+      categoryFilter === 'all' ||
+      (b.category || '').toLowerCase() === categoryFilter.toLowerCase();
+    const matchesSubject =
+      subjectFilter === 'all' ||
+      (b.subject || '').toLowerCase() === subjectFilter.toLowerCase();
+    const matchesAvailability =
+      availabilityFilter === 'all' ||
+      (availabilityFilter === 'available' && (b.status === 'Available' || b.availableCopies > 0)) ||
+      (availabilityFilter === 'checked-out' && (b.status === 'Issued' || b.status === 'Checked Out' || b.availableCopies === 0)) ||
+      (availabilityFilter === 'reserved' && b.status === 'Reserved');
+    return matchesSearch && matchesCategory && matchesSubject && matchesAvailability;
+  });
 
   return (
     <div className="space-y-6">
@@ -242,16 +321,15 @@ export const DigitalCatalog = () => {
               
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Category</Label>
+                  <Label>Genre / Category</Label>
                   <Select value={newCategory} onValueChange={setNewCategory}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
+                      <SelectValue placeholder="Select genre" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Textbook">Textbook</SelectItem>
-                      <SelectItem value="Reference">Reference</SelectItem>
-                      <SelectItem value="E-Resource">E-Resource</SelectItem>
-                      <SelectItem value="Research Paper">Research Paper</SelectItem>
+                      {genres.map((g) => (
+                        <SelectItem key={g} value={g}>{g}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -336,46 +414,43 @@ export const DigitalCatalog = () => {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Category</Label>
-              <Select defaultValue="all">
+              <Label>Genre / Category</Label>
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
                 <SelectTrigger>
-                  <SelectValue placeholder="All categories" />
+                  <SelectValue placeholder="All genres" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  <SelectItem value="textbook">Textbook</SelectItem>
-                  <SelectItem value="reference">Reference</SelectItem>
-                  <SelectItem value="e-resource">E-Resource</SelectItem>
-                  <SelectItem value="research">Research Paper</SelectItem>
+                  <SelectItem value="all">All Genres</SelectItem>
+                  {genres.map((g) => (
+                    <SelectItem key={g} value={g}>{g}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label>Subject</Label>
-              <Select defaultValue="all">
+              <Select value={subjectFilter} onValueChange={setSubjectFilter}>
                 <SelectTrigger>
                   <SelectValue placeholder="All subjects" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Subjects</SelectItem>
-                  <SelectItem value="mathematics">Mathematics</SelectItem>
-                  <SelectItem value="physics">Physics</SelectItem>
-                  <SelectItem value="chemistry">Chemistry</SelectItem>
-                  <SelectItem value="biology">Biology</SelectItem>
-                  <SelectItem value="english">English</SelectItem>
+                  {uniqueSubjects.map((sub) => (
+                    <SelectItem key={sub} value={sub}>{sub}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label>Availability</Label>
-              <Select defaultValue="all">
+              <Select value={availabilityFilter} onValueChange={setAvailabilityFilter}>
                 <SelectTrigger>
                   <SelectValue placeholder="All status" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="available">Available</SelectItem>
-                  <SelectItem value="checked-out">Checked Out</SelectItem>
+                  <SelectItem value="checked-out">Checked Out / Issued</SelectItem>
                   <SelectItem value="reserved">Reserved</SelectItem>
                 </SelectContent>
               </Select>
@@ -441,14 +516,12 @@ export const DigitalCatalog = () => {
                     </div>
                     
                     <div className="flex gap-2 ml-4">
-                      <Button variant="outline" size="sm" onClick={() => toast({ title: "View Resource", description: `Viewing ${book.title}` })}>
+                      <Button variant="outline" size="sm" title="View details" onClick={() => setPreviewItem({ kind: 'book', data: book })}>
                         <Eye className="h-4 w-4" />
                       </Button>
-                      {book.type === 'Digital' && (
-                        <Button variant="outline" size="sm" onClick={() => toast({ title: "Downloading Resource", description: `Downloading ${book.title} eBook` })}>
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      )}
+                      <Button variant="outline" size="sm" title="Download record / e-resource" onClick={() => triggerDownload({ kind: 'book', data: book })}>
+                        <Download className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -484,10 +557,10 @@ export const DigitalCatalog = () => {
                         </p>
                       </div>
                       <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => toast({ title: "Research Preview", description: `Viewing publication abstract for ${paper.title}` })}>
+                        <Button variant="outline" size="sm" title="View paper" onClick={() => setPreviewItem({ kind: 'paper', data: paper })}>
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button variant="outline" size="sm" onClick={() => toast({ title: "Paper Download", description: `Downloading PDF publication: ${paper.doi}` })}>
+                        <Button variant="outline" size="sm" title="Download paper" onClick={() => triggerDownload({ kind: 'paper', data: paper })}>
                           <Download className="h-4 w-4" />
                         </Button>
                       </div>
@@ -516,6 +589,48 @@ export const DigitalCatalog = () => {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!previewItem} onOpenChange={(open) => { if (!open) setPreviewItem(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{previewItem?.data?.title}</DialogTitle>
+            <DialogDescription>
+              {previewItem?.kind === 'book' ? 'Catalog Book Details' : 'Research Publication Details'}
+            </DialogDescription>
+          </DialogHeader>
+          {previewItem?.kind === 'book' && (
+            <div className="space-y-2 text-sm">
+              <div className="grid grid-cols-2 gap-2">
+                <div><span className="text-muted-foreground">Author:</span> <span className="font-medium">{previewItem.data.author}</span></div>
+                <div><span className="text-muted-foreground">Book Code:</span> <span className="font-mono font-medium">{previewItem.data.bookCode || 'N/A'}</span></div>
+                <div><span className="text-muted-foreground">ISBN:</span> <span className="font-mono">{previewItem.data.isbn}</span></div>
+                <div><span className="text-muted-foreground">Genre:</span> <span className="font-medium">{previewItem.data.category}</span></div>
+                <div><span className="text-muted-foreground">Subject:</span> <span className="font-medium">{previewItem.data.subject}</span></div>
+                <div><span className="text-muted-foreground">Type:</span> <span className="font-medium">{previewItem.data.type}</span></div>
+                <div><span className="text-muted-foreground">Copies:</span> <span className="font-medium">{previewItem.data.availableCopies}/{previewItem.data.totalCopies}</span></div>
+                <div><span className="text-muted-foreground">Published:</span> <span className="font-medium">{previewItem.data.publishedYear}</span></div>
+              </div>
+              <p className="text-muted-foreground pt-1">Publisher: {previewItem.data.publisher}</p>
+            </div>
+          )}
+          {previewItem?.kind === 'paper' && (
+            <div className="space-y-2 text-sm">
+              <p><span className="text-muted-foreground">Authors:</span> {(previewItem.data.authors || []).join(', ')}</p>
+              <p><span className="text-muted-foreground">Journal:</span> {previewItem.data.journal} ({previewItem.data.publishedDate})</p>
+              <p><span className="text-muted-foreground">DOI:</span> <span className="font-mono">{previewItem.data.doi}</span></p>
+              <div className="p-3 rounded-md bg-muted/50 text-xs whitespace-pre-line">{previewItem.data.abstract}</div>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setPreviewItem(null)}>Close</Button>
+            {previewItem && (
+              <Button onClick={() => triggerDownload(previewItem)}>
+                <Download className="h-4 w-4 mr-1.5" /> Download
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

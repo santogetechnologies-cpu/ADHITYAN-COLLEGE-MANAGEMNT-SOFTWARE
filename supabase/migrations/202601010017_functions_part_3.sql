@@ -270,7 +270,8 @@ BEGIN
     END IF;
 
     UPDATE _fee_cand c SET is_new = NOT EXISTS (
-        SELECT 1 FROM public.student_fees f WHERE f.student_record_id = c.student_rec AND f.charge_key = c.charge_key AND f.status <> 'cancelled');
+        SELECT 1 FROM public.student_fees f WHERE f.student_record_id = c.student_rec AND f.charge_key = c.charge_key AND f.status <> 'cancelled')
+     WHERE TRUE;
 
     SELECT count(DISTINCT student_rec), count(*) FILTER (WHERE is_new), count(*) FILTER (WHERE NOT is_new),
            COALESCE(sum(amount) FILTER (WHERE is_new), 0)

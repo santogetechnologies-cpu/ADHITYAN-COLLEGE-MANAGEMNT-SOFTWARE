@@ -16,7 +16,7 @@ import { Calendar, FileText, CheckSquare, GraduationCap, BarChart3, Settings } f
 const ExamManagement = () => {
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6">
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-foreground mb-2">Examination Management</h1>

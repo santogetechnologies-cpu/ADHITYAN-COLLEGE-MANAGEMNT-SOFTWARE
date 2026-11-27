@@ -17,7 +17,7 @@ const EDGE_FUNCTION_FOR_PATH: Record<string, string> = {
 export function apiUrl(path: string): string {
   const useEdge = import.meta.env.PROD || import.meta.env.VITE_USE_EDGE_API === 'true';
   const fn = EDGE_FUNCTION_FOR_PATH[path];
-  const base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://ogbbyqxulhegwvrtinib.supabase.co';
   if (!useEdge || !fn || !base) return path;
   return `${base.replace(/\/+$/, '')}/functions/v1/${fn}`;
 }

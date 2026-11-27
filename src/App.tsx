@@ -392,7 +392,7 @@ const App = () => (
                   <Route path="analytics" element={<AdminAnalytics />} />
                   <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><AdminSettings /></ProtectedRoute>} />
                   <Route path="control-center" element={<ProtectedRoute allowedRoles={['admin']}><SuperAdminControlCenter /></ProtectedRoute>} />
-                  <Route path="account-provisioning" element={<ProtectedRoute allowedRoles={['admin', 'principal', 'receptionist']}><AccountProvisioningWorkspace /></ProtectedRoute>} />
+                  <Route path="account-provisioning" element={<Navigate to="/admin/users" replace />} />
                 </Route>
                 
                 {/* Super Admin Direct Shortcut */}
@@ -405,14 +405,10 @@ const App = () => (
                   }
                 />
 
-                {/* Account Provisioning & Admission Direct Shortcut */}
+                {/* Account Provisioning Redirect to Unified User Accounts */}
                 <Route
                   path="/account-provisioning"
-                  element={
-                    <ProtectedRoute allowedRoles={['admin', 'principal', 'receptionist']}>
-                      <AccountProvisioningWorkspace />
-                    </ProtectedRoute>
-                  }
+                  element={<Navigate to="/admin/users" replace />}
                 />
                 
 

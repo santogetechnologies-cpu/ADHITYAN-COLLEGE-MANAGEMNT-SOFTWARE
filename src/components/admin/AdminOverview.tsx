@@ -11,7 +11,6 @@ import {
   Users, 
   GraduationCap, 
   DollarSign, 
-  Truck, 
   TrendingUp,
   AlertTriangle,
   CheckCircle,
@@ -19,14 +18,9 @@ import {
   BarChart3,
   FileText,
   BookOpen,
-  FileCheck,
-  Stethoscope,
-  Trophy,
   Shield,
-  PenTool,
   Heart,
   RefreshCw,
-  Settings
 } from 'lucide-react';
 
 export default function AdminOverview() {
@@ -34,7 +28,7 @@ export default function AdminOverview() {
   const [error, setError] = useState<string | null>(null);
 
   const [systemStats, setSystemStats] = useState([
-    { title: 'Total Registered Users', value: '0', icon: Users, trend: 'All portal logins', positive: true },
+    { title: 'Total Users', value: '0', icon: Users, trend: 'All portal logins', positive: true },
     { title: 'Active Students', value: '0', icon: GraduationCap, trend: 'Enrolled & active', positive: true },
     { title: 'Parent Accounts', value: '0', icon: Heart, trend: 'Verified guardians', positive: true },
     { title: 'Faculty & Teachers', value: '0', icon: BookOpen, trend: 'Academic staff', positive: true },
@@ -44,9 +38,9 @@ export default function AdminOverview() {
 
   const [moduleStatus, setModuleStatus] = useState([
     { module: 'NAAC Accreditation', completion: 0, status: 'operational', priority: 'high' },
-    { module: 'Financial Management', completion: 0, status: 'operational', priority: 'low' },
-    { module: 'Transport System', completion: 0, status: 'operational', priority: 'medium' },
-    { module: 'Store Management', completion: 0, status: 'operational', priority: 'medium' }
+    { module: 'Financial Collections', completion: 0, status: 'operational', priority: 'low' },
+    { module: 'Transport Fleet', completion: 0, status: 'operational', priority: 'medium' },
+    { module: 'Store Requisitions', completion: 0, status: 'operational', priority: 'medium' }
   ]);
 
   const [recentActivities, setRecentActivities] = useState<Array<{
@@ -63,9 +57,9 @@ export default function AdminOverview() {
     route: string;
   }>>([
     { type: 'Student Admission', count: 0, urgency: 'medium', route: '/admission-management' },
-    { type: 'Fee Waiver / Overdue', count: 0, urgency: 'medium', route: '/admin/finance' },
+    { type: 'Fee Balance / Dues', count: 0, urgency: 'medium', route: '/admin/finance' },
     { type: 'Student Concerns', count: 0, urgency: 'low', route: '/disciplinary-management' },
-    { type: 'Inventory Procurement', count: 0, urgency: 'medium', route: '/admin/store' }
+    { type: 'Store Requisitions', count: 0, urgency: 'medium', route: '/admin/store' }
   ]);
 
   const loadData = useCallback(async () => {
@@ -110,31 +104,31 @@ export default function AdminOverview() {
 
       setSystemStats([
         { 
-          title: 'Total Registered Users', 
+          title: 'Total Users', 
           value: totalUsers.toLocaleString(), 
           icon: Users, 
-          trend: `${totalUsers} Auth Accounts`, 
+          trend: `${totalUsers} Accounts`, 
           positive: true 
         },
         { 
           title: 'Active Students', 
           value: activeStudents.toLocaleString(), 
           icon: GraduationCap, 
-          trend: `${activeStudents} Active Learners`, 
+          trend: `${activeStudents} Learners`, 
           positive: true 
         },
         { 
           title: 'Parent Accounts', 
           value: parentAccounts.toLocaleString(), 
           icon: Heart, 
-          trend: `${parentAccounts} Linked Portals`, 
+          trend: `${parentAccounts} Guardians`, 
           positive: true 
         },
         { 
           title: 'Faculty & Teachers', 
           value: teachers.toLocaleString(), 
           icon: BookOpen, 
-          trend: `${teachers} Academic Staff`, 
+          trend: `${teachers} Faculty`, 
           positive: true 
         },
         { 
@@ -148,7 +142,7 @@ export default function AdminOverview() {
           title: 'Monthly Revenue', 
           value: totalRev >= 100000 ? `₹${(totalRev / 100000).toFixed(1)}L` : `₹${totalRev.toLocaleString()}`, 
           icon: DollarSign, 
-          trend: 'Live collection', 
+          trend: 'Live Collections', 
           positive: true 
         }
       ]);
@@ -171,9 +165,9 @@ export default function AdminOverview() {
 
       setModuleStatus([
         { module: 'NAAC Accreditation', completion: naacPct, status: naacPct >= 80 ? 'operational' : 'in-progress', priority: 'high' },
-        { module: 'Financial Management', completion: finPct, status: 'operational', priority: 'low' },
-        { module: 'Transport System', completion: transportPct, status: 'operational', priority: 'medium' },
-        { module: 'Store Management', completion: storePct, status: storePct >= 80 ? 'operational' : 'in-progress', priority: 'medium' }
+        { module: 'Financial Collections', completion: finPct, status: 'operational', priority: 'low' },
+        { module: 'Transport Fleet', completion: transportPct, status: 'operational', priority: 'medium' },
+        { module: 'Store Requisitions', completion: storePct, status: storePct >= 80 ? 'operational' : 'in-progress', priority: 'medium' }
       ]);
 
       // 3. Pending approvals
@@ -202,7 +196,7 @@ export default function AdminOverview() {
           route: '/disciplinary-management' 
         },
         { 
-          type: 'Procurement Orders', 
+          type: 'Store Procurement', 
           count: pendingProcurement.length, 
           urgency: pendingProcurement.length > 0 ? 'medium' : 'low',
           route: '/admin/store' 
@@ -257,7 +251,7 @@ export default function AdminOverview() {
     loadData();
   }, [loadData]);
 
-  // Real-time subscriptions - automatically refresh counts when rows are added, updated, or removed
+  // Real-time subscriptions
   useRealtimeSubscription('profiles', loadData);
   useRealtimeSubscription('student_fees', loadData);
   useRealtimeSubscription('finance_transactions', loadData);
@@ -266,94 +260,103 @@ export default function AdminOverview() {
   useRealtimeSubscription('inventory_transactions', loadData);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
+    <div className="h-full flex flex-col justify-between space-y-4 overflow-x-hidden select-none">
+      {/* 1. Header Bar with enhanced typography */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Admin Overview</h1>
-          <p className="text-muted-foreground">
-            Live institutional telemetry and real-time database metrics
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Admin Overview
+            </h1>
+            <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/40">
+              ● Live Telemetry
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Real-time institutional telemetry and database health monitoring
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { setLoading(true); loadData(); }}>
-          <RefreshCw className={`w-3.5 h-3.5 mr-2 ${loading ? 'animate-spin' : ''}`} />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => { setLoading(true); loadData(); }}
+          className="h-9 px-3 text-sm font-medium self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
           Refresh Metrics
         </Button>
       </div>
 
-      {/* Error state if connection fails */}
+      {/* Error state if connection notice occurs */}
       {error && (
-        <div className="p-4 border border-destructive/20 bg-destructive/10 rounded-lg flex items-center justify-between text-destructive text-sm">
+        <div className="p-3 border border-destructive/20 bg-destructive/10 rounded-xl flex items-center justify-between text-destructive text-sm shrink-0">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>Telemetry Connection Notice: {error}</span>
+            <span>Connection Notice: {error}</span>
           </div>
-          <Button size="sm" variant="outline" onClick={() => { setLoading(true); loadData(); }}>
-            Retry Connection
+          <Button size="sm" variant="ghost" className="h-7 text-xs font-semibold" onClick={() => { setLoading(true); loadData(); }}>
+            Retry
           </Button>
         </div>
       )}
 
-      {/* System Statistics with Skeleton Loading */}
-      {loading ? (
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-          {[...Array(6)].map((_, i) => (
-            <Card key={i} className="shadow-sm">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-4 rounded-full" />
-              </CardHeader>
-              <CardContent>
-                <Skeleton className="h-7 w-16 mb-2" />
-                <Skeleton className="h-3 w-24" />
-              </CardContent>
+      {/* 2. System Statistics KPIs (6 Cards, Fully Responsive Grid) */}
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 shrink-0">
+        {loading ? (
+          [...Array(6)].map((_, i) => (
+            <Card key={i} className="shadow-2xs p-3">
+              <Skeleton className="h-4 w-20 mb-2" />
+              <Skeleton className="h-7 w-16 mb-1" />
+              <Skeleton className="h-3 w-24" />
             </Card>
-          ))}
-        </div>
-      ) : (
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-          {systemStats.map((stat) => {
+          ))
+        ) : (
+          systemStats.map((stat) => {
             const Icon = stat.icon;
             return (
-              <Card key={stat.title} className="shadow-sm">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-xs font-medium line-clamp-1">
+              <Card key={stat.title} className="shadow-2xs border-slate-200/80 dark:border-slate-800 p-3 sm:p-3.5 flex flex-col justify-between hover:shadow-xs transition-shadow">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400 truncate">
                     {stat.title}
-                  </CardTitle>
-                  <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{stat.value}</div>
-                  <p className={`text-xs flex items-center gap-1 ${
-                    stat.positive ? 'text-green-600' : 'text-red-600'
-                  }`}>
-                    <TrendingUp className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{stat.trend}</span>
-                  </p>
-                </CardContent>
+                  </span>
+                  <Icon className="h-4 w-4 text-slate-400 shrink-0" />
+                </div>
+                <div className="my-1.5">
+                  <div className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                    {stat.value}
+                  </div>
+                </div>
+                <p className={`text-xs font-medium flex items-center gap-1 truncate ${
+                  stat.positive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                }`}>
+                  <TrendingUp className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{stat.trend}</span>
+                </p>
               </Card>
             );
-          })}
-        </div>
-      )}
+          })
+        )}
+      </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {/* Module Status */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5" />
-              Module Status
+      {/* 3. Three Executive Telemetry Columns (Responsive Stacking: 1 col on mobile, 2 on tablet, 3 on desktop) */}
+      <div className="grid gap-3 sm:gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 flex-1 min-h-0">
+        
+        {/* Column A: Module Operational Status */}
+        <Card className="flex flex-col shadow-2xs border-slate-200/80 dark:border-slate-800 overflow-hidden">
+          <CardHeader className="py-3 px-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+            <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2 text-slate-800 dark:text-slate-200">
+              <BarChart3 className="h-4 w-4 text-blue-600" />
+              Operational Core Status
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-3.5 space-y-3.5 flex-1 flex flex-col justify-around">
             {moduleStatus.map((module, index) => (
-              <div key={index} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{module.module}</span>
+              <div key={index} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{module.module}</span>
                   <Badge 
-                    variant={
-                      module.status === 'operational' ? 'default' : 'secondary'
-                    }
+                    variant={module.status === 'operational' ? 'default' : 'secondary'}
+                    className="text-xs h-4.5 px-2 font-medium"
                   >
                     {module.completion}%
                   </Badge>
@@ -361,41 +364,43 @@ export default function AdminOverview() {
                 <Progress value={module.completion} className="h-2" />
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="capitalize">{module.status}</span>
-                  <span className="capitalize">{module.priority} priority</span>
+                  <span className="capitalize font-medium">{module.priority} priority</span>
                 </div>
               </div>
             ))}
           </CardContent>
         </Card>
 
-        {/* Pending Approvals */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="h-5 w-5" />
-              Pending Approvals
+        {/* Column B: Pending Action Approvals */}
+        <Card className="flex flex-col shadow-2xs border-slate-200/80 dark:border-slate-800 overflow-hidden">
+          <CardHeader className="py-3 px-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+            <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2 text-slate-800 dark:text-slate-200">
+              <Clock className="h-4 w-4 text-amber-600" />
+              Pending Action Approvals
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-3 space-y-2.5 flex-1 flex flex-col justify-around">
             {pendingApprovals.map((approval, index) => (
-              <div key={index} className="flex items-center justify-between p-3 border rounded-lg">
-                <div className="flex-1">
-                  <div className="font-medium text-sm">{approval.type}</div>
-                  <div className="text-xs text-muted-foreground">
+              <div key={index} className="flex items-center justify-between p-2.5 border border-slate-100 dark:border-slate-800 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
+                <div className="min-w-0 pr-2">
+                  <div className="font-semibold text-xs sm:text-sm text-slate-800 dark:text-slate-200 truncate">
+                    {approval.type}
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
                     {approval.count} pending items
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <Badge 
                     variant={
                       approval.urgency === 'high' ? 'destructive' :
                       approval.urgency === 'medium' ? 'secondary' : 'outline'
                     }
-                    className="text-xs"
+                    className="text-xs px-1.5 py-0.5 font-medium"
                   >
                     {approval.urgency}
                   </Badge>
-                  <Button size="sm" variant="outline" asChild>
+                  <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs font-semibold" asChild>
                     <Link to={approval.route}>
                       Review
                     </Link>
@@ -406,30 +411,30 @@ export default function AdminOverview() {
           </CardContent>
         </Card>
 
-        {/* Recent Activities */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Recent Activities
+        {/* Column C: Real-Time Live Activity Feed */}
+        <Card className="flex flex-col shadow-2xs border-slate-200/80 dark:border-slate-800 overflow-hidden">
+          <CardHeader className="py-3 px-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+            <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2 text-slate-800 dark:text-slate-200">
+              <FileText className="h-4 w-4 text-emerald-600" />
+              Recent Live Activities
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-3 space-y-2.5 flex-1 flex flex-col justify-around">
             {recentActivities.length === 0 ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">
-                <Clock className="w-8 h-8 mx-auto text-muted-foreground/40 mb-2" />
-                <p className="font-medium text-foreground/80">No recent activity recorded</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Real-time transactions, admissions, and logs will appear here automatically.</p>
+              <div className="py-6 text-center text-xs text-muted-foreground">
+                <Clock className="w-8 h-8 mx-auto text-muted-foreground/40 mb-1.5" />
+                <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">No recent activity recorded</p>
+                <p className="text-xs text-muted-foreground mt-1">Real-time telemetry events will stream here automatically.</p>
               </div>
             ) : (
-              recentActivities.map((activity, index) => (
-                <div key={index} className="flex items-start gap-3 p-3 border rounded-lg">
-                  {activity.type === 'success' && <CheckCircle className="h-4 w-4 text-green-500 mt-0.5" />}
-                  {activity.type === 'warning' && <AlertTriangle className="h-4 w-4 text-yellow-500 mt-0.5" />}
-                  {activity.type === 'info' && <FileText className="h-4 w-4 text-blue-500 mt-0.5" />}
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{activity.activity}</p>
-                    <p className="text-xs text-muted-foreground">
+              recentActivities.slice(0, 4).map((activity, index) => (
+                <div key={index} className="flex items-start gap-2.5 p-2.5 border border-slate-100 dark:border-slate-800 rounded-xl">
+                  {activity.type === 'success' && <CheckCircle className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" />}
+                  {activity.type === 'warning' && <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />}
+                  {activity.type === 'info' && <FileText className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{activity.activity}</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
                       {activity.user} • {activity.time}
                     </p>
                   </div>
@@ -438,143 +443,8 @@ export default function AdminOverview() {
             )}
           </CardContent>
         </Card>
+
       </div>
-
-      {/* Featured Management Modules */}
-      <Card>
-        <CardHeader>
-          <CardTitle>🚀 Institutional Management Modules</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Access comprehensive management systems for all college operations
-          </p>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Link to="/exam-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-primary/5">
-                <PenTool className="h-8 w-8 text-primary" />
-                <span className="text-sm font-semibold">Exam Management</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Scheduling, Hall Tickets, Grading & Results
-                </span>
-              </Button>
-            </Link>
-            <Link to="/library-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-primary/5">
-                <BookOpen className="h-8 w-8 text-primary" />
-                <span className="text-sm font-semibold">Library System</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Digital Catalog, Book Tracking & Analytics
-                </span>
-              </Button>
-            </Link>
-            <Link to="/admission-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-primary/5">
-                <Users className="h-8 w-8 text-primary" />
-                <span className="text-sm font-semibold">Admissions</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Applications, Verification & Merit Lists
-                </span>
-              </Button>
-            </Link>
-            <Link to="/alumni-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-primary/5">
-                <GraduationCap className="h-8 w-8 text-primary" />
-                <span className="text-sm font-semibold">Alumni Network</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Directory, Events & Mentorship
-                </span>
-              </Button>
-            </Link>
-          </div>
-          
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mt-4">
-            <Link to="/medical-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-secondary/5">
-                <Stethoscope className="h-8 w-8 text-secondary" />
-                <span className="text-sm font-semibold">Medical Center</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Health Records & Infirmary Management
-                </span>
-              </Button>
-            </Link>
-            <Link to="/certificate-generation">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-secondary/5">
-                <FileCheck className="h-8 w-8 text-secondary" />
-                <span className="text-sm font-semibold">Certificates</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Digital Certificates & Transcripts
-                </span>
-              </Button>
-            </Link>
-            <Link to="/sports-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-accent/5">
-                <Trophy className="h-8 w-8 text-accent" />
-                <span className="text-sm font-semibold">Sports & Events</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Teams, Competitions & Records
-                </span>
-              </Button>
-            </Link>
-            <Link to="/disciplinary-management">
-              <Button variant="outline" className="h-auto p-4 flex flex-col gap-2 w-full hover:bg-accent/5">
-                <Shield className="h-8 w-8 text-accent" />
-                <span className="text-sm font-semibold">Discipline</span>
-                <span className="text-xs text-muted-foreground text-center">
-                  Incident Tracking & Behavioral Analysis
-                </span>
-              </Button>
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>System Administration</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
-            <Button variant="outline" className="h-auto p-4 flex flex-col gap-2" asChild>
-              <Link to="/admin/users">
-                <Users className="h-6 w-6" />
-                <span className="text-xs">User Management</span>
-              </Link>
-            </Button>
-            <Button variant="outline" className="h-auto p-4 flex flex-col gap-2" asChild>
-              <Link to="/admin/reports">
-                <BarChart3 className="h-6 w-6" />
-                <span className="text-xs">System Reports</span>
-              </Link>
-            </Button>
-            <Button variant="outline" className="h-auto p-4 flex flex-col gap-2" asChild>
-              <Link to="/admin/analytics">
-                <FileText className="h-6 w-6" />
-                <span className="text-xs">Audit Logs</span>
-              </Link>
-            </Button>
-            <Button variant="outline" className="h-auto p-4 flex flex-col gap-2" asChild>
-              <Link to="/admin/settings">
-                <Settings className="h-6 w-6" />
-                <span className="text-xs">System Settings</span>
-              </Link>
-            </Button>
-            <Button variant="outline" className="h-auto p-4 flex flex-col gap-2" asChild>
-              <Link to="/admin/finance">
-                <DollarSign className="h-6 w-6" />
-                <span className="text-xs">Financial Overview</span>
-              </Link>
-            </Button>
-            <Button variant="outline" className="h-auto p-4 flex flex-col gap-2" asChild>
-              <Link to="/admin/departments">
-                <GraduationCap className="h-6 w-6" />
-                <span className="text-xs">Academic Departments</span>
-              </Link>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

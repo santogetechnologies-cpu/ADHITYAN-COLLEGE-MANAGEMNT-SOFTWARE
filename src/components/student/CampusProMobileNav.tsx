@@ -15,7 +15,8 @@ import {
   X,
   LogOut,
   Settings,
-  CreditCard
+  CreditCard,
+  Building
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Badge } from '@/components/ui/badge';
@@ -109,7 +110,7 @@ export function CampusProMobileNav({
             <SheetTrigger asChild>
               <button
                 className={`flex flex-col items-center py-1 px-2.5 rounded-lg transition-colors ${
-                  drawerOpen || ['store', 'transport', 'complaints', 'performance', 'attendance', 'fees', 'settings'].includes(currentView)
+                  drawerOpen || ['store', 'transport', 'hostel', 'complaints', 'performance', 'attendance', 'fees', 'settings'].includes(currentView)
                     ? 'text-[#1D61E7]' 
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
@@ -192,6 +193,16 @@ export function CampusProMobileNav({
                     <Bus className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] font-bold text-slate-800">Bus Transit</span>
+                </button>
+
+                <button
+                  onClick={() => handleNavClick('hostel')}
+                  className="flex flex-col items-center p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-colors"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mb-1.5">
+                    <Building className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-800">Hostel</span>
                 </button>
 
                 <button

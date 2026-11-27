@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -561,9 +562,9 @@ export function ComprehensiveAdmissionDialog({
                 <DialogTitle className="text-xl font-bold tracking-tight">
                   Admission Form
                 </DialogTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Complete official candidate enrollment, academic qualifications, document uploads & counter fee registry
-                </p>
+                <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                  Complete official candidate enrollment, academic qualifications, document uploads &amp; counter fee registry
+                </DialogDescription>
               </div>
             </div>
           </DialogHeader>
@@ -905,7 +906,7 @@ export function ComprehensiveAdmissionDialog({
                     {cfgRoutes.length > 0 && (
                       <div className="space-y-1.5">
                         <Label className="text-xs font-semibold">Admission route *</Label>
-                        <Select value={academicData.admissionType || undefined} onValueChange={(val) => setAcademicData({ ...academicData, admissionType: val })}>
+                        <Select value={academicData.admissionType || ''} onValueChange={(val) => setAcademicData({ ...academicData, admissionType: val })}>
                           <SelectTrigger className="text-xs"><SelectValue placeholder="How is this candidate admitted?" /></SelectTrigger>
                           <SelectContent>{cfgRoutes.map((r) => <SelectItem key={r.code} value={r.code}>{r.name}</SelectItem>)}</SelectContent>
                         </Select>
@@ -914,7 +915,7 @@ export function ComprehensiveAdmissionDialog({
                     {cfgQuotas.length > 0 && (
                       <div className="space-y-1.5">
                         <Label className="text-xs font-semibold">Seat quota *</Label>
-                        <Select value={academicData.quota || undefined} onValueChange={(val) => setAcademicData({ ...academicData, quota: val })}>
+                        <Select value={academicData.quota || ''} onValueChange={(val) => setAcademicData({ ...academicData, quota: val })}>
                           <SelectTrigger className="text-xs"><SelectValue placeholder="Which quota?" /></SelectTrigger>
                           <SelectContent>{cfgQuotas.map((q) => <SelectItem key={q.code} value={q.code}>{q.name}</SelectItem>)}</SelectContent>
                         </Select>
@@ -1229,6 +1230,9 @@ export function ComprehensiveAdmissionDialog({
                 <Eye className="h-4 w-4 text-blue-600" />
                 {previewDoc.name}
               </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Uploaded applicant document preview.
+              </DialogDescription>
             </DialogHeader>
             <div className="flex-1 overflow-auto p-2 flex items-center justify-center min-h-[350px]">
               {previewDoc.url.startsWith('data:application/pdf') || previewDoc.type.endsWith('.pdf') ? (

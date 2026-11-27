@@ -31,7 +31,7 @@ export default function StudentLeaveDesk() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div><h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><CalendarOff className="w-6 h-6" /> Student Leave Requests</h1>

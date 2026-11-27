@@ -271,7 +271,7 @@ export default function MessageParents() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container max-w-6xl mx-auto p-6 space-y-6">
         <div className="flex items-center space-x-2 mb-6">
           <MessageCircle className="w-6 h-6 text-primary" />

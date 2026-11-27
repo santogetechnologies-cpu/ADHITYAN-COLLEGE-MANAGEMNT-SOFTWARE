@@ -163,4 +163,55 @@ export async function getCollegeCourses(collegeId?: string): Promise<CollegeCour
   }
 }
 
+/**
+ * Parses a canonical class string such as "B.Sc Cardiac Technology (Semester 1)" into course and semester.
+ */
+export function parseCourseAndSemester(className?: string | null): { course: string; semester: string } {
+  const raw = (className || '').trim();
+  if (!raw) return { course: '', semester: '' };
+  const match = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (match) {
+    return { course: match[1].trim(), semester: match[2].trim() };
+  }
+  if (/^sem(ester)?\s*\d+/i.test(raw) || /^\d+(st|nd|rd|th)\s+year$/i.test(raw)) {
+    return { course: '', semester: raw };
+  }
+  return { course: raw, semester: '' };
+}
+
+/**
+ * Strictly checks whether a paper/exam class assignment matches a student's specific course and semester.
+ */
+export function matchesCourseAndSemester(
+  targetClassName: string | null | undefined,
+  studentCourse: string | null | undefined,
+  studentSemester: string | null | undefined,
+  fallbackCourse?: string | null,
+  fallbackSemester?: string | null
+): boolean {
+  const parsed = parseCourseAndSemester(targetClassName);
+  const effectiveCourse = (parsed.course || fallbackCourse || '').trim().toLowerCase();
+  const effectiveSemester = (parsed.semester || fallbackSemester || '').trim().toLowerCase();
+
+  const sCourse = (studentCourse || '').trim().toLowerCase();
+  const sSem = (studentSemester || '').trim().toLowerCase();
+
+  if (effectiveCourse && effectiveCourse !== 'all') {
+    if (!sCourse || (!effectiveCourse.includes(sCourse) && !sCourse.includes(effectiveCourse))) {
+      return false;
+    }
+  }
+
+  if (effectiveSemester && effectiveSemester !== 'all') {
+    if (!sSem) return false;
+    const normEff = effectiveSemester.replace(/^semester\s*/i, '').trim();
+    const normStu = sSem.replace(/^semester\s*/i, '').trim();
+    if (effectiveSemester !== sSem && normEff !== normStu) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 

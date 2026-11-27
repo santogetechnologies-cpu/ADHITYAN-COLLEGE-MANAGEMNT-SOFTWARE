@@ -96,11 +96,11 @@ export default function MedicalManagement() {
   const activeAlerts = alerts.filter((a) => a.active);
   const urgent = activeAlerts.find((a) => a.severity === 'Urgent') ?? activeAlerts[0];
 
-  if (loading) return <div className="min-h-screen bg-background"><Navigation showBackButton backUrl="/dashboard" backLabel="Back to Dashboard" /><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></div>;
+  if (loading) return <div className="min-h-screen bg-background"><Navigation /><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></div>;
 
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6 space-y-6">
         <div className="flex items-center justify-between">
           <div><h1 className="text-3xl font-bold">Medical &amp; Infirmary</h1><p className="text-muted-foreground">Health records, infirmary visits, emergency contacts and wellness alerts. Medical data is visible only to authorised staff.</p></div>

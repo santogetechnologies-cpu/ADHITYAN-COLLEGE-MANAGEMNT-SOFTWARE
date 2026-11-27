@@ -55,8 +55,11 @@ import {
   ArrowRight,
   ShieldCheck,
   Mail,
-  BookOpen
+  BookOpen,
+  Upload
 } from 'lucide-react';
+import { StudentBulkImportTab } from '@/components/admin/accountProvisioning/sections/StudentBulkImportTab';
+import { ParentBulkImportTab } from '@/components/admin/accountProvisioning/sections/ParentBulkImportTab';
 import { TeacherClassAssignmentSelector } from '@/components/admin/TeacherClassAssignmentSelector';
 import { adminUserService, AdminManagedUser, CreateUserData, UpdateUserData } from '@/services/adminUserService';
 import { UserRole, useAuth } from '@/context/AuthContext';
@@ -106,7 +109,7 @@ export default function UserManagement() {
   const [actionLoading, setActionLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState<AdminManagedUser | null>(null);
 
-  // 1. Provision Student Dialog State
+  // 1. Provision Student Dialog State (From Approved Admissions)
   const [provisionStudentOpen, setProvisionStudentOpen] = useState(false);
   const [selectedUnprovisionedStudent, setSelectedUnprovisionedStudent] = useState<any | null>(null);
   const [studentProvisionForm, setStudentProvisionForm] = useState({
@@ -115,7 +118,22 @@ export default function UserManagement() {
     phone: '',
   });
 
-  // 2. Provision Parent Dialog State
+  // 1b. Direct Individual Student Creation State
+  const [addStudentOpen, setAddStudentOpen] = useState(false);
+  const [studentFormData, setStudentFormData] = useState({
+    name: '',
+    student_id: '',
+    email: '',
+    password: 'Student@2026',
+    department: OFFICIAL_COURSES[0]?.name || 'Cardiac Technology',
+    class_name: 'Semester 1',
+    phone: '',
+  });
+
+  // 1c. Bulk Student Import Dialog State
+  const [bulkStudentOpen, setBulkStudentOpen] = useState(false);
+
+  // 2. Provision Parent Dialog State (From Enrolled Students)
   const [provisionParentOpen, setProvisionParentOpen] = useState(false);
   const [selectedStudentForParent, setSelectedStudentForParent] = useState<any | null>(null);
   const [parentProvisionForm, setParentProvisionForm] = useState({
@@ -125,6 +143,20 @@ export default function UserManagement() {
     relationship: 'Father',
     password: 'Parent@2026',
   });
+
+  // 2b. Direct Individual Parent Creation State
+  const [addParentOpen, setAddParentOpen] = useState(false);
+  const [parentFormData, setParentFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    relationship: 'Father',
+    password: 'Parent@2026',
+    selected_student_id: '',
+  });
+
+  // 2c. Bulk Parent Import Dialog State
+  const [bulkParentOpen, setBulkParentOpen] = useState(false);
 
   // 3. Link Existing Parent Dialog State
   const [linkExistingParentOpen, setLinkExistingParentOpen] = useState(false);
@@ -442,6 +474,119 @@ export default function UserManagement() {
     }
   };
 
+  // Action: Create Direct Individual Student Account
+  const handleCreateStudentDirect = async () => {
+    if (!studentFormData.name.trim() || !studentFormData.email.trim() || !studentFormData.student_id.trim()) {
+      toast({ title: "Validation Error", description: "Student Name, Student ID, and Email are required.", variant: "destructive" });
+      return;
+    }
+    if (studentFormData.password.length < 6) {
+      toast({ title: "Validation Error", description: "Password must be at least 6 characters.", variant: "destructive" });
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      await adminUserService.createUser({
+        name: studentFormData.name.trim(),
+        email: studentFormData.email.trim().toLowerCase(),
+        password: studentFormData.password,
+        role: 'student',
+        student_id: studentFormData.student_id.trim(),
+        department: studentFormData.department,
+        class_name: studentFormData.class_name,
+        phone: studentFormData.phone.trim() || undefined,
+      });
+
+      toast({
+        title: "Student Account Created",
+        description: `${studentFormData.name} (${studentFormData.student_id}) has been created with active Supabase portal access.`,
+      });
+
+      setAddStudentOpen(false);
+      setStudentFormData({
+        name: '',
+        student_id: '',
+        email: '',
+        password: 'Student@2026',
+        department: OFFICIAL_COURSES[0]?.name || 'Cardiac Technology',
+        class_name: 'Semester 1',
+        phone: '',
+      });
+      loadAllData();
+    } catch (err: any) {
+      toast({
+        title: "Student Creation Failed",
+        description: err.message || "Failed to create student account.",
+        variant: "destructive"
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Action: Create Direct Individual Parent Account
+  const handleCreateParentDirect = async () => {
+    if (!parentFormData.name.trim() || !parentFormData.email.trim()) {
+      toast({ title: "Validation Error", description: "Parent Name and Email are required.", variant: "destructive" });
+      return;
+    }
+    if (parentFormData.password.length < 6) {
+      toast({ title: "Validation Error", description: "Password must be at least 6 characters.", variant: "destructive" });
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      if (parentFormData.selected_student_id) {
+        await adminUserService.createParentAccountAndLink({
+          student_id: parentFormData.selected_student_id,
+          name: parentFormData.name.trim(),
+          email: parentFormData.email.trim().toLowerCase(),
+          phone: parentFormData.phone.trim() || undefined,
+          password: parentFormData.password,
+          relationship: parentFormData.relationship,
+        });
+        const linkedStudent = enrolledStudents.find(s => s.id === parentFormData.selected_student_id);
+        toast({
+          title: "Parent Account Created & Linked",
+          description: `Parent ${parentFormData.name} linked to student ${linkedStudent?.name || 'enrolled student'}.`,
+        });
+      } else {
+        await adminUserService.createUser({
+          name: parentFormData.name.trim(),
+          email: parentFormData.email.trim().toLowerCase(),
+          password: parentFormData.password,
+          role: 'parent',
+          phone: parentFormData.phone.trim() || undefined,
+        });
+        toast({
+          title: "Parent Account Created",
+          description: `Parent account for ${parentFormData.name} successfully created in Supabase directory.`,
+        });
+      }
+
+      setAddParentOpen(false);
+      setParentFormData({
+        name: '',
+        email: '',
+        phone: '',
+        relationship: 'Father',
+        password: 'Parent@2026',
+        selected_student_id: '',
+      });
+      loadAllData();
+    } catch (err: any) {
+      toast({
+        title: "Parent Account Creation Failed",
+        description: err.message || "Failed to create parent account.",
+        variant: "destructive"
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Action: Add Staff Member (strictly staff roles)
   const handleCreateStaff = async () => {
     if (!staffFormData.name.trim() || !staffFormData.email.trim() || !staffFormData.password) {
@@ -636,12 +781,52 @@ export default function UserManagement() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === 'students' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setBulkStudentOpen(true)}
+                className="h-8 text-xs border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950 font-semibold"
+              >
+                <Upload className="h-3.5 w-3.5 mr-1.5" /> Bulk Import Students
+              </Button>
+              <Button 
+                size="sm" 
+                onClick={() => setAddStudentOpen(true)}
+                className="h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs"
+              >
+                <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Create Student Account
+              </Button>
+            </>
+          )}
+
+          {activeTab === 'parents' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setBulkParentOpen(true)}
+                className="h-8 text-xs border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950 font-semibold"
+              >
+                <Upload className="h-3.5 w-3.5 mr-1.5" /> Bulk Import Parents
+              </Button>
+              <Button 
+                size="sm" 
+                onClick={() => setAddParentOpen(true)}
+                className="h-8 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs"
+              >
+                <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Create Parent Account
+              </Button>
+            </>
+          )}
+
           {activeTab === 'staff' && (
             <Button 
               size="sm" 
               onClick={() => setAddStaffOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs"
             >
               <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Add Staff Member
             </Button>
@@ -2044,6 +2229,297 @@ export default function UserManagement() {
               Done
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================== */}
+      {/* DIALOG 9: CREATE INDIVIDUAL STUDENT ACCOUNT                    */}
+      {/* ============================================================== */}
+      <Dialog open={addStudentOpen} onOpenChange={setAddStudentOpen}>
+        <DialogContent className="max-w-md p-6">
+          <DialogHeader className="pb-2 border-b">
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <GraduationCap className="h-5 w-5 text-blue-600" />
+              Create Individual Student Account
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Provision a new student account directly with active Supabase credentials and directory profile.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 pt-2">
+            <div>
+              <Label className="text-xs font-semibold">Student Full Name *</Label>
+              <Input
+                placeholder="e.g. Rahul Sharma"
+                value={studentFormData.name}
+                onChange={(e) => setStudentFormData({ ...studentFormData, name: e.target.value })}
+                className="text-xs h-9 mt-1"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs font-semibold">Student ID / Roll No *</Label>
+                <Input
+                  placeholder="e.g. STU-2026-001"
+                  value={studentFormData.student_id}
+                  onChange={(e) => setStudentFormData({ ...studentFormData, student_id: e.target.value })}
+                  className="text-xs h-9 mt-1 font-mono"
+                />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold">Contact Phone</Label>
+                <Input
+                  placeholder="+91 9876543210"
+                  value={studentFormData.phone}
+                  onChange={(e) => setStudentFormData({ ...studentFormData, phone: e.target.value })}
+                  className="text-xs h-9 mt-1"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">Institutional Email *</Label>
+              <Input
+                type="email"
+                placeholder="student@adithyan.edu.in"
+                value={studentFormData.email}
+                onChange={(e) => setStudentFormData({ ...studentFormData, email: e.target.value })}
+                className="text-xs h-9 mt-1"
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">Initial Password *</Label>
+              <Input
+                type="text"
+                placeholder="Student@2026"
+                value={studentFormData.password}
+                onChange={(e) => setStudentFormData({ ...studentFormData, password: e.target.value })}
+                className="text-xs h-9 mt-1 font-mono"
+              />
+              <p className="text-[10px] text-muted-foreground mt-0.5">Minimum 6 characters. Will be required to change on first login.</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs font-semibold">Program / Department</Label>
+                <Select
+                  value={studentFormData.department}
+                  onValueChange={(val) => setStudentFormData({ ...studentFormData, department: val })}
+                >
+                  <SelectTrigger className="text-xs h-9 mt-1">
+                    <SelectValue placeholder="Select course" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-56">
+                    {OFFICIAL_COURSES.map(c => (
+                      <SelectItem key={c.id} value={c.name} className="text-xs">
+                        {c.code} - {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="text-xs font-semibold">Class / Semester</Label>
+                <Select
+                  value={studentFormData.class_name}
+                  onValueChange={(val) => setStudentFormData({ ...studentFormData, class_name: val })}
+                >
+                  <SelectTrigger className="text-xs h-9 mt-1">
+                    <SelectValue placeholder="Select semester" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {['Semester 1', 'Semester 2', 'Semester 3', 'Semester 4', 'Semester 5', 'Semester 6', 'Semester 7', 'Semester 8'].map(s => (
+                      <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button variant="outline" size="sm" onClick={() => setAddStudentOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleCreateStudentDirect}
+              disabled={actionLoading}
+              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+            >
+              {actionLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <UserPlus className="h-4 w-4 mr-1.5" />}
+              Create Student
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================== */}
+      {/* DIALOG 10: BULK IMPORT STUDENTS                                */}
+      {/* ============================================================== */}
+      <Dialog open={bulkStudentOpen} onOpenChange={setBulkStudentOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+          <DialogHeader className="pb-2 border-b">
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Upload className="h-5 w-5 text-blue-600" />
+              Bulk Student Account Provisioning
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Upload a CSV spreadsheet with Student IDs, Names, and Emails to batch-create portal logins in Supabase.
+            </DialogDescription>
+          </DialogHeader>
+
+          <StudentBulkImportTab onSuccess={() => {
+            loadAllData();
+            setBulkStudentOpen(false);
+          }} />
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================== */}
+      {/* DIALOG 11: CREATE INDIVIDUAL PARENT ACCOUNT                     */}
+      {/* ============================================================== */}
+      <Dialog open={addParentOpen} onOpenChange={setAddParentOpen}>
+        <DialogContent className="max-w-md p-6">
+          <DialogHeader className="pb-2 border-b">
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Users className="h-5 w-5 text-indigo-600" />
+              Create Individual Parent Account
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Provision a new parent account and optionally link to an enrolled student.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 pt-2">
+            <div>
+              <Label className="text-xs font-semibold">Parent Full Name *</Label>
+              <Input
+                placeholder="e.g. Suresh Sharma"
+                value={parentFormData.name}
+                onChange={(e) => setParentFormData({ ...parentFormData, name: e.target.value })}
+                className="text-xs h-9 mt-1"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs font-semibold">Parent Email *</Label>
+                <Input
+                  type="email"
+                  placeholder="parent@example.com"
+                  value={parentFormData.email}
+                  onChange={(e) => setParentFormData({ ...parentFormData, email: e.target.value })}
+                  className="text-xs h-9 mt-1"
+                />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold">Phone Number</Label>
+                <Input
+                  placeholder="+91 9876543210"
+                  value={parentFormData.phone}
+                  onChange={(e) => setParentFormData({ ...parentFormData, phone: e.target.value })}
+                  className="text-xs h-9 mt-1"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs font-semibold">Initial Password *</Label>
+                <Input
+                  type="text"
+                  placeholder="Parent@2026"
+                  value={parentFormData.password}
+                  onChange={(e) => setParentFormData({ ...parentFormData, password: e.target.value })}
+                  className="text-xs h-9 mt-1 font-mono"
+                />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold">Relationship</Label>
+                <Select
+                  value={parentFormData.relationship}
+                  onValueChange={(val) => setParentFormData({ ...parentFormData, relationship: val })}
+                >
+                  <SelectTrigger className="text-xs h-9 mt-1">
+                    <SelectValue placeholder="Relationship" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Father" className="text-xs">Father</SelectItem>
+                    <SelectItem value="Mother" className="text-xs">Mother</SelectItem>
+                    <SelectItem value="Guardian" className="text-xs">Guardian</SelectItem>
+                    <SelectItem value="Parent" className="text-xs">Parent</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">Link to Enrolled Student (Optional)</Label>
+              <Select
+                value={parentFormData.selected_student_id}
+                onValueChange={(val) => setParentFormData({ ...parentFormData, selected_student_id: val === 'none' ? '' : val })}
+              >
+                <SelectTrigger className="text-xs h-9 mt-1">
+                  <SelectValue placeholder="Select student to link (optional)" />
+                </SelectTrigger>
+                <SelectContent className="max-h-56">
+                  <SelectItem value="none" className="text-xs italic text-muted-foreground">
+                    None (Create standalone parent account)
+                  </SelectItem>
+                  {enrolledStudents.map(s => (
+                    <SelectItem key={s.id} value={s.id} className="text-xs">
+                      {s.name} ({s.student_id || s.roll_number || 'No ID'}) • {s.department || 'Paramedical'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                Linking connects this parent account to the student for grade, attendance, and fee tracking.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button variant="outline" size="sm" onClick={() => setAddParentOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleCreateParentDirect}
+              disabled={actionLoading}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+            >
+              {actionLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <UserPlus className="h-4 w-4 mr-1.5" />}
+              Create Parent
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================== */}
+      {/* DIALOG 12: BULK IMPORT PARENTS                                 */}
+      {/* ============================================================== */}
+      <Dialog open={bulkParentOpen} onOpenChange={setBulkParentOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+          <DialogHeader className="pb-2 border-b">
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Upload className="h-5 w-5 text-indigo-600" />
+              Bulk Parent Account Provisioning & Linking
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Upload a CSV spreadsheet with Student IDs, Parent Names, and Parent Emails to batch-create and link parent accounts in Supabase.
+            </DialogDescription>
+          </DialogHeader>
+
+          <ParentBulkImportTab onSuccess={() => {
+            loadAllData();
+            setBulkParentOpen(false);
+          }} />
         </DialogContent>
       </Dialog>
     </div>

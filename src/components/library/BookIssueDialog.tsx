@@ -48,16 +48,34 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
 
   const [availableBooks, setAvailableBooks] = useState<any[]>([]);
   const [availableStudents, setAvailableStudents] = useState<any[]>([]);
+  const [activeIssueCounts, setActiveIssueCounts] = useState<Record<string, number>>({});
+  const [borrowerQuery, setBorrowerQuery] = useState('');
 
   useEffect(() => {
     async function loadLibraryData() {
       try {
-        const [books, profiles] = await Promise.all([
+        const [books, profiles, staffDir, issues] = await Promise.all([
           db.getLibraryBooks(),
           db.getAllProfiles(),
+          db.getLibraryStaffDirectory(),
+          db.getIssuedBooks(),
         ]);
+        const staffMap = new Map((staffDir || []).map(s => [s.user_id, s]));
         setAvailableBooks(books || []);
-        setAvailableStudents((profiles || []).filter(p => p.role === 'student'));
+        setAvailableStudents(
+          (profiles || [])
+            .filter(p => ['student', 'teacher', 'staff', 'librarian'].includes(p.role))
+            .map(p => {
+              const s = staffMap.get(p.id);
+              return s ? { ...p, employee_code: s.employee_code, department: p.department || s.department } : p;
+            })
+        );
+        const counts: Record<string, number> = {};
+        (issues || []).filter(i => i.status === 'Issued' || i.status === 'Overdue').forEach((i: any) => {
+          const uid = i.user_id || i.student_id;
+          if (uid) counts[uid] = (counts[uid] || 0) + 1;
+        });
+        setActiveIssueCounts(counts);
       } catch (err) {
         console.warn('Library lookup data warning:', err);
       }
@@ -149,28 +167,41 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
     }
   };
 
+  const findBorrowerMatch = (query: string) => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return null;
+    return (
+      availableStudents.find(s =>
+        (s.role === 'student' && (s.student_id?.toLowerCase() === trimmed || s.id.toLowerCase() === trimmed)) ||
+        (s.role !== 'student' && (s.employee_code?.toLowerCase() === trimmed || s.login_id?.toLowerCase() === trimmed || s.email?.toLowerCase() === trimmed || s.id.toLowerCase() === trimmed))
+      ) ||
+      availableStudents.find(s => s.name?.toLowerCase().includes(trimmed)) ||
+      null
+    );
+  };
+
+  const applyBorrowerMatch = (borrower: any) => {
+    setStudentData({
+      id: borrower.id,
+      name: borrower.name,
+      class: borrower.class_name || borrower.department || borrower.role || 'Member',
+      rollNo: borrower.roll_number || borrower.student_id || borrower.login_id || borrower.email || 'N/A',
+      currentBooks: activeIssueCounts[borrower.id] || 0,
+      maxBooks: borrower.role === 'teacher' ? 10 : 5,
+    });
+  };
+
   const handleManualStudentInput = (studentId: string) => {
     const trimmed = studentId.trim();
     if (!trimmed) return;
-    const student = availableStudents.find(s => 
-      s.id === trimmed || 
-      s.roll_number?.toLowerCase() === trimmed.toLowerCase() || 
-      s.name?.toLowerCase().includes(trimmed.toLowerCase())
-    );
-    if (student) {
-      setStudentData({
-        id: student.id,
-        name: student.name,
-        class: student.class_name || 'Class',
-        rollNo: student.roll_number || 'N/A',
-        currentBooks: 0,
-        maxBooks: 5,
-      });
+    const borrower = findBorrowerMatch(trimmed);
+    if (borrower) {
+      applyBorrowerMatch(borrower);
       setStep('details');
     } else {
       toast({
-        title: "Student Not Found",
-        description: `No registered student matches "${trimmed}".`,
+        title: "Borrower Not Found",
+        description: `No registered student or staff matches "${trimmed}".`,
         variant: "destructive"
       });
     }
@@ -328,7 +359,20 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
                     <div className="space-y-3">
                       <div className="flex gap-2">
                         <Input 
-                          placeholder="Enter Student Name or Roll Number" 
+                          placeholder="Enter Student ID or Staff ID" 
+                          value={borrowerQuery}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBorrowerQuery(val);
+                            const q = val.trim().toLowerCase();
+                            const exact = availableStudents.find(s =>
+                              (s.role === 'student' && (s.student_id?.toLowerCase() === q || s.id.toLowerCase() === q)) ||
+                              (s.role !== 'student' && (s.employee_code?.toLowerCase() === q || s.login_id?.toLowerCase() === q || s.email?.toLowerCase() === q || s.id.toLowerCase() === q))
+                            );
+                            if (exact) {
+                              applyBorrowerMatch(exact);
+                            }
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               handleManualStudentInput((e.target as HTMLInputElement).value);
@@ -340,7 +384,7 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
                         </Button>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Search registered students by name, roll number, or identifier.
+                        Auto-fetches registered students by Student ID and staff by Staff ID / Email.
                       </p>
                     </div>
                   )}

@@ -1,52 +1,48 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Calendar, 
-  Clock, 
-  Upload, 
-  Download, 
-  Edit, 
-  Trash2, 
+import { useAuth } from '@/context/AuthContext';
+import {
+  Calendar,
+  Download,
+  Upload,
+  FileSpreadsheet,
   Plus,
-  BookOpen,
-  Users,
-  MapPin,
   Loader2,
   GraduationCap,
-  FlaskConical,
-  Stethoscope,
-  Building2,
-  AlertCircle
+  Sliders,
+  Trash2,
+  Lock,
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
-
 import { OFFICIAL_COURSES, getCourseSemesters } from '@/constants/courses';
+import {
+  CommonClassTiming,
+  DAYS_OF_WEEK,
+  DEFAULT_COMMON_CLASS_TIMINGS,
+  TimingRowKind,
+  formatTime12h,
+  formatTimeRange12h,
+  from12HourParts,
+  timetableTimingService,
+  to12HourParts,
+} from '@/services/timetableTimingService';
+import { BoxTimetableSlot, WeeklyTimetableBoxTable } from '@/components/shared/WeeklyTimetableBoxTable';
 
 export const COLLEGE_COURSES = OFFICIAL_COURSES.map(c => c.name);
 
-export const YEARS_SEMESTERS = [
-  'Semester 1',
-  'Semester 2',
-  'Semester 3',
-  'Semester 4',
-  'Semester 5',
-  'Semester 6'
-] as const;
-
 export const SESSION_TYPES = [
-  { id: 'theory', label: 'Theory Lecture (1h)', badge: 'Theory', color: 'bg-blue-500/10 text-blue-700 border-blue-200' },
-  { id: 'practical', label: 'Laboratory Practical (2h - 3h)', badge: 'Practical Lab', color: 'bg-emerald-500/10 text-emerald-700 border-emerald-200' },
-  { id: 'clinical', label: 'Clinical Postings / Hospital Rotation (3h - 4h)', badge: 'Clinical', color: 'bg-purple-500/10 text-purple-700 border-purple-200' },
-  { id: 'seminar', label: 'Seminar / Case Discussion (1h - 2h)', badge: 'Seminar', color: 'bg-amber-500/10 text-amber-700 border-amber-200' }
+  { id: 'theory', label: 'Theory Lecture' },
+  { id: 'practical', label: 'Laboratory Practical' },
+  { id: 'clinical', label: 'Clinical Postings / Hospital Rotation' },
+  { id: 'seminar', label: 'Seminar / Case Discussion' },
 ] as const;
 
 export const DEFAULT_ROOMS = [
@@ -64,38 +60,114 @@ export const DEFAULT_ROOMS = [
   'Lecture Hall 202',
   'Smart Seminar Hall',
   'Central Computer Lab',
-  'Hospital Clinical Rotation Ward'
+  'Hospital Clinical Rotation Ward',
 ];
 
-export const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const HOURS_12 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
+const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
-const COLLEGE_HOURLY_SLOTS = [
-  '08:30-09:30',
-  '09:30-10:30',
-  '10:30-11:30',
-  '11:30-12:30',
-  '12:30-13:30',
-  '13:30-14:30',
-  '14:30-15:30',
-  '15:30-16:30',
-  '16:30-17:30'
-];
-
-interface TimeSlot {
-  id: string;
+interface TimeSlot extends BoxTimetableSlot {
   courseName: string;
   yearSemester: string;
   roomLab: string;
   sessionType: string;
-  startTime: string;
-  endTime: string;
-  subject: string;
-  teacher: string;
   room: string;
+}
+
+interface EditableTimingRow {
+  id: string;
+  label: string;
+  kind: TimingRowKind;
+  oldStart: string;
+  oldEnd: string;
+  startHour: string;
+  startMinute: string;
+  startPeriod: 'AM' | 'PM';
+  endHour: string;
+  endMinute: string;
+  endPeriod: 'AM' | 'PM';
+}
+
+function parseCSVRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(cell.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      row = [];
+      cell = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(cell.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some(c => c !== '')) rows.push(row);
+  return rows;
+}
+
+function escapeCSVCell(val: string): string {
+  const str = String(val ?? '');
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+interface ParsedImportSession {
   day: string;
+  timing: CommonClassTiming;
+  subject: string;
+  classroom: string;
+  teacher: string;
+  isUpdate: boolean;
+}
+
+function toEditableRow(t: CommonClassTiming): EditableTimingRow {
+  const s = to12HourParts(t.startTime);
+  const e = to12HourParts(t.endTime);
+  return {
+    id: t.id,
+    label: t.label,
+    kind: t.kind || 'period',
+    oldStart: t.startTime,
+    oldEnd: t.endTime,
+    startHour: s.hour,
+    startMinute: s.minute,
+    startPeriod: s.period,
+    endHour: e.hour,
+    endMinute: e.minute,
+    endPeriod: e.period,
+  };
 }
 
 export default function TimetableManagement() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const { toast } = useToast();
+
   const [selectedCourse, setSelectedCourse] = useState<string>(COLLEGE_COURSES[0]);
   const availableSemesters = getCourseSemesters(selectedCourse);
   const [selectedYear, setSelectedYear] = useState<string>(availableSemesters[0] || 'Semester 1');
@@ -107,29 +179,54 @@ export default function TimetableManagement() {
       setSelectedYear(sems[0] || 'Semester 1');
     }
   };
-  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
+
+  const [commonTimings, setCommonTimings] = useState<CommonClassTiming[]>(DEFAULT_COMMON_CLASS_TIMINGS);
+  const [isTimingsDialogOpen, setIsTimingsDialogOpen] = useState(false);
+  const [editableTimings, setEditableTimings] = useState<EditableTimingRow[]>([]);
+  const [savingTimings, setSavingTimings] = useState(false);
+
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [importedRows, setImportedRows] = useState<ParsedImportSession[]>([]);
+  const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [timetableSlots, setTimetableSlots] = useState<TimeSlot[]>([]);
-  const { toast } = useToast();
-
   const [teachers, setTeachers] = useState<string[]>([]);
 
   const [newSlot, setNewSlot] = useState({
     day: 'Monday',
     sessionType: 'theory',
-    startTime: '08:30',
-    endTime: '09:30',
+    timingId: DEFAULT_COMMON_CLASS_TIMINGS[0].id,
     subject: '',
     teacher: '',
     roomLab: DEFAULT_ROOMS[0],
-    customRoom: ''
+    customRoom: '',
   });
 
-  // Pre-fill teacher on load
+  // Load institution-wide common class timings
+  const loadCommonTimings = useCallback(async (force = false) => {
+    const timings = await timetableTimingService.getClassTimings(force);
+    setCommonTimings(timings);
+    if (timings.length > 0) {
+      setNewSlot(prev => ({
+        ...prev,
+        timingId: timings.some(t => t.id === prev.timingId) ? prev.timingId : timings[0].id,
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCommonTimings();
+    const handler = () => { void loadCommonTimings(true); };
+    window.addEventListener('timetable_timings_updated', handler);
+    return () => window.removeEventListener('timetable_timings_updated', handler);
+  }, [loadCommonTimings]);
+
+  // Load faculty list
   useEffect(() => {
     async function loadTeachers() {
       try {
@@ -160,13 +257,14 @@ export default function TimetableManagement() {
           courseName: d.course_name || selectedCourse,
           yearSemester: d.year_semester || selectedYear,
           roomLab: d.room_lab || d.room,
+          classroom: d.room_lab || d.room,
           sessionType: d.session_type || 'theory',
           startTime: d.start_time.slice(0, 5),
           endTime: d.end_time.slice(0, 5),
           subject: d.subject,
           teacher: d.teacher_name,
           room: d.room_lab || d.room,
-          day: d.day_of_week
+          day: d.day_of_week,
         }));
         setTimetableSlots(mapped);
       } else {
@@ -183,16 +281,106 @@ export default function TimetableManagement() {
     loadTimetable();
   }, [loadTimetable]);
 
-  // Real-time synchronization for timetable adjustments
   useRealtimeSubscription({ table: 'timetables', onChange: loadTimetable, onReconnect: loadTimetable });
+  useRealtimeSubscription({ table: 'app_settings', onChange: () => loadCommonTimings(true), onReconnect: () => loadCommonTimings(true) });
 
-  const getScheduleForDay = (day: string) => {
-    return timetableSlots
-      .filter(slot => slot.day === day)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  // Open Admin-only Common Class Timings Editor
+  const handleOpenTimingsDialog = () => {
+    if (!isAdmin) return;
+    setEditableTimings(commonTimings.map(toEditableRow));
+    setIsTimingsDialogOpen(true);
   };
 
-  // Clash detection: Faculty clashes, Room/Lab clashes, and Batch clashes
+  const handleAddTimingRow = () => {
+    const periodCount = editableTimings.filter(r => r.kind === 'period').length + 1;
+    setEditableTimings(prev => [
+      ...prev,
+      {
+        id: `p-${Date.now()}`,
+        label: `Period ${periodCount}`,
+        kind: 'period',
+        oldStart: '',
+        oldEnd: '',
+        startHour: '9',
+        startMinute: '00',
+        startPeriod: 'AM',
+        endHour: '10',
+        endMinute: '00',
+        endPeriod: 'AM',
+      },
+    ]);
+  };
+
+  const handleRemoveTimingRow = (id: string) => {
+    setEditableTimings(prev => prev.filter(r => r.id !== id));
+  };
+
+  const handleSaveCommonTimings = async () => {
+    if (!isAdmin) return;
+    if (editableTimings.length === 0) {
+      toast({ title: 'At least one period required', variant: 'destructive' });
+      return;
+    }
+
+    const nextTimings: CommonClassTiming[] = [];
+    const changedPairs: Array<{ oldStart: string; oldEnd: string; newStart: string; newEnd: string }> = [];
+
+    for (const row of editableTimings) {
+      const start24 = from12HourParts(row.startHour, row.startMinute, row.startPeriod);
+      const end24 = from12HourParts(row.endHour, row.endMinute, row.endPeriod);
+      const sNum = parseInt(start24.replace(':', ''), 10);
+      const eNum = parseInt(end24.replace(':', ''), 10);
+
+      if (sNum >= eNum) {
+        toast({
+          title: 'Invalid Time Range',
+          description: `${row.label || 'Period'}: Start time (${formatTime12h(start24)}) must be earlier than end time (${formatTime12h(end24)}).`,
+          variant: 'destructive',
+        });
+        return;
+      }
+
+      nextTimings.push({
+        id: row.id,
+        label: row.label.trim() || 'Period',
+        kind: row.kind || 'period',
+        startTime: start24,
+        endTime: end24,
+      });
+
+      if (row.oldStart && row.oldEnd && (row.oldStart !== start24 || row.oldEnd !== end24)) {
+        changedPairs.push({
+          oldStart: row.oldStart,
+          oldEnd: row.oldEnd,
+          newStart: start24,
+          newEnd: end24,
+        });
+      }
+    }
+
+    setSavingTimings(true);
+    const res = await timetableTimingService.saveClassTimings(nextTimings, changedPairs);
+    setSavingTimings(false);
+
+    if (!res.success) {
+      toast({
+        title: 'Could Not Save Class Timings',
+        description: res.error || 'Only Administrators can update common class timings.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setCommonTimings(nextTimings.sort((a, b) => a.startTime.localeCompare(b.startTime)));
+    setIsTimingsDialogOpen(false);
+    await loadTimetable();
+    toast({
+      title: 'Common Class Timings Updated',
+      description: 'The updated timings now apply automatically to all classes and users.',
+    });
+  };
+
+  // Clash detection (messages formatted in 12-hour AM/PM)
   const checkConflict = async (
     day: string,
     startTime: string,
@@ -216,29 +404,29 @@ export default function TimetableManagement() {
         if (excludeId && slot.id === excludeId) continue;
         if (slot.day_of_week !== day) continue;
 
-        const slotStart = parseInt(slot.start_time.slice(0, 5).replace(':', ''), 10);
-        const slotEnd = parseInt(slot.end_time.slice(0, 5).replace(':', ''), 10);
+        const slotStartStr = slot.start_time.slice(0, 5);
+        const slotEndStr = slot.end_time.slice(0, 5);
+        const slotStart = parseInt(slotStartStr.replace(':', ''), 10);
+        const slotEnd = parseInt(slotEndStr.replace(':', ''), 10);
 
-        // Check for time overlap
-        const hasOverlap = (startNum < slotEnd) && (endNum > slotStart);
+        const hasOverlap = startNum < slotEnd && endNum > slotStart;
         if (!hasOverlap) continue;
 
-        // 1. Faculty clash
+        const slotRange12h = formatTimeRange12h(slotStartStr, slotEndStr);
+
         if (slot.teacher_name && slot.teacher_name.toLowerCase() === teacher.toLowerCase()) {
-          return `Faculty Clash: "${teacher}" is already assigned to ${slot.course_name || slot.class_name} (${slot.year_semester || '1st Year'}) from ${slot.start_time.slice(0, 5)} to ${slot.end_time.slice(0, 5)} on ${day}.`;
+          return `Faculty Clash: "${teacher}" is already assigned to ${slot.course_name || slot.class_name} (${slot.year_semester || '1st Year'}) at ${slotRange12h} on ${day}.`;
         }
 
-        // 2. Room/Lab clash
         const slotRoom = slot.room_lab || slot.room;
         if (slotRoom && slotRoom.toLowerCase() === roomLab.toLowerCase()) {
-          return `Room/Lab Clash: "${roomLab}" is already occupied by ${slot.course_name || slot.class_name} (${slot.subject}) from ${slot.start_time.slice(0, 5)} to ${slot.end_time.slice(0, 5)} on ${day}.`;
+          return `Classroom Clash: "${roomLab}" is already occupied by ${slot.course_name || slot.class_name} (${slot.subject}) at ${slotRange12h} on ${day}.`;
         }
 
-        // 3. Batch clash (same course and year)
         const isSameCourse = (slot.course_name && slot.course_name === courseName) || (slot.class_name && slot.class_name.includes(courseName));
         const isSameYear = !slot.year_semester || slot.year_semester === yearSemester;
         if (isSameCourse && isSameYear) {
-          return `Batch Conflict: ${courseName} (${yearSemester}) already has "${slot.subject}" scheduled from ${slot.start_time.slice(0, 5)} to ${slot.end_time.slice(0, 5)} on ${day}.`;
+          return `Batch Conflict: ${courseName} (${yearSemester}) already has "${slot.subject}" scheduled at ${slotRange12h} on ${day}.`;
         }
       }
       return null;
@@ -247,13 +435,21 @@ export default function TimetableManagement() {
     }
   };
 
+  const periodTimings = commonTimings.filter(t => t.kind === 'period');
+
   const handleAddPeriod = async () => {
+    const chosenTiming = periodTimings.find(t => t.id === newSlot.timingId) || periodTimings[0];
+    if (!chosenTiming) {
+      toast({ title: 'No Class Timing Selected', description: 'Please configure common class timings first.', variant: 'destructive' });
+      return;
+    }
+
     const finalRoom = (newSlot.customRoom.trim() || newSlot.roomLab).trim();
     if (!newSlot.subject.trim()) {
       toast({
-        title: "Subject Required",
-        description: "Please specify the subject or clinical module name.",
-        variant: "destructive"
+        title: 'Subject Required',
+        description: 'Please specify the subject name.',
+        variant: 'destructive',
       });
       return;
     }
@@ -263,8 +459,8 @@ export default function TimetableManagement() {
     try {
       const conflictMsg = await checkConflict(
         newSlot.day,
-        newSlot.startTime,
-        newSlot.endTime,
+        chosenTiming.startTime,
+        chosenTiming.endTime,
         assignedTeacher,
         finalRoom,
         selectedCourse,
@@ -272,9 +468,9 @@ export default function TimetableManagement() {
       );
       if (conflictMsg) {
         toast({
-          title: "Schedule Conflict Detected",
+          title: 'Schedule Conflict Detected',
           description: conflictMsg,
-          variant: "destructive"
+          variant: 'destructive',
         });
         return;
       }
@@ -286,11 +482,11 @@ export default function TimetableManagement() {
         session_type: newSlot.sessionType as any,
         class_name: `${selectedCourse} (${selectedYear})`,
         day_of_week: newSlot.day as any,
-        start_time: `${newSlot.startTime}:00`,
-        end_time: `${newSlot.endTime}:00`,
+        start_time: `${chosenTiming.startTime}:00`,
+        end_time: `${chosenTiming.endTime}:00`,
         subject: newSlot.subject.trim(),
         teacher_name: assignedTeacher,
-        room: finalRoom
+        room: finalRoom,
       });
 
       const slotObj: TimeSlot = {
@@ -298,13 +494,14 @@ export default function TimetableManagement() {
         courseName: selectedCourse,
         yearSemester: selectedYear,
         roomLab: finalRoom,
+        classroom: finalRoom,
         sessionType: newSlot.sessionType,
-        startTime: newSlot.startTime,
-        endTime: newSlot.endTime,
+        startTime: chosenTiming.startTime,
+        endTime: chosenTiming.endTime,
         subject: newSlot.subject.trim(),
         teacher: assignedTeacher,
         room: finalRoom,
-        day: newSlot.day
+        day: newSlot.day,
       };
 
       setTimetableSlots(prev => [...prev, slotObj]);
@@ -312,30 +509,32 @@ export default function TimetableManagement() {
       setNewSlot({
         day: 'Monday',
         sessionType: 'theory',
-        startTime: '08:30',
-        endTime: '09:30',
+        timingId: commonTimings[0]?.id || '',
         subject: '',
         teacher: teachers[0] || '',
         roomLab: DEFAULT_ROOMS[0],
-        customRoom: ''
+        customRoom: '',
       });
 
       toast({
-        title: "Session Scheduled",
-        description: `Successfully added ${slotObj.subject} to ${selectedCourse} (${selectedYear}) on ${newSlot.day}.`
+        title: 'Session Scheduled',
+        description: `Added ${slotObj.subject} on ${newSlot.day} (${formatTimeRange12h(chosenTiming.startTime, chosenTiming.endTime)}).`,
       });
     } catch (err: any) {
       toast({
-        title: "Failed to Add Session",
+        title: 'Failed to Add Session',
         description: err.message,
-        variant: "destructive"
+        variant: 'destructive',
       });
     }
   };
 
-  const handleEditSlot = (slot: TimeSlot) => {
-    setSelectedSlot({ ...slot });
-    setIsEditDialogOpen(true);
+  const handleEditSlot = (slot: BoxTimetableSlot) => {
+    const full = timetableSlots.find(s => s.id === slot.id);
+    if (full) {
+      setSelectedSlot({ ...full });
+      setIsEditDialogOpen(true);
+    }
   };
 
   const handleSaveSlot = async () => {
@@ -354,9 +553,9 @@ export default function TimetableManagement() {
       );
       if (conflictMsg) {
         toast({
-          title: "Schedule Conflict Detected",
+          title: 'Schedule Conflict Detected',
           description: conflictMsg,
-          variant: "destructive"
+          variant: 'destructive',
         });
         return;
       }
@@ -366,21 +565,23 @@ export default function TimetableManagement() {
         teacher_name: selectedSlot.teacher,
         room: selectedSlot.roomLab,
         room_lab: selectedSlot.roomLab,
-        session_type: selectedSlot.sessionType as any
+        session_type: selectedSlot.sessionType as any,
+        start_time: `${selectedSlot.startTime}:00`,
+        end_time: `${selectedSlot.endTime}:00`,
       });
 
-      setTimetableSlots(timetableSlots.map(s => s.id === selectedSlot.id ? selectedSlot : s));
+      setTimetableSlots(timetableSlots.map(s => (s.id === selectedSlot.id ? { ...selectedSlot, classroom: selectedSlot.roomLab } : s)));
       toast({
-        title: "Slot Updated",
-        description: "Timetable session details saved successfully in the database."
+        title: 'Slot Updated',
+        description: 'Timetable session details saved successfully in the database.',
       });
       setIsEditDialogOpen(false);
       setSelectedSlot(null);
     } catch (err: any) {
       toast({
-        title: "Failed to Update Session",
+        title: 'Failed to Update Session',
         description: err.message,
-        variant: "destructive"
+        variant: 'destructive',
       });
     }
   };
@@ -390,10 +591,10 @@ export default function TimetableManagement() {
       await db.deleteTimetableSlot(slotId);
       setTimetableSlots(timetableSlots.filter(s => s.id !== slotId));
       toast({
-        title: "Slot Deleted",
-        description: "Timetable session removed from schedule."
+        title: 'Slot Deleted',
+        description: 'Timetable session removed from schedule.',
       });
-    } catch (err) {
+    } catch {
       setTimetableSlots(timetableSlots.filter(s => s.id !== slotId));
     }
   };
@@ -402,33 +603,34 @@ export default function TimetableManagement() {
     setPublishing(true);
     try {
       const profiles = await db.getAllProfiles();
-      const recipients = profiles.filter(p => 
-        (p.role === 'student' && p.department === selectedCourse) ||
-        p.role === 'teacher' ||
-        p.role === 'admin' ||
-        p.role === 'principal'
+      const recipients = profiles.filter(
+        p =>
+          (p.role === 'student' && p.department === selectedCourse) ||
+          p.role === 'teacher' ||
+          p.role === 'admin' ||
+          p.role === 'principal'
       );
 
       for (const recipient of recipients.slice(0, 30)) {
         await db.createNotification({
           user_id: recipient.id,
           title: `Timetable Published: ${selectedCourse}`,
-          message: `The active college timetable schedule for ${selectedCourse} (${selectedYear}) has been published by Administration.`,
+          message: `The weekly timetable schedule for ${selectedCourse} (${selectedYear}) has been published by Administration.`,
           type: 'info',
           priority: 'medium',
-          is_read: false
+          is_read: false,
         });
       }
 
       toast({
-        title: "Timetable Published",
-        description: `Official schedule broadcasted to students and faculty of ${selectedCourse}.`
+        title: 'Timetable Published',
+        description: `Official weekly schedule broadcasted to students and faculty of ${selectedCourse}.`,
       });
     } catch (err: any) {
       toast({
-        title: "Publish failed",
+        title: 'Publish failed',
         description: err.message,
-        variant: "destructive"
+        variant: 'destructive',
       });
     } finally {
       setPublishing(false);
@@ -436,36 +638,242 @@ export default function TimetableManagement() {
   };
 
   const exportTimetable = () => {
-    const headers = "Course,Year/Semester,Day,Session Type,Start Time,End Time,Subject,Faculty,Room/Lab\n";
-    const csvContent = headers + timetableSlots.map(s => 
-      `"${s.courseName}","${s.yearSemester}","${s.day}","${s.sessionType}","${s.startTime}","${s.endTime}","${s.subject}","${s.teacher}","${s.roomLab}"`
-    ).join("\n");
+    const headers = ['Period', 'Time', ...DAYS_OF_WEEK];
+    const tableRows = commonTimings.map((row) => {
+      const timeRange = formatTimeRange12h(row.startTime, row.endTime);
+      if (row.kind === 'break' || row.kind === 'lunch') {
+        return [
+          escapeCSVCell(row.label),
+          escapeCSVCell(timeRange),
+          ...DAYS_OF_WEEK.map(() => escapeCSVCell(row.label)),
+        ].join(',');
+      }
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+      const dayCells = DAYS_OF_WEEK.map((day) => {
+        const match = timetableSlots.find(
+          (s) =>
+            s.day.toLowerCase() === day.toLowerCase() &&
+            s.startTime === row.startTime
+        );
+        if (!match) return escapeCSVCell('');
+        return escapeCSVCell(`${match.subject} | ${match.roomLab} | ${match.teacher}`);
+      });
+
+      return [escapeCSVCell(row.label), escapeCSVCell(timeRange), ...dayCells].join(',');
+    });
+
+    const csvContent = [headers.map(escapeCSVCell).join(','), ...tableRows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `${selectedCourse.replace(/[^a-zA-Z0-9]/g, '_')}_${selectedYear.replace(/[^a-zA-Z0-9]/g, '_')}_timetable.csv`;
     a.click();
+    URL.revokeObjectURL(url);
     toast({
-      title: "Timetable Exported",
-      description: `Downloaded official schedule CSV for ${selectedCourse} (${selectedYear}).`
+      title: 'Timetable Exported',
+      description: `Downloaded ordered weekly timetable table CSV for ${selectedCourse} (${selectedYear}).`,
     });
   };
 
-  // Duration in hours string
-  const calculateDuration = (start: string, end: string) => {
-    const s = parseInt(start.replace(':', ''), 10);
-    const e = parseInt(end.replace(':', ''), 10);
-    const sMin = Math.floor(s / 100) * 60 + (s % 100);
-    const eMin = Math.floor(e / 100) * 60 + (e % 100);
-    const diff = Math.max(0, eMin - sMin);
-    const hrs = (diff / 60).toFixed(1).replace('.0', '');
-    return `${hrs} hr${parseFloat(hrs) > 1 ? 's' : ''}`;
+  const handleDownloadImportTemplate = () => {
+    const headers = ['Period', 'Time', ...DAYS_OF_WEEK];
+    const rows = commonTimings.map((row) => {
+      const timeRange = formatTimeRange12h(row.startTime, row.endTime);
+      if (row.kind === 'break' || row.kind === 'lunch') {
+        return [
+          escapeCSVCell(row.label),
+          escapeCSVCell(timeRange),
+          ...DAYS_OF_WEEK.map(() => escapeCSVCell(row.label)),
+        ].join(',');
+      }
+      const sampleCell = row.id === 'p1' ? 'Anatomy | Lecture Hall 101 | Dr. Kumar' : '';
+      return [
+        escapeCSVCell(row.label),
+        escapeCSVCell(timeRange),
+        escapeCSVCell(sampleCell),
+        ...DAYS_OF_WEEK.slice(1).map(() => escapeCSVCell('')),
+      ].join(',');
+    });
+    const csv = [headers.map(escapeCSVCell).join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'timetable_import_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: 'Template Downloaded', description: 'Fill Subject | Classroom | Teacher in each cell and import.' });
+  };
+
+  const matchPeriodTiming = (labelOrTime: string): CommonClassTiming | undefined => {
+    const clean = labelOrTime.trim().toLowerCase();
+    if (!clean) return undefined;
+    return periodTimings.find((t) => {
+      const range12 = formatTimeRange12h(t.startTime, t.endTime).toLowerCase();
+      const start12 = formatTime12h(t.startTime).toLowerCase();
+      return (
+        t.label.toLowerCase() === clean ||
+        range12 === clean ||
+        range12.startsWith(clean) ||
+        start12 === clean ||
+        t.startTime === clean
+      );
+    });
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = String(ev.target?.result || '');
+      const matrix = parseCSVRows(text);
+      if (matrix.length < 2) {
+        toast({ title: 'Invalid File', description: 'CSV file is empty or missing rows.', variant: 'destructive' });
+        return;
+      }
+
+      const headers = matrix[0].map((h) => h.toLowerCase().trim());
+      const parsed: ParsedImportSession[] = [];
+
+      // Format A: Weekly Grid Table (Period, Time, Monday, Tuesday, ...)
+      const mondayIdx = headers.findIndex((h) => h === 'monday');
+      if (mondayIdx !== -1) {
+        const dayColumns = DAYS_OF_WEEK.map((d) => ({
+          day: d,
+          idx: headers.findIndex((h) => h === d.toLowerCase()),
+        })).filter((c) => c.idx !== -1);
+
+        const periodCol = headers.findIndex((h) => h === 'period');
+        const timeCol = headers.findIndex((h) => h === 'time');
+
+        for (let r = 1; r < matrix.length; r++) {
+          const row = matrix[r];
+          const periodLabel = periodCol >= 0 ? row[periodCol] || '' : '';
+          const timeLabel = timeCol >= 0 ? row[timeCol] || '' : '';
+          const timing = matchPeriodTiming(periodLabel) || matchPeriodTiming(timeLabel);
+          if (!timing) continue; // skips Break / Lunch Break rows
+
+          for (const col of dayColumns) {
+            const rawCell = (row[col.idx] || '').trim();
+            if (!rawCell || rawCell.toLowerCase() === 'break' || rawCell.toLowerCase() === 'lunch break') continue;
+
+            const parts = rawCell.split('|').map((p) => p.trim());
+            const subject = parts[0] || '';
+            if (!subject) continue;
+            const classroom = parts[1] || DEFAULT_ROOMS[0];
+            const teacher = parts[2] || teachers[0] || 'Faculty Instructor';
+
+            const exists = timetableSlots.some(
+              (s) => s.day.toLowerCase() === col.day.toLowerCase() && s.startTime === timing.startTime
+            );
+            parsed.push({ day: col.day, timing, subject, classroom, teacher, isUpdate: exists });
+          }
+        }
+      } else {
+        // Format B: Row-wise CSV (Day, Time/Period, Subject, Classroom, Teacher)
+        const dayIdx = headers.findIndex((h) => h === 'day' || h === 'day of week');
+        const timeIdx = headers.findIndex((h) => h === 'time' || h === 'period');
+        const subjectIdx = headers.findIndex((h) => h === 'subject');
+        const roomIdx = headers.findIndex((h) => h === 'classroom' || h === 'room' || h === 'room/lab');
+        const teacherIdx = headers.findIndex((h) => h === 'teacher' || h === 'faculty');
+
+        for (let r = 1; r < matrix.length; r++) {
+          const row = matrix[r];
+          const rawDay = (row[dayIdx] || '').trim();
+          const matchedDay = DAYS_OF_WEEK.find((d) => d.toLowerCase() === rawDay.toLowerCase());
+          const timing = matchPeriodTiming(row[timeIdx] || '');
+          const subject = (row[subjectIdx] || '').trim();
+          if (!matchedDay || !timing || !subject) continue;
+
+          const classroom = (roomIdx >= 0 ? row[roomIdx] : '') || DEFAULT_ROOMS[0];
+          const teacher = (teacherIdx >= 0 ? row[teacherIdx] : '') || teachers[0] || 'Faculty Instructor';
+          const exists = timetableSlots.some(
+            (s) => s.day.toLowerCase() === matchedDay.toLowerCase() && s.startTime === timing.startTime
+          );
+          parsed.push({ day: matchedDay, timing, subject, classroom, teacher, isUpdate: exists });
+        }
+      }
+
+      if (parsed.length === 0) {
+        toast({
+          title: 'No Matching Sessions Found',
+          description: 'Verify that Period/Time matches Admin timings and cells use "Subject | Classroom | Teacher".',
+          variant: 'destructive',
+        });
+      }
+      setImportedRows(parsed);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleConfirmImport = async () => {
+    if (importedRows.length === 0) return;
+    setImporting(true);
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    try {
+      const existingAll = await db.getTimetables({ courseName: selectedCourse, yearSemester: selectedYear });
+
+      for (const item of importedRows) {
+        const existing = existingAll.find(
+          (s) =>
+            (s.day_of_week || '').toLowerCase() === item.day.toLowerCase() &&
+            (s.start_time || '').slice(0, 5) === item.timing.startTime
+        );
+
+        if (existing) {
+          await db.updateTimetableSlot(existing.id, {
+            subject: item.subject,
+            teacher_name: item.teacher,
+            room: item.classroom,
+            room_lab: item.classroom,
+            start_time: `${item.timing.startTime}:00`,
+            end_time: `${item.timing.endTime}:00`,
+          });
+          updatedCount++;
+        } else {
+          await db.addTimetableSlot({
+            course_name: selectedCourse,
+            year_semester: selectedYear,
+            room_lab: item.classroom,
+            session_type: 'theory',
+            class_name: `${selectedCourse} (${selectedYear})`,
+            day_of_week: item.day as any,
+            start_time: `${item.timing.startTime}:00`,
+            end_time: `${item.timing.endTime}:00`,
+            subject: item.subject,
+            teacher_name: item.teacher,
+            room: item.classroom,
+          });
+          createdCount++;
+        }
+      }
+
+      await loadTimetable();
+      setIsImportDialogOpen(false);
+      setImportedRows([]);
+      toast({
+        title: 'Timetable Imported Successfully',
+        description: `Created ${createdCount} new session(s) and updated ${updatedCount} existing session(s) for ${selectedCourse} (${selectedYear}).`,
+      });
+    } catch (err: any) {
+      toast({
+        title: 'Import Failed',
+        description: err?.message || 'Could not import timetable entries.',
+        variant: 'destructive',
+      });
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6 pb-10">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
@@ -473,34 +881,37 @@ export default function TimetableManagement() {
             <Calendar className="w-6 h-6 text-primary" />
             <h1 className="text-2xl font-bold tracking-tight">College Timetable Management</h1>
           </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Vocational & Medical Degree Schedules, Practical Lab Allocations & Faculty Workloads
+          <p className="text-sm text-muted-foreground mt-1 flex items-center gap-2">
+            <span>Recurring weekly schedule (Monday – Saturday) • Common class timings for all classes</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <Button variant="outline" size="sm" onClick={handleOpenTimingsDialog} className="border-blue-300 text-blue-700 hover:bg-blue-50">
+              <Sliders className="w-4 h-4 mr-2" />
+              Manage Class Timings
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={handlePublishTimetable} disabled={publishing}>
             {publishing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Calendar className="w-4 h-4 mr-2" />}
             Publish Schedule
-          </Button>
-          <Button variant="outline" size="sm" onClick={exportTimetable}>
-            <Download className="w-4 h-4 mr-2" />
-            Export CSV
           </Button>
           <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
             <DialogTrigger asChild>
               <Button size="sm">
                 <Plus className="w-4 h-4 mr-2" />
-                Add Session / Lab
+                Add Session
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-lg">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Calendar className="w-5 h-5 text-primary" />
-                  Add College Timetable Session
+                  Add Timetable Session
                 </DialogTitle>
                 <DialogDescription>
-                  Configure theory lectures or extended continuous laboratory/clinical practicals.
+                  Assign subject, teacher, and classroom to a common class timing slot.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-2">
@@ -539,7 +950,7 @@ export default function TimetableManagement() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs font-semibold">Day of Week</Label>
+                    <Label className="text-xs font-semibold">Day of Week (Repeats Weekly)</Label>
                     <Select value={newSlot.day} onValueChange={(v) => setNewSlot({ ...newSlot, day: v })}>
                       <SelectTrigger className="mt-1 text-xs">
                         <SelectValue />
@@ -553,16 +964,7 @@ export default function TimetableManagement() {
                   </div>
                   <div>
                     <Label className="text-xs font-semibold">Session Type</Label>
-                    <Select 
-                      value={newSlot.sessionType} 
-                      onValueChange={(v) => {
-                        let end = newSlot.endTime;
-                        if (v === 'practical') end = '11:30';
-                        else if (v === 'clinical') end = '12:30';
-                        else if (v === 'theory') end = '09:30';
-                        setNewSlot({ ...newSlot, sessionType: v, endTime: end });
-                      }}
-                    >
+                    <Select value={newSlot.sessionType} onValueChange={(v) => setNewSlot({ ...newSlot, sessionType: v })}>
                       <SelectTrigger className="mt-1 text-xs">
                         <SelectValue />
                       </SelectTrigger>
@@ -577,33 +979,35 @@ export default function TimetableManagement() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs font-semibold">Start Time (HH:MM)</Label>
-                    <Input 
-                      value={newSlot.startTime} 
-                      onChange={(e) => setNewSlot({ ...newSlot, startTime: e.target.value })} 
-                      placeholder="08:30"
-                      className="mt-1 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs font-semibold">End Time (HH:MM)</Label>
-                    <Input 
-                      value={newSlot.endTime} 
-                      onChange={(e) => setNewSlot({ ...newSlot, endTime: e.target.value })} 
-                      placeholder="11:30"
-                      className="mt-1 text-xs"
-                    />
-                  </div>
+                <div>
+                  <Label className="text-xs font-semibold flex items-center justify-between">
+                    <span>Class Timing (Common Institutional Slot)</span>
+                    {!isAdmin && (
+                      <span className="text-[10px] text-muted-foreground inline-flex items-center gap-1">
+                        <Lock className="w-3 h-3" /> Set by Admin
+                      </span>
+                    )}
+                  </Label>
+                  <Select value={newSlot.timingId} onValueChange={(v) => setNewSlot({ ...newSlot, timingId: v })}>
+                    <SelectTrigger className="mt-1 text-xs">
+                      <SelectValue placeholder="Select class timing" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {periodTimings.map(t => (
+                        <SelectItem key={t.id} value={t.id} className="text-xs">
+                          {t.label}: {formatTimeRange12h(t.startTime, t.endTime)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div>
-                  <Label className="text-xs font-semibold">Subject / Clinical Module Name *</Label>
-                  <Input 
-                    value={newSlot.subject} 
-                    onChange={(e) => setNewSlot({ ...newSlot, subject: e.target.value })} 
-                    placeholder="e.g. Clinical Pathology Lab / Advanced Dialysis Machine Operation"
+                  <Label className="text-xs font-semibold">Subject *</Label>
+                  <Input
+                    value={newSlot.subject}
+                    onChange={(e) => setNewSlot({ ...newSlot, subject: e.target.value })}
+                    placeholder="e.g. Clinical Pathology / Anatomy"
                     className="mt-1 text-xs"
                     required
                   />
@@ -611,13 +1015,10 @@ export default function TimetableManagement() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs font-semibold">Faculty Instructor *</Label>
-                    <Select 
-                      value={newSlot.teacher} 
-                      onValueChange={(v) => setNewSlot({ ...newSlot, teacher: v })}
-                    >
+                    <Label className="text-xs font-semibold">Teacher *</Label>
+                    <Select value={newSlot.teacher} onValueChange={(v) => setNewSlot({ ...newSlot, teacher: v })}>
                       <SelectTrigger className="mt-1 text-xs">
-                        <SelectValue placeholder="Assign faculty" />
+                        <SelectValue placeholder="Assign teacher" />
                       </SelectTrigger>
                       <SelectContent>
                         {teachers.length === 0 ? (
@@ -633,13 +1034,10 @@ export default function TimetableManagement() {
                     </Select>
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold">Room / Laboratory *</Label>
-                    <Select 
-                      value={newSlot.roomLab} 
-                      onValueChange={(v) => setNewSlot({ ...newSlot, roomLab: v })}
-                    >
+                    <Label className="text-xs font-semibold">Classroom *</Label>
+                    <Select value={newSlot.roomLab} onValueChange={(v) => setNewSlot({ ...newSlot, roomLab: v })}>
                       <SelectTrigger className="mt-1 text-xs">
-                        <SelectValue placeholder="Select room/lab" />
+                        <SelectValue placeholder="Select classroom" />
                       </SelectTrigger>
                       <SelectContent>
                         {DEFAULT_ROOMS.map(r => (
@@ -651,30 +1049,38 @@ export default function TimetableManagement() {
                 </div>
 
                 <div>
-                  <Label className="text-xs text-muted-foreground">Custom Room/Lab Identifier (Optional)</Label>
-                  <Input 
+                  <Label className="text-xs text-muted-foreground">Custom Classroom Identifier (Optional)</Label>
+                  <Input
                     value={newSlot.customRoom}
                     onChange={(e) => setNewSlot({ ...newSlot, customRoom: e.target.value })}
-                    placeholder="e.g. Hospital Ward B3 / ICU Lab Station 4"
+                    placeholder="e.g. Lecture Hall 305 / Ward B3"
                     className="mt-1 text-xs"
                   />
                 </div>
 
                 <Button className="w-full mt-2" onClick={handleAddPeriod}>
-                  Save Session to Schedule
+                  Save Session to Weekly Timetable
                 </Button>
               </div>
             </DialogContent>
           </Dialog>
+          <Button variant="outline" size="sm" onClick={exportTimetable}>
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => { setImportedRows([]); setIsImportDialogOpen(true); }}>
+            <Upload className="w-4 h-4 mr-2" />
+            Import File
+          </Button>
         </div>
       </div>
 
       {/* Course & Year Filters */}
-      <Card className="shadow-sm border">
+      <Card className="shadow-2xs border">
         <CardContent className="p-4">
           <div className="flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
             <div className="flex-1 space-y-1">
-              <Label className="text-xs font-semibold text-muted-foreground">SELECT COURSE PROGRAM</Label>
+              <Label className="text-xs font-semibold text-muted-foreground">SELECT CLASS / COURSE PROGRAM</Label>
               <Select value={selectedCourse} onValueChange={handleCourseChange}>
                 <SelectTrigger className="w-full font-medium text-sm">
                   <SelectValue />
@@ -708,264 +1114,193 @@ export default function TimetableManagement() {
         </CardContent>
       </Card>
 
-      {/* Main Tabs */}
-      <Tabs defaultValue="grid" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="grid">Weekly Matrix Grid</TabsTrigger>
-          <TabsTrigger value="list">Day-by-Day Sessions</TabsTrigger>
-          <TabsTrigger value="overview">Curriculum Workload</TabsTrigger>
-        </TabsList>
-
-        {/* TAB 1: WEEKLY MATRIX GRID */}
-        <TabsContent value="grid" className="space-y-4">
-          <Card className="shadow-sm border">
-            <CardHeader className="pb-3 border-b">
-              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-                <div>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <GraduationCap className="w-5 h-5 text-primary" />
-                    <span>{selectedCourse}</span>
-                    <Badge variant="outline" className="ml-1 text-xs">
-                      {selectedYear}
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription className="text-xs mt-0.5">
-                    Continuous lecture and extended practical lab allocations
-                  </CardDescription>
-                </div>
-                <div className="text-xs text-muted-foreground flex items-center gap-3">
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span> Theory
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Practical Lab
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block"></span> Clinical Posting
-                  </span>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-4">
-              {loading ? (
-                <div className="flex justify-center items-center py-16">
-                  <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <div className="grid grid-cols-7 gap-2 min-w-[900px]">
-                    {/* Time Column Header */}
-                    <div className="font-semibold text-xs p-2.5 bg-muted rounded text-center">
-                      Time Slot
-                    </div>
-                    {DAYS_OF_WEEK.map(day => (
-                      <div key={day} className="font-semibold text-xs p-2.5 bg-muted rounded text-center">
-                        {day}
-                      </div>
-                    ))}
-
-                    {/* Hourly Rows */}
-                    {COLLEGE_HOURLY_SLOTS.map((slotRange) => {
-                      const [slotStartStr, slotEndStr] = slotRange.split('-');
-                      const slotStartNum = parseInt(slotStartStr.replace(':', ''), 10);
-                      const slotEndNum = parseInt(slotEndStr.replace(':', ''), 10);
-
-                      return (
-                        <div key={`row-${slotRange}`} className="contents">
-                          <div className="text-xs p-2 border rounded flex items-center justify-center font-mono text-muted-foreground bg-muted/20">
-                            <Clock className="w-3 h-3 mr-1" />
-                            {slotRange}
-                          </div>
-
-                          {DAYS_OF_WEEK.map(day => {
-                            const daySessions = getScheduleForDay(day);
-                            // Find any session that overlaps with this hour slot
-                            const activeSession = daySessions.find(s => {
-                              const sNum = parseInt(s.startTime.replace(':', ''), 10);
-                              const eNum = parseInt(s.endTime.replace(':', ''), 10);
-                              return sNum < slotEndNum && eNum > slotStartNum;
-                            });
-
-                            // Determine if this is the start slot of the session
-                            const isFirstHour = activeSession ? activeSession.startTime === slotStartStr : false;
-
-                            return (
-                              <div 
-                                key={`${day}-${slotRange}`} 
-                                className={`border rounded p-2 min-h-20 transition-colors ${
-                                  activeSession ? 'bg-card' : 'bg-muted/5'
-                                }`}
-                              >
-                                {activeSession ? (
-                                  <div className="space-y-1.5 h-full flex flex-col justify-between">
-                                    <div>
-                                      <div className="flex items-start justify-between gap-1">
-                                        <Badge 
-                                          variant="outline" 
-                                          className={`text-[10px] px-1.5 py-0 font-medium ${
-                                            activeSession.sessionType === 'practical' ? 'bg-emerald-50 text-emerald-700 border-emerald-300' :
-                                            activeSession.sessionType === 'clinical' ? 'bg-purple-50 text-purple-700 border-purple-300' :
-                                            activeSession.sessionType === 'seminar' ? 'bg-amber-50 text-amber-700 border-amber-300' :
-                                            'bg-blue-50 text-blue-700 border-blue-300'
-                                          }`}
-                                        >
-                                          {activeSession.sessionType === 'practical' ? 'Lab Practical' : 
-                                           activeSession.sessionType === 'clinical' ? 'Clinical' : 
-                                           activeSession.sessionType === 'seminar' ? 'Seminar' : 'Theory'}
-                                        </Badge>
-                                        <div className="flex gap-0.5">
-                                          <button
-                                            onClick={() => handleEditSlot(activeSession)}
-                                            className="text-muted-foreground hover:text-foreground p-0.5"
-                                            title="Edit Session"
-                                          >
-                                            <Edit className="w-2.5 h-2.5" />
-                                          </button>
-                                          <button
-                                            onClick={() => handleDeleteSlot(activeSession.id)}
-                                            className="text-muted-foreground hover:text-destructive p-0.5"
-                                            title="Delete Session"
-                                          >
-                                            <Trash2 className="w-2.5 h-2.5" />
-                                          </button>
-                                        </div>
-                                      </div>
-                                      <div className="font-semibold text-xs line-clamp-2 mt-1">
-                                        {activeSession.subject}
-                                      </div>
-                                    </div>
-
-                                    <div className="text-[11px] text-muted-foreground space-y-0.5 pt-1 border-t border-border/50">
-                                      <div className="flex items-center gap-1 font-mono text-[10px]">
-                                        <Clock className="w-2.5 h-2.5" />
-                                        <span>{activeSession.startTime} - {activeSession.endTime} ({calculateDuration(activeSession.startTime, activeSession.endTime)})</span>
-                                      </div>
-                                      <div className="flex items-center gap-1 truncate" title={activeSession.teacher}>
-                                        <Users className="w-2.5 h-2.5 shrink-0" />
-                                        <span className="truncate">{activeSession.teacher}</span>
-                                      </div>
-                                      <div className="flex items-center gap-1 truncate text-primary/80 font-medium" title={activeSession.roomLab}>
-                                        <MapPin className="w-2.5 h-2.5 shrink-0" />
-                                        <span className="truncate">{activeSession.roomLab}</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="h-full flex items-center justify-center text-muted-foreground/40 text-[10px]">
-                                    —
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 2: DAY-BY-DAY LIST */}
-        <TabsContent value="list" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {DAYS_OF_WEEK.map(day => {
-              const sessions = getScheduleForDay(day);
-              return (
-                <Card key={day} className="shadow-sm border">
-                  <CardHeader className="py-3 px-4 bg-muted/30 border-b flex flex-row items-center justify-between">
-                    <CardTitle className="text-sm font-semibold">{day}</CardTitle>
-                    <Badge variant="secondary" className="text-xs">
-                      {sessions.length} Session{sessions.length !== 1 ? 's' : ''}
-                    </Badge>
-                  </CardHeader>
-                  <CardContent className="p-3 space-y-2">
-                    {sessions.length === 0 ? (
-                      <p className="text-xs text-muted-foreground text-center py-4">No scheduled sessions</p>
-                    ) : (
-                      sessions.map(s => (
-                        <div key={s.id} className="p-2.5 border rounded-lg bg-card hover:bg-muted/10 transition-colors space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-xs">{s.subject}</span>
-                            <Badge 
-                              variant="outline" 
-                              className={`text-[10px] ${
-                                s.sessionType === 'practical' ? 'bg-emerald-50 text-emerald-700' :
-                                s.sessionType === 'clinical' ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700'
-                              }`}
-                            >
-                              {calculateDuration(s.startTime, s.endTime)}
-                            </Badge>
-                          </div>
-                          <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
-                            <span className="flex items-center gap-1 font-mono text-[10px]">
-                              <Clock className="w-3 h-3 text-muted-foreground" />
-                              {s.startTime} - {s.endTime}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <Users className="w-3 h-3 text-muted-foreground" />
-                              {s.teacher}
-                            </span>
-                          </div>
-                          <div className="text-xs text-primary flex items-center justify-between pt-1">
-                            <span className="flex items-center gap-1 font-medium text-[11px]">
-                              <MapPin className="w-3 h-3" />
-                              {s.roomLab}
-                            </span>
-                            <div className="flex gap-1">
-                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => handleEditSlot(s)}>
-                                <Edit className="w-3 h-3" />
-                              </Button>
-                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive" onClick={() => handleDeleteSlot(s.id)}>
-                                <Trash2 className="w-3 h-3" />
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
+      {/* Weekly Box-Style Table (Monday to Saturday arranged one by one) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-primary" />
+            <h2 className="text-base font-bold text-foreground">
+              {selectedCourse} — {selectedYear}
+            </h2>
           </div>
-        </TabsContent>
+          <span className="text-xs text-muted-foreground">
+            {timetableSlots.length} Scheduled {timetableSlots.length === 1 ? 'Session' : 'Sessions'}
+          </span>
+        </div>
 
-        {/* TAB 3: CURRICULUM WORKLOAD OVERVIEW */}
-        <TabsContent value="overview">
-          <Card className="shadow-sm border">
-            <CardHeader>
-              <CardTitle className="text-base">Institutional Course Schedule Matrix</CardTitle>
-              <CardDescription className="text-xs">
-                Real-time workload distribution and laboratory room allocation across all 9 college programs
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 border rounded-lg bg-primary/5 space-y-1">
-                  <div className="text-xs font-semibold text-primary">Active Program</div>
-                  <div className="text-lg font-bold">{selectedCourse}</div>
-                  <div className="text-xs text-muted-foreground">Allocated cohort: {selectedYear}</div>
-                </div>
-                <div className="p-4 border rounded-lg bg-emerald-500/5 space-y-1">
-                  <div className="text-xs font-semibold text-emerald-700">Scheduled Weekly Sessions</div>
-                  <div className="text-lg font-bold">{timetableSlots.length} Total Sessions</div>
-                  <div className="text-xs text-muted-foreground">
-                    {timetableSlots.filter(s => s.sessionType === 'practical').length} Practical Labs • {timetableSlots.filter(s => s.sessionType === 'theory').length} Theory Lectures
+        {loading ? (
+          <div className="flex justify-center items-center py-16 border rounded-xl bg-card">
+            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <WeeklyTimetableBoxTable
+            slots={timetableSlots}
+            timings={commonTimings}
+            editable={true}
+            onEditSlot={handleEditSlot}
+            onDeleteSlot={handleDeleteSlot}
+            onAddSlotAt={(day, timing) => {
+              setNewSlot(prev => ({
+                ...prev,
+                day,
+                timingId: timing.id,
+              }));
+              setIsAddDialogOpen(true);
+            }}
+          />
+        )}
+      </div>
+
+      {/* ADMIN-ONLY DIALOG: MANAGE COMMON CLASS TIMINGS (12-HOUR AM/PM) */}
+      {isAdmin && (
+        <Dialog open={isTimingsDialogOpen} onOpenChange={setIsTimingsDialogOpen}>
+          <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sliders className="w-5 h-5 text-blue-600" />
+                Manage Common Class Timings (Admin Only)
+              </DialogTitle>
+              <DialogDescription>
+                Set period timings in 12-hour AM/PM format. Changes apply automatically across all classes and user portals.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 py-2">
+              {editableTimings.map((row, idx) => (
+                <div key={row.id} className="p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/50 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] uppercase font-bold ${
+                          row.kind === 'lunch'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : row.kind === 'break'
+                            ? 'bg-blue-50 text-blue-700 border-blue-200'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {row.kind === 'lunch' ? 'Lunch' : row.kind === 'break' ? 'Break' : 'Period'}
+                      </Badge>
+                      <Input
+                        value={row.label}
+                        onChange={(e) =>
+                          setEditableTimings(prev =>
+                            prev.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r))
+                          )
+                        }
+                        placeholder={`Period ${idx + 1}`}
+                        className="h-8 text-xs font-semibold max-w-[180px]"
+                      />
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleRemoveTimingRow(row.id)}
+                      className="h-7 w-7 p-0 text-slate-400 hover:text-destructive"
+                      title="Remove Period"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    {/* Start Time 12h Picker */}
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-muted-foreground">Start Time (AM/PM)</Label>
+                      <div className="flex items-center gap-1.5">
+                        <Select
+                          value={row.startHour}
+                          onValueChange={(v) =>
+                            setEditableTimings(prev => prev.map((r, i) => (i === idx ? { ...r, startHour: v } : r)))
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                          <SelectContent>{HOURS_12.map(h => <SelectItem key={h} value={h} className="text-xs">{h}</SelectItem>)}</SelectContent>
+                        </Select>
+                        <span>:</span>
+                        <Select
+                          value={row.startMinute}
+                          onValueChange={(v) =>
+                            setEditableTimings(prev => prev.map((r, i) => (i === idx ? { ...r, startMinute: v } : r)))
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                          <SelectContent>{MINUTES_LIST.map(m => <SelectItem key={m} value={m} className="text-xs">{m}</SelectItem>)}</SelectContent>
+                        </Select>
+                        <Select
+                          value={row.startPeriod}
+                          onValueChange={(v: 'AM' | 'PM') =>
+                            setEditableTimings(prev => prev.map((r, i) => (i === idx ? { ...r, startPeriod: v } : r)))
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs w-20"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="AM" className="text-xs">AM</SelectItem>
+                            <SelectItem value="PM" className="text-xs">PM</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {/* End Time 12h Picker */}
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-muted-foreground">End Time (AM/PM)</Label>
+                      <div className="flex items-center gap-1.5">
+                        <Select
+                          value={row.endHour}
+                          onValueChange={(v) =>
+                            setEditableTimings(prev => prev.map((r, i) => (i === idx ? { ...r, endHour: v } : r)))
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                          <SelectContent>{HOURS_12.map(h => <SelectItem key={h} value={h} className="text-xs">{h}</SelectItem>)}</SelectContent>
+                        </Select>
+                        <span>:</span>
+                        <Select
+                          value={row.endMinute}
+                          onValueChange={(v) =>
+                            setEditableTimings(prev => prev.map((r, i) => (i === idx ? { ...r, endMinute: v } : r)))
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                          <SelectContent>{MINUTES_LIST.map(m => <SelectItem key={m} value={m} className="text-xs">{m}</SelectItem>)}</SelectContent>
+                        </Select>
+                        <Select
+                          value={row.endPeriod}
+                          onValueChange={(v: 'AM' | 'PM') =>
+                            setEditableTimings(prev => prev.map((r, i) => (i === idx ? { ...r, endPeriod: v } : r)))
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs w-20"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="AM" className="text-xs">AM</SelectItem>
+                            <SelectItem value="PM" className="text-xs">PM</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div className="p-4 border rounded-lg bg-purple-500/5 space-y-1">
-                  <div className="text-xs font-semibold text-purple-700">Dedicated Laboratories</div>
-                  <div className="text-lg font-bold">{DEFAULT_ROOMS.length} Certified Facilities</div>
-                  <div className="text-xs text-muted-foreground">Automated conflict prevention active</div>
-                </div>
+              ))}
+
+              <Button variant="outline" size="sm" onClick={handleAddTimingRow} className="w-full text-xs">
+                <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Another Period Slot
+              </Button>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button variant="outline" size="sm" onClick={() => setIsTimingsDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button size="sm" onClick={handleSaveCommonTimings} disabled={savingTimings}>
+                  {savingTimings && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                  Apply Timings to All Classes
+                </Button>
               </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* EDIT SESSION DIALOG */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
@@ -973,43 +1308,46 @@ export default function TimetableManagement() {
           <DialogHeader>
             <DialogTitle>Edit Timetable Session</DialogTitle>
             <DialogDescription>
-              Update subject, assigned faculty, laboratory, or continuous time duration.
+              Update subject, teacher, classroom, or select a common class timing.
             </DialogDescription>
           </DialogHeader>
           {selectedSlot && (
             <div className="space-y-4 py-2">
               <div>
-                <Label className="text-xs font-semibold">Subject / Clinical Module</Label>
-                <Input 
+                <Label className="text-xs font-semibold">Subject</Label>
+                <Input
                   value={selectedSlot.subject}
                   onChange={(e) => setSelectedSlot({ ...selectedSlot, subject: e.target.value })}
                   className="mt-1 text-xs"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="text-xs font-semibold">Start Time</Label>
-                  <Input 
-                    value={selectedSlot.startTime}
-                    onChange={(e) => setSelectedSlot({ ...selectedSlot, startTime: e.target.value })}
-                    className="mt-1 text-xs"
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs font-semibold">End Time</Label>
-                  <Input 
-                    value={selectedSlot.endTime}
-                    onChange={(e) => setSelectedSlot({ ...selectedSlot, endTime: e.target.value })}
-                    className="mt-1 text-xs"
-                  />
-                </div>
+              <div>
+                <Label className="text-xs font-semibold">Class Timing (Common Institutional Slot)</Label>
+                <Select
+                  value={`${selectedSlot.startTime}-${selectedSlot.endTime}`}
+                  onValueChange={(val) => {
+                    const [st, en] = val.split('-');
+                    setSelectedSlot({ ...selectedSlot, startTime: st, endTime: en });
+                  }}
+                >
+                  <SelectTrigger className="mt-1 text-xs">
+                    <SelectValue placeholder={formatTimeRange12h(selectedSlot.startTime, selectedSlot.endTime)} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {periodTimings.map(t => (
+                      <SelectItem key={t.id} value={`${t.startTime}-${t.endTime}`} className="text-xs">
+                        {t.label}: {formatTimeRange12h(t.startTime, t.endTime)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>
-                <Label className="text-xs font-semibold">Assigned Faculty Instructor</Label>
-                <Select 
-                  value={selectedSlot.teacher} 
+                <Label className="text-xs font-semibold">Teacher</Label>
+                <Select
+                  value={selectedSlot.teacher}
                   onValueChange={(val) => setSelectedSlot({ ...selectedSlot, teacher: val })}
                 >
                   <SelectTrigger className="mt-1 text-xs">
@@ -1032,10 +1370,10 @@ export default function TimetableManagement() {
               </div>
 
               <div>
-                <Label className="text-xs font-semibold">Room / Laboratory</Label>
-                <Select 
-                  value={selectedSlot.roomLab} 
-                  onValueChange={(val) => setSelectedSlot({ ...selectedSlot, roomLab: val, room: val })}
+                <Label className="text-xs font-semibold">Classroom</Label>
+                <Select
+                  value={selectedSlot.roomLab}
+                  onValueChange={(val) => setSelectedSlot({ ...selectedSlot, roomLab: val, room: val, classroom: val })}
                 >
                   <SelectTrigger className="mt-1 text-xs">
                     <SelectValue />
@@ -1052,8 +1390,8 @@ export default function TimetableManagement() {
 
               <div>
                 <Label className="text-xs font-semibold">Session Type</Label>
-                <Select 
-                  value={selectedSlot.sessionType} 
+                <Select
+                  value={selectedSlot.sessionType}
                   onValueChange={(val) => setSelectedSlot({ ...selectedSlot, sessionType: val })}
                 >
                   <SelectTrigger className="mt-1 text-xs">
@@ -1074,6 +1412,102 @@ export default function TimetableManagement() {
               </Button>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* IMPORT TIMETABLE FILE DIALOG */}
+      <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
+        <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-primary" />
+              Import Timetable File ({selectedCourse} — {selectedYear})
+            </DialogTitle>
+            <DialogDescription>
+              Upload a CSV file (ordered weekly table format or row list) to create or update timetable sessions in Supabase.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/40">
+              <div className="text-xs text-muted-foreground">
+                Each cell in the weekly table uses: <strong className="text-foreground">Subject | Classroom | Teacher</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={handleDownloadImportTemplate} className="h-8 text-xs">
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  Download Template
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleImportFileChange}
+                  className="hidden"
+                />
+                <Button size="sm" onClick={() => fileInputRef.current?.click()} className="h-8 text-xs">
+                  <Upload className="w-3.5 h-3.5 mr-1.5" />
+                  Choose CSV File
+                </Button>
+              </div>
+            </div>
+
+            {importedRows.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-foreground">
+                    Parsed {importedRows.length} session(s) ready to import
+                  </span>
+                  <span className="text-muted-foreground">
+                    {importedRows.filter(r => !r.isUpdate).length} new • {importedRows.filter(r => r.isUpdate).length} update(s)
+                  </span>
+                </div>
+
+                <div className="border rounded-xl overflow-x-auto max-h-64 overflow-y-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-muted/60 border-b text-[11px] uppercase text-muted-foreground sticky top-0">
+                      <tr>
+                        <th className="p-2.5">Day</th>
+                        <th className="p-2.5">Time</th>
+                        <th className="p-2.5">Subject</th>
+                        <th className="p-2.5">Classroom</th>
+                        <th className="p-2.5">Teacher</th>
+                        <th className="p-2.5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {importedRows.map((r, i) => (
+                        <tr key={i} className="hover:bg-muted/20">
+                          <td className="p-2.5 font-semibold">{r.day}</td>
+                          <td className="p-2.5 whitespace-nowrap">
+                            {r.timing.label} ({formatTimeRange12h(r.timing.startTime, r.timing.endTime)})
+                          </td>
+                          <td className="p-2.5 font-medium">{r.subject}</td>
+                          <td className="p-2.5">{r.classroom}</td>
+                          <td className="p-2.5">{r.teacher}</td>
+                          <td className="p-2.5 text-right">
+                            <Badge variant={r.isUpdate ? 'secondary' : 'default'} className="text-[10px]">
+                              {r.isUpdate ? 'Update' : 'Create'}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button variant="outline" size="sm" onClick={() => setIsImportDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={handleConfirmImport} disabled={importing}>
+                    {importing && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                    Import & Save to Timetable
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

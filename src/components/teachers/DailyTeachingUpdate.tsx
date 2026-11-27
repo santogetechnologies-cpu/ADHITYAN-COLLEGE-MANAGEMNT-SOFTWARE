@@ -481,7 +481,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
 
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6 max-w-4xl space-y-6">
         {mainBody}
       </main>

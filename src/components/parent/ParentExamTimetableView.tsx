@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Calendar, Clock, MapPin, FileText, Loader2, AlertCircle } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { ExamSchedule } from '@/types/database.types';
+import { matchesCourseAndSemester } from '@/constants/courses';
 
 interface ParentExamTimetableViewProps {
   className: string;
@@ -22,14 +23,17 @@ export function ParentExamTimetableView({
   const loadExams = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await db.getExamSchedules({ className: className || 'Semester 1' });
-      setSchedules(data || []);
+      const data = await db.getExamSchedules();
+      const filtered = (data || []).filter((s) =>
+        matchesCourseAndSemester(s.class_name, department, className)
+      );
+      setSchedules(filtered);
     } catch (err) {
       console.warn('Failed to load exam schedules:', err);
     } finally {
       setLoading(false);
     }
-  }, [className]);
+  }, [className, department]);
 
   useEffect(() => {
     loadExams();

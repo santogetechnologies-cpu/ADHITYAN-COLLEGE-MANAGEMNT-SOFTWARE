@@ -28,7 +28,7 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { StudentExamRegistrationCard } from './StudentExamRegistrationCard';
 import { StudentRevaluationCard } from './StudentRevaluationCard';
 import { PrintableHallTicket } from './PrintableHallTicket';
-import { getCourseTotalSemesters } from '@/constants/courses';
+import { getCourseTotalSemesters, matchesCourseAndSemester } from '@/constants/courses';
 import { useToast } from '@/hooks/use-toast';
 import { InstitutionName } from '@/lib/institution';
 
@@ -55,6 +55,7 @@ export function StudentExams() {
 
   // Student details
   const studentCourse = user?.department || 'Paramedical Sciences';
+  const studentSemester = user?.class_name || '';
   const studentId = user?.student_id || user?.roll_number || 'AIP-STUDENT';
   const totalSemesters = useMemo(() => getCourseTotalSemesters(studentCourse), [studentCourse]);
 
@@ -126,17 +127,26 @@ export function StudentExams() {
 
     // Only real examinations are listed; nothing is synthesised.
 
-    // Filter by student course (allow general exams if course is not restricted)
+    // Filter strictly by student's specific course and semester
     let filtered = list.filter(e => {
-      if (!e.course) return true;
-      const cLower = e.course.toLowerCase();
-      const sLower = studentCourse.toLowerCase();
-      return cLower.includes(sLower) || sLower.includes(cLower) || cLower === 'all';
+      const examPapers = schedules.filter(s => s.exam_id === e.id);
+      if (examPapers.length > 0) {
+        return examPapers.some(p =>
+          matchesCourseAndSemester(p.class_name, studentCourse, studentSemester, e.course, e.semester)
+        );
+      }
+      return matchesCourseAndSemester(null, studentCourse, studentSemester, e.course, e.semester);
     });
 
-    // Filter by semester
+    // Filter by UI semester dropdown (if user narrows further)
     if (selectedSemester !== 'All') {
       filtered = filtered.filter(e => {
+        const examPapers = schedules.filter(s => s.exam_id === e.id);
+        if (examPapers.length > 0) {
+          return examPapers.some(p =>
+            matchesCourseAndSemester(p.class_name, studentCourse, selectedSemester, e.course, e.semester)
+          );
+        }
         const semStr = (e.semester || e.term || '').toLowerCase();
         return semStr.includes(selectedSemester.toLowerCase());
       });
@@ -161,23 +171,14 @@ export function StudentExams() {
     return filtered.sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime());
   }, [exams, schedules, studentHallTickets, examResults, studentCourse, user?.class_name, selectedSemester, selectedStatus]);
 
-  // Helper to get schedules for a given exam
+  // Helper to get schedules strictly for this student's course & semester
   const getExamSchedules = useCallback((exam: Exam): ExamSchedule[] => {
-    // Match by exam_id
-    let matched = schedules.filter(s => s.exam_id === exam.id);
-    if (matched.length > 0) return matched;
-
-    // Fallback: match by class/course and date range
-    if (exam.course || exam.semester) {
-      matched = schedules.filter(s => {
-        const cMatch = !s.class_name || s.class_name.includes(exam.course || '') || (exam.course && exam.course.includes(s.class_name));
-        return cMatch;
-      });
-    }
-
-    if (matched.length > 0) return matched;
-    return schedules;
-  }, [schedules]);
+    return schedules.filter(
+      s =>
+        s.exam_id === exam.id &&
+        matchesCourseAndSemester(s.class_name, studentCourse, studentSemester, exam.course, exam.semester)
+    );
+  }, [schedules, studentCourse, studentSemester]);
 
   // Helper to get student's hall ticket for a given exam
   const getExamHallTicket = useCallback((exam: Exam): HallTicket | null => {

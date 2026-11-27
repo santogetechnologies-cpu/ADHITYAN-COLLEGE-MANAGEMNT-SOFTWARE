@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { matchesCourseAndSemester } from '@/constants/courses';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
@@ -25,6 +26,7 @@ import { StudentStoreTab } from '@/components/student/StudentStoreTab';
 import { StudentPlacementTab } from '@/components/student/StudentPlacementTab';
 import { StudentBusTab } from '@/components/student/StudentBusTab';
 import { StudentComplaintsTab } from '@/components/student/StudentComplaintsTab';
+import { StudentHostelTab } from '@/components/student/StudentHostelTab';
 import { StudentSettingsTab } from '@/components/student/StudentSettingsTab';
 
 // Types
@@ -44,7 +46,7 @@ export function StudentDashboard() {
     'dashboard', 'attendance', 'timetable', 'class-timetable', 
     'learning', 'assignments', 'performance', 'morning-checkin', 
     'evening-checkin', 'exams', 'fees', 'store', 'transport', 
-    'placement', 'complaints', 'settings'
+    'hostel', 'placement', 'complaints', 'settings'
   ]), []);
 
   const currentView = validViews.has(rawView) ? rawView : 'dashboard';
@@ -109,7 +111,7 @@ export function StudentDashboard() {
         db.getStudentAttendance(user.id),
         db.getAssignments(user.class_name),
         db.getAssignmentSubmissions(user.id),
-        db.getExamSchedules({ className: user.class_name }),
+        db.getExamSchedules(),
         db.getTodayWellnessCheckin(user.id),
         db.getStudentFees(user.id),
         db.getNotifications(user.id),
@@ -175,6 +177,7 @@ export function StudentDashboard() {
       // 4. Upcoming exams with days left
       const nowMs = Date.now();
       const mappedExams = (schedules || [])
+        .filter(s => matchesCourseAndSemester(s.class_name, user.department, user.class_name))
         .map(s => {
           const examTime = new Date(s.exam_date).getTime();
           const daysLeft = Math.ceil((examTime - nowMs) / (1000 * 3600 * 24));
@@ -417,6 +420,10 @@ export function StudentDashboard() {
 
           {currentView === 'placement' && (
             <StudentPlacementTab />
+          )}
+
+          {currentView === 'hostel' && (
+            <StudentHostelTab />
           )}
 
           {/* 11. Raise Complaints */}

@@ -88,13 +88,13 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
     const identifier = email.trim();
     if (!identifier) return;
 
-    // 1. Role-specific input validation rules
+    // 1. Role-specific input validation rules (Cross-role identifiers are strictly blocked)
     const upperId = identifier.toUpperCase();
     if (role === 'student') {
       if (upperId.startsWith('PAR-') || upperId.startsWith('ADP')) {
         toast({
-          title: "Invalid Identifier for Student Portal",
-          description: "Parent IDs cannot be used to sign in to the Student Portal. Please use your Student ID (STU-...), registered mobile, or email.",
+          title: "Invalid login credentials",
+          description: "Invalid login credentials. Please check your username and password and try again.",
           variant: "destructive",
         });
         return;
@@ -102,8 +102,8 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
     } else if (role === 'parent') {
       if (upperId.startsWith('STU-') || upperId.startsWith('ADS')) {
         toast({
-          title: "Invalid Identifier for Parent Portal",
-          description: "Student IDs cannot be used to sign in to the Parent Portal. Please use your Parent ID (PAR-...), registered mobile, or email.",
+          title: "Invalid login credentials",
+          description: "Invalid login credentials. Please check your username and password and try again.",
           variant: "destructive",
         });
         return;
@@ -111,8 +111,8 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
     } else if (role) {
       if (upperId.startsWith('STU-') || upperId.startsWith('PAR-') || upperId.startsWith('ADS') || upperId.startsWith('ADP')) {
         toast({
-          title: "Invalid Identifier",
-          description: "Student and Parent IDs cannot be used for staff or administrator logins. Please use your institutional email or registered mobile.",
+          title: "Invalid login credentials",
+          description: "Invalid login credentials. Please check your username and password and try again.",
           variant: "destructive",
         });
         return;
@@ -124,12 +124,9 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
       // Securely resolve human-readable Login ID or Mobile Number to auth email with role constraint
       const resolved = await studentParentAuthService.resolveLoginIdentifier(identifier, role);
       if (!resolved) {
-        const hintText = (role === 'student' || role === 'parent')
-          ? `No ${role} account found matching "${identifier}". If this is your first time logging in, please click "First-Time Student or Parent? Set Your Password".`
-          : `No account found matching "${identifier}". Please verify your credentials or contact institutional administration.`;
         toast({
-          title: "Account Identifier Not Recognized",
-          description: hintText,
+          title: "Invalid login credentials",
+          description: "Invalid login credentials. Please check your username and password and try again.",
           variant: "destructive",
         });
         return;
@@ -140,14 +137,15 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
     const loggedInUser = await login(targetEmail, password);
     
     if (loggedInUser) {
-      // 2. Strict Role Boundary Enforcement
+      // 2. Strict Role Boundary Enforcement: Cross-role login is strictly blocked.
+      // Shows only generic "Invalid login credentials" message without revealing account role or origin portal.
       if (role && loggedInUser.role !== role) {
+        await logout();
         toast({
-          title: "Access Denied: Role Mismatch",
-          description: `This account is registered with the role "${ROLE_LABELS[loggedInUser.role] || loggedInUser.role}". It cannot be used to access the ${currentRoleTitle}.`,
+          title: "Invalid login credentials",
+          description: "Invalid login credentials. Please check your username and password and try again.",
           variant: "destructive",
         });
-        await logout();
         return;
       }
 
@@ -192,8 +190,8 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
       navigate(targetDestination, { replace: true });
     } else {
       toast({
-        title: "Login Failed",
-        description: "Invalid credentials. Please verify your identifier and password, or click 'First-Time Student or Parent?' to set your credentials.",
+        title: "Invalid login credentials",
+        description: "Invalid login credentials. Please check your username and password and try again.",
         variant: "destructive",
       });
     }
@@ -370,20 +368,6 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                 'Sign In'
               )}
             </Button>
-
-            {(role === 'student' || role === 'parent') && (
-              <div className="pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full border-blue-200 text-blue-700 bg-blue-50/60 hover:bg-blue-100 font-semibold text-xs py-2 h-auto"
-                  onClick={() => setIsFirstLoginOpen(true)}
-                >
-                  <Sparkles className="w-3.5 h-3.5 mr-1.5 text-blue-600" />
-                  First-Time Student or Parent? Set Your Password
-                </Button>
-              </div>
-            )}
           </form>
 
           {/* First Login Dialog */}

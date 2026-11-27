@@ -373,7 +373,7 @@ BEGIN
         ) VALUES (
             admin_record.id,
             'New Admission Application',
-            'New applicant: ' || NEW.student_name || ' for ' || COALESCE(NEW.applied_class, 'Program'),
+            'New applicant: ' || NEW.applicant_name || ' for ' || COALESCE(NEW.class_name, 'Program'),
             'info',
             'high',
             false
@@ -440,7 +440,7 @@ BEGIN
             is_read
         ) VALUES (
             admin_record.id,
-            'New Student Concern: ' || NEW.category,
+            'New Student Concern: ' || COALESCE(NEW.concern_type, 'General'),
             'Subject: ' || NEW.subject || ' (Priority: ' || COALESCE(NEW.priority, 'Normal') || ')',
             'warning',
             'high',

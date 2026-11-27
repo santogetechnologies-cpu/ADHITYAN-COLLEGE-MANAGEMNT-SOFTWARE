@@ -27,6 +27,7 @@ export interface CreateUserData {
   password: string;
   name: string;
   role: UserRole;
+  student_id?: string;
   department?: string;
   class_name?: string;
   phone?: string;
@@ -96,20 +97,15 @@ export const adminUserService = {
 
   async createUser(userData: CreateUserData): Promise<AdminManagedUser> {
     try {
-      // 1. First attempt dedicated Supabase Edge Function 'admin-create-user'
-      const { data: edgeData, error: edgeError } = await supabase.functions.invoke('admin-create-user', {
-        body: userData,
-      });
+      const isLocalhost =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-      if (!edgeError && edgeData?.user) {
-        return edgeData.user;
-      }
+      const tryLocalAdminApi = async (): Promise<AdminManagedUser | null> => {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) return null;
 
-      // 2. Fallback to local dev API server if running
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (token) {
         const response = await fetch(apiUrl('/api/admin/users'), {
           method: 'POST',
           headers: {
@@ -119,10 +115,35 @@ export const adminUserService = {
           body: JSON.stringify({ action: 'create_user', user: userData }),
         });
 
-        if (response.ok) {
-          const res = await response.json();
-          if (res.user) return res.user;
+        const res = await response.json().catch(() => ({} as any));
+        if (response.ok && res.user) {
+          return res.user;
         }
+        if (!response.ok && res.error) {
+          throw new Error(res.error);
+        }
+        return null;
+      };
+
+      // In local dev (localhost), prefer the local /api/admin/users endpoint to avoid remote Edge Function CORS preflight blocks
+      if (isLocalhost) {
+        const localUser = await tryLocalAdminApi();
+        if (localUser) return localUser;
+      }
+
+      // Attempt dedicated Supabase Edge Function 'admin-create-user'
+      const { data: edgeData, error: edgeError } = await supabase.functions.invoke('admin-create-user', {
+        body: userData,
+      });
+
+      if (!edgeError && edgeData?.user) {
+        return edgeData.user;
+      }
+
+      // Fallback to /api/admin/users if Edge Function failed
+      if (!isLocalhost) {
+        const fallbackUser = await tryLocalAdminApi();
+        if (fallbackUser) return fallbackUser;
       }
 
       if (edgeError) throw edgeError;

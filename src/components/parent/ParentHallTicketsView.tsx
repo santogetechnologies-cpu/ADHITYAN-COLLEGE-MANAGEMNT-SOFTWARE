@@ -6,6 +6,7 @@ import { PrintableHallTicket } from '@/components/student/PrintableHallTicket';
 import { FileText, Printer, ShieldCheck, Download, AlertCircle, Loader2 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { ExamSchedule, Profile } from '@/types/database.types';
+import { matchesCourseAndSemester } from '@/constants/courses';
 
 interface ParentHallTicketsViewProps {
   student: Profile;
@@ -14,19 +15,28 @@ interface ParentHallTicketsViewProps {
 export function ParentHallTicketsView({ student }: ParentHallTicketsViewProps) {
   const [loading, setLoading] = useState(true);
   const [schedules, setSchedules] = useState<ExamSchedule[]>([]);
+  const [hallTicket, setHallTicket] = useState<any | null>(null);
   const [showPrintable, setShowPrintable] = useState(false);
 
   const loadHallTicketData = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await db.getExamSchedules({ className: student.class_name || 'Semester 1' });
-      setSchedules(data || []);
+      const [allSchedules, tele] = await Promise.all([
+        db.getExamSchedules(),
+        student.id ? db.getChildTelemetry(student.id) : Promise.resolve(null),
+      ]);
+      const filtered = (allSchedules || []).filter((s) =>
+        matchesCourseAndSemester(s.class_name, student.department, student.class_name)
+      );
+      setSchedules(filtered);
+      const tickets = Array.isArray(tele?.hall_tickets) ? tele.hall_tickets : [];
+      setHallTicket(tickets[0] || null);
     } catch (err) {
       console.warn('Failed to load hall ticket schedules:', err);
     } finally {
       setLoading(false);
     }
-  }, [student.class_name]);
+  }, [student.id, student.class_name, student.department]);
 
   useEffect(() => {
     loadHallTicketData();
@@ -45,12 +55,12 @@ export function ParentHallTicketsView({ student }: ParentHallTicketsViewProps) {
         </div>
 
         <PrintableHallTicket
-          studentName={student.name}
-          rollNumber={student.student_id || student.roll_number || 'STU-2026-1001'}
-          registerNumber={`REG-${student.id?.slice(0, 8).toUpperCase()}`}
-          department={student.department || 'Paramedical Sciences'}
-          className={student.class_name || 'Semester 1'}
-          semester={student.class_name || 'Semester 1'}
+          studentName={hallTicket?.student_name || student.name}
+          rollNumber={hallTicket?.roll_number || student.student_id || student.roll_number || '—'}
+          registerNumber={hallTicket?.register_number || `REG-${student.id?.slice(0, 8).toUpperCase()}`}
+          department={hallTicket?.department || student.department || 'Paramedical Sciences'}
+          className={hallTicket?.class_name || student.class_name || 'Semester 1'}
+          semester={hallTicket?.class_name || student.class_name || 'Semester 1'}
           schedules={schedules}
           onClose={() => setShowPrintable(false)}
         />

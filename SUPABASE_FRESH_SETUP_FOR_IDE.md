@@ -265,7 +265,7 @@ Optional (only if the human wants the AI study assistant): `supabase secrets set
 ```bash
 supabase functions deploy admin-api              --project-ref PROJECT_REF
 supabase functions deploy admin-create-user      --project-ref PROJECT_REF
-supabase functions deploy auth-resolve-login-id  --project-ref PROJECT_REF
+supabase functions deploy auth-resolve-lFogin-id  --project-ref PROJECT_REF
 supabase functions deploy auth-first-login       --project-ref PROJECT_REF
 supabase functions deploy ai-chat                --project-ref PROJECT_REF
 supabase functions deploy integrations-admin     --project-ref PROJECT_REF

@@ -118,6 +118,23 @@ export function TeacherMessagesTab() {
 
   const activeConversation = conversations.find(c => c.partnerId === selectedPartnerId);
 
+  useEffect(() => {
+    if (!user?.id || !activeConversation || activeConversation.unreadCount === 0) return;
+    supabase
+      .from('teacher_messages')
+      .update({ is_read: true })
+      .eq('teacher_id', user.id)
+      .eq('sender_id', activeConversation.partnerId)
+      .eq('is_read', false)
+      .then(({ error }) => {
+        if (!error) {
+          setConversations(prev =>
+            prev.map(c => c.partnerId === activeConversation.partnerId ? { ...c, unreadCount: 0 } : c)
+          );
+        }
+      });
+  }, [user?.id, activeConversation]);
+
   // Send Teacher Reply
   const handleSendReply = async () => {
     if (!replyText.trim() || !activeConversation || !user) return;
@@ -134,6 +151,9 @@ export function TeacherMessagesTab() {
         message: replyText.trim(),
         attachments: [],
       });
+      if (!newMsg) {
+        throw new Error('Could not send reply via database.');
+      }
 
       // Dispatch notification to recipient
       db.createNotification({

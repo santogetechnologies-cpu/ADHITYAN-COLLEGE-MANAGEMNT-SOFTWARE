@@ -16,7 +16,7 @@ const AdmissionManagement = () => {
   const canConfigure = user?.role === 'admin' || user?.role === 'principal';
   return (
     <div className="min-h-screen bg-background">
-      <Navigation showBackButton={true} backUrl="/dashboard" backLabel="Back to Dashboard" />
+      <Navigation />
       <main className="container mx-auto px-4 py-6">
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-foreground mb-2">Admission Management</h1>

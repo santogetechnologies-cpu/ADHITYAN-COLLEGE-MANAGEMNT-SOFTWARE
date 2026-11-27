@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Bell, Calendar, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { CalendarEvent } from '@/types/database.types';
 
 export function ParentAnnouncementsView() {
@@ -24,6 +25,8 @@ export function ParentAnnouncementsView() {
   useEffect(() => {
     loadEvents();
   }, [loadEvents]);
+
+  useRealtimeSubscription({ table: 'calendar_events', onChange: loadEvents, onReconnect: loadEvents });
 
   return (
     <div className="space-y-6">

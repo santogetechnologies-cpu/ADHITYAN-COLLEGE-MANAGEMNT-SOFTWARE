@@ -339,6 +339,9 @@ export default function PrincipalDashboard() {
     try {
       // Approval is one step of the admission lifecycle. The offer, deposit and enrolment (which creates the student record and
       // login) are done in Admission Management, where seats, quota and documents are checked.
+      if (app.status === 'Submitted') {
+        await db.updateAdmissionStatus(app.id, 'Under Review', 'Reviewed by Principal');
+      }
       await db.updateAdmissionStatus(app.id, 'Approved', 'Approved by Principal');
       toast({
         title: "Application approved",

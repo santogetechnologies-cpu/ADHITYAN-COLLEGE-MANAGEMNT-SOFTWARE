@@ -17,9 +17,21 @@ import { toast } from '@/hooks/use-toast';
 interface BookReturnDialogProps {
   children: React.ReactNode;
   onBookReturned?: (returnData: any) => void;
+  initialIssue?: {
+    id: string | number;
+    bookId?: string;
+    bookTitle?: string;
+    studentId?: string;
+    studentName?: string;
+    rollNo?: string;
+    class?: string;
+    issueDate?: string;
+    dueDate?: string;
+    daysOverdue?: number;
+  };
 }
 
-export const BookReturnDialog = ({ children, onBookReturned }: BookReturnDialogProps) => {
+export const BookReturnDialog = ({ children, onBookReturned, initialIssue }: BookReturnDialogProps) => {
   const [submitting, setSubmitting] = useState(false);
   const [open, setOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -47,6 +59,27 @@ export const BookReturnDialog = ({ children, onBookReturned }: BookReturnDialogP
   const [activeIssues, setActiveIssues] = useState<any[]>([]);
 
   useEffect(() => {
+    if (!open) return;
+    if (initialIssue) {
+      const diff = initialIssue.dueDate
+        ? Math.max(0, differenceInDays(new Date(), new Date(initialIssue.dueDate)))
+        : (initialIssue.daysOverdue ?? 0);
+      setIssuedBookData({
+        id: initialIssue.bookId || String(initialIssue.id),
+        title: initialIssue.bookTitle || 'Library Book',
+        author: 'Library Reference',
+        studentId: initialIssue.studentId || 'STU',
+        studentName: initialIssue.studentName || 'Borrower',
+        rollNo: initialIssue.rollNo || 'N/A',
+        class: initialIssue.class || 'General',
+        issueDate: initialIssue.issueDate || '',
+        dueDate: initialIssue.dueDate || '',
+        daysOverdue: diff,
+        fine: diff * 5,
+        issueId: String(initialIssue.id),
+      });
+      setStep('details');
+    }
     async function loadIssues() {
       try {
         // db.getBookIssues() does not exist (the call threw and the list stayed empty, so no book could ever
@@ -58,7 +91,7 @@ export const BookReturnDialog = ({ children, onBookReturned }: BookReturnDialogP
       }
     }
     loadIssues();
-  }, [open]);
+  }, [open, initialIssue]);
 
   const handleCodeScanned = (code: string, type: 'book' | 'student') => {
     if (type === 'book') {

@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Bell, Clock, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { Notification } from '@/types/database.types';
 
 interface ParentNotificationsViewProps {
@@ -29,6 +30,8 @@ export function ParentNotificationsView({ userId }: ParentNotificationsViewProps
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
+
+  useRealtimeSubscription({ table: 'notifications', onChange: loadNotifications, onReconnect: loadNotifications });
 
   return (
     <div className="space-y-6">

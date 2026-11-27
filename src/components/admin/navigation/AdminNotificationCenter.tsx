@@ -160,10 +160,10 @@ export function AdminNotificationCenter() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative h-9 w-9 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="relative h-9 w-9 rounded-xl text-white hover:text-white hover:bg-white/10 transition-colors"
           aria-label="View Institutional Notifications"
         >
-          <Bell className="h-4 w-4" />
+          <Bell className="h-4 w-4 text-white" />
           {unreadCount > 0 && (
             <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white shadow-xs animate-pulse">
               {unreadCount}

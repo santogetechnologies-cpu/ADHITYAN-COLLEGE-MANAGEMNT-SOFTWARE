@@ -153,10 +153,10 @@ export function UserAccountControlView() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => navigate('/admin/account-provisioning')}
+              onClick={() => navigate('/admin/users')}
               className="h-8 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50 font-medium"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 mr-1 text-indigo-600" /> Bulk Provisioning & Linking
+              <Users className="w-3.5 h-3.5 mr-1 text-indigo-600" /> Manage All User Accounts
             </Button>
             <Button
               size="sm"

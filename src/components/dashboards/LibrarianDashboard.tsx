@@ -16,22 +16,56 @@ import {
   QrCode, 
   UserCheck,
   BookmarkCheck,
-  Calendar
+  Calendar,
+  Tag,
+  Pencil,
+  Trash2
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { db } from '@/services/supabase/database';
 import { LibraryCirculation, LibraryBook, Profile } from '@/types/database.types';
 import { InstitutionName } from '@/lib/institution';
+import { toast } from 'sonner';
 
 const IS_UUID = (v?: string | null): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
+const computeLiveOverdue = (c: LibraryCirculation) => {
+  if (c.return_date) {
+    return { days: Number(c.overdue_days || 0), fine: Number(c.fine_amount || 0) };
+  }
+  const dueMs = new Date(c.due_date).getTime();
+  const days = Number.isFinite(dueMs) ? Math.max(0, Math.floor((Date.now() - dueMs) / 86400000)) : 0;
+  const fine = Math.max(Number(c.fine_amount || 0), days * 5);
+  return { days, fine };
+};
+
 export default function LibrarianDashboard() {
+  const navigate = useNavigate();
   const [circulations, setCirculations] = useState<LibraryCirculation[]>([]);
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<'all' | 'active' | 'overdue' | 'catalog'>('all');
   const [issueModalOpen, setIssueModalOpen] = useState(false);
   const [issuing, setIssuing] = useState(false);
+  const [matchedBorrower, setMatchedBorrower] = useState<Profile | null>(null);
+  const [genres, setGenres] = useState<string[]>(['Textbook', 'Reference', 'E-Resource', 'Research Paper']);
+  const [genreModalOpen, setGenreModalOpen] = useState(false);
+  const [newGenreName, setNewGenreName] = useState('');
+  const [savingGenres, setSavingGenres] = useState(false);
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [editingBook, setEditingBook] = useState<LibraryBook | null>(null);
+  const [savingBook, setSavingBook] = useState(false);
+  const [bookForm, setBookForm] = useState({
+    title: '',
+    author: '',
+    isbn: '',
+    category: 'Textbook',
+    subject: 'General Science',
+    type: 'Physical',
+    total_copies: 10,
+  });
 
   // Issue book form
   const [formData, setFormData] = useState({
@@ -47,15 +81,34 @@ export default function LibrarianDashboard() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [circData, booksData, profilesData] = await Promise.all([
+      const [circData, booksData, profilesData, studentDir, staffDir, genreList] = await Promise.all([
         db.getLibraryCirculation(),
         db.getLibraryBooks(),
-        db.getStudentDirectory().catch(() => [])
+        db.getAllProfiles().catch(() => []),
+        db.getStudentDirectory().catch(() => []),
+        db.getLibraryStaffDirectory().catch(() => []),
+        db.getLibraryGenres().catch(() => ['Textbook', 'Reference', 'E-Resource', 'Research Paper']),
       ]);
+
+      const staffMap = new Map((staffDir || []).map(s => [s.user_id, s]));
+      const studentMap = new Map((studentDir || []).map(s => [s.id, s]));
+      const mergedProfiles = (profilesData || [])
+        .filter(p => p.role !== 'parent')
+        .map(p => {
+          const st = studentMap.get(p.id);
+          const sf = staffMap.get(p.id);
+          return {
+            ...p,
+            student_id: (p as any).student_id || (st as any)?.student_id || null,
+            employee_code: sf?.employee_code || (p as any).login_id || null,
+            department: p.department || sf?.department || st?.department || '',
+          } as Profile;
+        });
 
       setCirculations(circData || []);
       setBooks(booksData || []);
-      setProfiles(profilesData || []);
+      setProfiles(mergedProfiles);
+      setGenres(genreList || ['Textbook', 'Reference', 'E-Resource', 'Research Paper']);
     } catch (err) {
       console.warn('Failed to load library circulation data:', err);
       setCirculations([]);
@@ -69,12 +122,176 @@ export default function LibrarianDashboard() {
     loadData();
   }, [loadData]);
 
-  const handleReturnBook = async (id: string, fine: number) => {
-    const success = await db.returnLibraryBook(id, fine > 0);
+  const findStudentByStudentId = useCallback((studentId: string): Profile | null => {
+    const q = studentId.trim().toLowerCase();
+    if (!q) return null;
+    const students = profiles.filter(p => p.role === 'student');
+    return (
+      students.find(p => (p as any).student_id && String((p as any).student_id).toLowerCase() === q) ||
+      students.find(p => p.id.toLowerCase() === q) ||
+      null
+    );
+  }, [profiles]);
+
+  const findStaffByStaffId = useCallback((staffId: string): Profile | null => {
+    const q = staffId.trim().toLowerCase();
+    if (!q) return null;
+    const staff = profiles.filter(p => p.role !== 'student' && p.role !== 'parent');
+    return (
+      staff.find(p =>
+        ((p as any).employee_code && String((p as any).employee_code).toLowerCase() === q) ||
+        ((p as any).login_id && String((p as any).login_id).toLowerCase() === q) ||
+        (p.email && p.email.toLowerCase() === q) ||
+        p.id.toLowerCase() === q
+      ) || null
+    );
+  }, [profiles]);
+
+  const handleIdentifierChange = (val: string, roleOverride?: string) => {
+    const activeRole = roleOverride ?? formData.user_role;
+    const isStudent = activeRole === 'Student';
+    const match = isStudent ? findStudentByStudentId(val) : findStaffByStaffId(val);
+    setMatchedBorrower(match);
+    setFormData(prev => ({
+      ...prev,
+      roll_number: val,
+      user_role: activeRole,
+      user_name: match ? (match.name || '') : '',
+      due_days: isStudent ? 14 : 30,
+    }));
+  };
+
+  const handleReturnBook = async (id: string, overdueDays: number, fine: number) => {
+    const success = await db.returnLibraryBook(id, fine > 0, overdueDays, fine);
     if (success) {
+      toast.success(fine > 0 ? `Book returned (Fine: ₹${fine})` : 'Book returned successfully');
       await loadData();
     } else {
-      setCirculations(prev => prev.map(c => c.id === id ? { ...c, return_date: new Date().toISOString().split('T')[0], fine_paid: true, status: 'Returned' } : c));
+      toast.error('Failed to process book return');
+    }
+  };
+
+  const handleAddGenre = async () => {
+    const trimmed = newGenreName.trim();
+    if (!trimmed) return;
+    if (genres.some(g => g.toLowerCase() === trimmed.toLowerCase())) {
+      toast.info(`Genre "${trimmed}" already exists`);
+      return;
+    }
+    setSavingGenres(true);
+    const updated = [...genres, trimmed];
+    const ok = await db.saveLibraryGenres(updated);
+    setSavingGenres(false);
+    if (ok) {
+      setGenres(updated);
+      setNewGenreName('');
+      toast.success(`Added genre "${trimmed}"`);
+    } else {
+      toast.error('Failed to save genre');
+    }
+  };
+
+  const handleDeleteGenre = async (genre: string) => {
+    setSavingGenres(true);
+    const updated = genres.filter(g => g !== genre);
+    const ok = await db.saveLibraryGenres(updated);
+    setSavingGenres(false);
+    if (ok) {
+      setGenres(updated);
+      toast.success(`Removed genre "${genre}"`);
+    } else {
+      toast.error('Failed to remove genre');
+    }
+  };
+
+  const openAddBookModal = () => {
+    setEditingBook(null);
+    setBookForm({
+      title: '',
+      author: '',
+      isbn: '',
+      category: genres[0] || 'Textbook',
+      subject: 'General Science',
+      type: 'Physical',
+      total_copies: 10,
+    });
+    setBookModalOpen(true);
+  };
+
+  const openEditBookModal = (b: LibraryBook) => {
+    setEditingBook(b);
+    setBookForm({
+      title: b.title || '',
+      author: b.author || '',
+      isbn: b.isbn || '',
+      category: b.category || genres[0] || 'Textbook',
+      subject: b.subject || 'General Science',
+      type: b.type || 'Physical',
+      total_copies: Number(b.total_copies ?? 1),
+    });
+    setBookModalOpen(true);
+  };
+
+  const handleSaveBook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookForm.title.trim() || !bookForm.author.trim()) {
+      toast.error('Title and Author are required');
+      return;
+    }
+    setSavingBook(true);
+    try {
+      if (editingBook) {
+        const diff = bookForm.total_copies - Number(editingBook.total_copies ?? 0);
+        const nextAvail = Math.max(0, Math.min(bookForm.total_copies, Number(editingBook.available_copies ?? 0) + diff));
+        const res = await db.updateLibraryBook(editingBook.id, {
+          title: bookForm.title.trim(),
+          author: bookForm.author.trim(),
+          isbn: bookForm.isbn.trim() || editingBook.isbn,
+          category: bookForm.category,
+          subject: bookForm.subject.trim() || 'General Science',
+          type: bookForm.type as any,
+          total_copies: bookForm.total_copies,
+          available_copies: nextAvail,
+          status: nextAvail > 0 ? 'Available' : 'Issued',
+        });
+        if (!res) throw new Error('Update failed');
+        toast.success(`Updated "${bookForm.title.trim()}"`);
+      } else {
+        const code = `BK${Date.now().toString().slice(-4)}`;
+        const res = await db.addLibraryBook({
+          book_code: code,
+          title: bookForm.title.trim(),
+          author: bookForm.author.trim(),
+          isbn: bookForm.isbn.trim() || `978-0-${Date.now().toString().slice(-6)}`,
+          category: bookForm.category,
+          subject: bookForm.subject.trim() || 'General Science',
+          class_level: 'All Classes',
+          type: bookForm.type as any,
+          status: 'Available',
+          total_copies: bookForm.total_copies,
+          available_copies: bookForm.total_copies,
+          published_year: new Date().getFullYear(),
+          publisher: 'Adithyan College Central Library',
+        });
+        if (!res) throw new Error('Insert failed');
+        toast.success(`Added "${bookForm.title.trim()}" to catalog`);
+      }
+      setBookModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not save book');
+    } finally {
+      setSavingBook(false);
+    }
+  };
+
+  const handleRenewBook = async (id: string, title: string) => {
+    const success = await db.renewLibraryCirculation(id, 14);
+    if (success) {
+      toast.success(`Renewed "${title}" for 14 days`);
+      await loadData();
+    } else {
+      toast.error('Could not renew this issue');
     }
   };
 
@@ -85,10 +302,8 @@ export default function LibrarianDashboard() {
       const today = new Date();
       const dueDate = new Date(today.getTime() + formData.due_days * 86400000);
 
-      const matchedProfile = profiles.find(p => 
-        (p.roll_number && p.roll_number.toLowerCase() === formData.roll_number.toLowerCase()) ||
-        (p.email && p.email.toLowerCase() === formData.roll_number.toLowerCase())
-      );
+      const isStudent = formData.user_role === 'Student';
+      const matchedProfile = matchedBorrower || (isStudent ? findStudentByStudentId(formData.roll_number) : findStaffByStaffId(formData.roll_number));
       const resolvedUserId = matchedProfile?.id && IS_UUID(matchedProfile.id) ? matchedProfile.id : undefined;
       const resolvedBookId = IS_UUID(formData.selected_book_id) ? formData.selected_book_id : undefined;
 
@@ -109,7 +324,9 @@ export default function LibrarianDashboard() {
 
       const res = await db.issueLibraryCirculation(newCirc);
       if (res) {
+        toast.success(`Issued "${newCirc.book_title}" to ${newCirc.user_name}`);
         await loadData();
+        setMatchedBorrower(null);
         setFormData({
           selected_book_id: '',
           book_title: '',
@@ -119,27 +336,44 @@ export default function LibrarianDashboard() {
           user_role: 'Student',
           due_days: 14,
         });
+        setIssueModalOpen(false);
+      } else {
+        toast.error('Failed to issue book. Check permissions or fields.');
       }
-      setIssueModalOpen(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error issuing book:', err);
+      toast.error(err?.message || 'Error issuing book');
     } finally {
       setIssuing(false);
     }
   };
 
   const activeIssues = useMemo(() => circulations.filter(c => !c.return_date), [circulations]);
-  const overdueIssues = useMemo(() => activeIssues.filter(c => c.overdue_days > 0), [activeIssues]);
+  const overdueIssues = useMemo(() => activeIssues.filter(c => computeLiveOverdue(c).days > 0), [activeIssues]);
 
   const filtered = useMemo(() => {
-    if (!searchQuery) return circulations;
+    let base = circulations;
+    if (activeTab === 'active') base = activeIssues;
+    if (activeTab === 'overdue') base = overdueIssues;
+    if (!searchQuery) return base;
     const q = searchQuery.toLowerCase();
-    return circulations.filter(c => 
+    return base.filter(c => 
       c.book_title.toLowerCase().includes(q) ||
       c.accession_no.toLowerCase().includes(q) ||
       c.user_name.toLowerCase().includes(q)
     );
-  }, [circulations, searchQuery]);
+  }, [circulations, activeIssues, overdueIssues, activeTab, searchQuery]);
+
+  const filteredCatalog = useMemo(() => {
+    if (!searchQuery) return books;
+    const q = searchQuery.toLowerCase();
+    return books.filter(b =>
+      b.title.toLowerCase().includes(q) ||
+      (b.author || '').toLowerCase().includes(q) ||
+      (b.book_code || '').toLowerCase().includes(q) ||
+      (b.isbn || '').toLowerCase().includes(q)
+    );
+  }, [books, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -164,13 +398,22 @@ export default function LibrarianDashboard() {
           </div>
         </div>
 
-        <div className="flex items-center space-x-2 w-full md:w-auto justify-end">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+          <Button variant="outline" size="sm" onClick={() => setGenreModalOpen(true)} className="h-9 text-xs">
+            <Tag className="w-3.5 h-3.5 mr-1.5" /> Manage Genres ({genres.length})
+          </Button>
+          <Button variant="outline" size="sm" onClick={openAddBookModal} className="h-9 text-xs">
+            <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Book
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => navigate('/library-management')} className="h-9 text-xs">
+            <BookOpen className="w-3.5 h-3.5 mr-1.5" /> Full Library System
+          </Button>
           <Button variant="outline" size="sm" onClick={loadData} className="h-9 text-xs">
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
           </Button>
           <Button
             size="sm"
-            onClick={() => setIssueModalOpen(true)}
+            onClick={() => { setMatchedBorrower(null); setIssueModalOpen(true); }}
             className="h-9 text-xs font-semibold bg-[#1D61E7] hover:bg-blue-700 text-white shadow-xs"
           >
             <Plus className="w-3.5 h-3.5 mr-1.5" /> Issue Book / Journal
@@ -225,30 +468,99 @@ export default function LibrarianDashboard() {
         </Card>
       </div>
 
-      {/* Circulation Ledger Table */}
+      {/* Circulation & Catalog Section */}
       <Card className="bg-white border-slate-200/80 shadow-2xs">
-        <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <CardTitle className="text-base font-bold text-slate-900">
-              Library Book Circulation Ledger ({filtered.length})
-            </CardTitle>
-            <CardDescription className="text-xs text-slate-500">
-              Track active issues, return dates, student card authorizations, and overdue fines.
-            </CardDescription>
+        <CardHeader className="pb-3 border-b border-slate-100 flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-bold text-slate-900">
+                {activeTab === 'catalog'
+                  ? `Library Book Catalog (${filteredCatalog.length})`
+                  : `Library Book Circulation Ledger (${filtered.length})`}
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500">
+                Track active issues, renewals, return dates, borrower authorizations, and overdue fines.
+              </CardDescription>
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input
+                placeholder="Search by accession # / title / borrower..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-8 text-xs bg-slate-50/50"
+              />
+            </div>
           </div>
 
-          <div className="relative w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input
-              placeholder="Search by accession # / title / student..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-8 text-xs bg-slate-50/50"
-            />
+          <div className="flex flex-wrap gap-1.5">
+            {([
+              { key: 'all', label: `All Circulation (${circulations.length})` },
+              { key: 'active', label: `Active Issues (${activeIssues.length})` },
+              { key: 'overdue', label: `Overdue (${overdueIssues.length})` },
+              { key: 'catalog', label: `Catalog (${books.length})` },
+            ] as const).map(tab => (
+              <Button
+                key={tab.key}
+                type="button"
+                variant={activeTab === tab.key ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setActiveTab(tab.key)}
+                className="h-7 text-[11px]"
+              >
+                {tab.label}
+              </Button>
+            ))}
           </div>
         </CardHeader>
 
         <CardContent className="p-0">
+          {activeTab === 'catalog' ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold tracking-wider">
+                  <tr>
+                    <th className="p-3">Book Code</th>
+                    <th className="p-3">Title &amp; Author</th>
+                    <th className="p-3">ISBN</th>
+                    <th className="p-3">Genre</th>
+                    <th className="p-3">Copies</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredCatalog.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-6 text-center text-slate-500">No catalog books found.</td>
+                    </tr>
+                  ) : filteredCatalog.map((b) => (
+                    <tr key={b.id} className="hover:bg-slate-50/70">
+                      <td className="p-3 font-mono font-bold text-slate-900">{b.book_code || '-'}</td>
+                      <td className="p-3">
+                        <div className="font-semibold text-slate-900">{b.title}</div>
+                        <div className="text-[10px] text-slate-500">{b.author}</div>
+                      </td>
+                      <td className="p-3 font-mono text-slate-600">{b.isbn || '-'}</td>
+                      <td className="p-3">{b.category}</td>
+                      <td className="p-3 font-mono">{b.available_copies ?? 0} / {b.total_copies ?? 1}</td>
+                      <td className="p-3">
+                        <Badge className={`text-[10px] ${(b.available_copies ?? 0) > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {(b.available_copies ?? 0) > 0 ? 'Available' : (b.status || 'Issued')}
+                        </Badge>
+                      </td>
+                      <td className="p-3 text-right">
+                        <Button size="sm" variant="outline" onClick={() => openEditBookModal(b)} className="h-7 px-2 text-[11px]">
+                          <Pencil className="w-3 h-3 mr-1" /> Edit
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold tracking-wider">
@@ -266,7 +578,8 @@ export default function LibrarianDashboard() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((c) => {
                   const isReturned = !!c.return_date;
-                  const isOverdue = !isReturned && c.overdue_days > 0;
+                  const live = computeLiveOverdue(c);
+                  const isOverdue = !isReturned && live.days > 0;
                   return (
                     <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="p-3 font-mono font-bold text-slate-900">
@@ -282,8 +595,8 @@ export default function LibrarianDashboard() {
                       <td className="p-3 font-mono text-slate-600 text-[11px]">{c.issue_date}</td>
                       <td className="p-3 font-mono text-slate-600 text-[11px]">{c.due_date}</td>
                       <td className="p-3 font-mono text-xs">
-                        {c.fine_amount > 0 ? (
-                          <span className="font-bold text-rose-600">₹ {c.fine_amount} ({c.overdue_days}d)</span>
+                        {live.fine > 0 ? (
+                          <span className="font-bold text-rose-600">₹ {live.fine} ({live.days}d)</span>
                         ) : (
                           <span className="text-slate-400">₹ 0</span>
                         )}
@@ -303,14 +616,24 @@ export default function LibrarianDashboard() {
                       </td>
                       <td className="p-3 text-right">
                         {!isReturned && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleReturnBook(c.id, c.fine_amount)}
-                            className="h-7 px-2.5 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-                          >
-                            <CheckCircle2 className="w-3 h-3 mr-1" />
-                            Return Book
-                          </Button>
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleRenewBook(c.id, c.book_title)}
+                              className="h-7 px-2 text-[11px]"
+                            >
+                              Renew +14d
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => handleReturnBook(c.id, live.days, live.fine)}
+                              className="h-7 px-2.5 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                            >
+                              <CheckCircle2 className="w-3 h-3 mr-1" />
+                              Return Book
+                            </Button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -319,6 +642,7 @@ export default function LibrarianDashboard() {
               </tbody>
             </table>
           </div>
+          )}
         </CardContent>
       </Card>
 
@@ -385,32 +709,10 @@ export default function LibrarianDashboard() {
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="font-semibold text-slate-700">Borrower Name</label>
-                <Input
-                  required
-                  value={formData.user_name}
-                  onChange={(e) => setFormData({ ...formData, user_name: e.target.value })}
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-700">Student Roll / Staff ID</label>
-                <Input
-                  required
-                  value={formData.roll_number}
-                  onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Borrower Role</label>
                 <select
                   value={formData.user_role}
-                  onChange={(e) => setFormData({ ...formData, user_role: e.target.value })}
+                  onChange={(e) => handleIdentifierChange(formData.roll_number, e.target.value)}
                   className="w-full h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
                 >
                   <option value="Student">Student (14 Days)</option>
@@ -431,12 +733,169 @@ export default function LibrarianDashboard() {
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">
+                  {formData.user_role === 'Student' ? 'Student ID' : 'Staff ID'}
+                </label>
+                <Input
+                  required
+                  placeholder={formData.user_role === 'Student' ? 'Enter Student ID (e.g. 001, STU-2026-001)' : 'Enter Staff ID (e.g. 012) or Email'}
+                  value={formData.roll_number}
+                  onChange={(e) => handleIdentifierChange(e.target.value)}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">Borrower Name</label>
+                <Input
+                  required
+                  placeholder="Auto-fetched from ID"
+                  value={formData.user_name}
+                  onChange={(e) => setFormData({ ...formData, user_name: e.target.value })}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+
+            {formData.roll_number.trim() && (
+              matchedBorrower ? (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="font-semibold text-xs">{matchedBorrower.name}</p>
+                      <p className="text-[11px] text-emerald-700 capitalize">
+                        {matchedBorrower.role} • {matchedBorrower.department || matchedBorrower.class_name || matchedBorrower.email}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">Verified</Badge>
+                </div>
+              ) : (
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+                  {formData.user_role === 'Student'
+                    ? `No student matched Student ID "${formData.roll_number.trim()}".`
+                    : `No staff member matched Staff ID "${formData.roll_number.trim()}".`}
+                </div>
+              )
+            )}
+
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setIssueModalOpen(false)} className="h-8 text-xs">
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={issuing} className="h-8 text-xs bg-[#1D61E7] text-white">
                 {issuing ? 'Processing...' : 'Authorize & Issue'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manage Book Genres Modal */}
+      <Dialog open={genreModalOpen} onOpenChange={setGenreModalOpen}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Tag className="w-4 h-4 text-primary" />
+              <span>Manage Book Genres</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2 text-xs">
+            <div className="flex gap-2">
+              <Input
+                placeholder="New genre name (e.g. Clinical Anatomy, Fiction)"
+                value={newGenreName}
+                onChange={(e) => setNewGenreName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddGenre(); } }}
+                className="h-8 text-xs"
+              />
+              <Button type="button" size="sm" disabled={savingGenres || !newGenreName.trim()} onClick={handleAddGenre} className="h-8 text-xs">
+                <Plus className="w-3.5 h-3.5 mr-1" /> Add
+              </Button>
+            </div>
+            <div className="space-y-1.5 max-h-60 overflow-y-auto">
+              {genres.map((g) => (
+                <div key={g} className="flex items-center justify-between px-3 py-2 border rounded-lg bg-slate-50/70">
+                  <span className="font-medium text-slate-800">{g}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={savingGenres || genres.length <= 1}
+                    onClick={() => handleDeleteGenre(g)}
+                    className="h-6 w-6 p-0 text-rose-600 hover:text-rose-700"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add / Edit Book Modal */}
+      <Dialog open={bookModalOpen} onOpenChange={setBookModalOpen}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-primary" />
+              <span>{editingBook ? 'Edit Library Book' : 'Add Library Book'}</span>
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveBook} className="space-y-3 pt-2 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-700">Book Title *</label>
+              <Input required value={bookForm.title} onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })} className="h-8 text-xs" />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-700">Author(s) *</label>
+              <Input required value={bookForm.author} onChange={(e) => setBookForm({ ...bookForm, author: e.target.value })} className="h-8 text-xs" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">Genre *</label>
+                <select
+                  value={bookForm.category}
+                  onChange={(e) => setBookForm({ ...bookForm, category: e.target.value })}
+                  className="w-full h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
+                >
+                  {genres.map(g => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">Format Type</label>
+                <select
+                  value={bookForm.type}
+                  onChange={(e) => setBookForm({ ...bookForm, type: e.target.value })}
+                  className="w-full h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="Physical">Physical</option>
+                  <option value="Digital">Digital</option>
+                  <option value="Interactive">Interactive</option>
+                  <option value="Audio">Audio</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">ISBN</label>
+                <Input value={bookForm.isbn} onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })} className="h-8 text-xs font-mono" />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">Total Copies</label>
+                <Input type="number" min={1} required value={bookForm.total_copies} onChange={(e) => setBookForm({ ...bookForm, total_copies: Number(e.target.value) })} className="h-8 text-xs font-mono" />
+              </div>
+            </div>
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setBookModalOpen(false)} className="h-8 text-xs">Cancel</Button>
+              <Button type="submit" size="sm" disabled={savingBook} className="h-8 text-xs bg-[#1D61E7] text-white">
+                {savingBook ? 'Saving...' : (editingBook ? 'Save Changes' : 'Add Book')}
               </Button>
             </DialogFooter>
           </form>

@@ -37,7 +37,7 @@ const ReportConcern = () => {
 
   // Parent & Child Context
   const [linkedChildren, setLinkedChildren] = useState<Profile[]>([]);
-  const [selectedChildId, setSelectedChildId] = useState<string>('');
+  const [selectedChildId, setSelectedChildId] = useState<string>('general');
 
   // 1. If Parent, load linked children
   useEffect(() => {
@@ -123,7 +123,7 @@ const ReportConcern = () => {
       // 2. Resolve student_id: For student, it's user.id. For parent, it's the selected child
       const targetStudentId = isAnonymous 
         ? undefined 
-        : (user?.role === 'parent' ? (selectedChildId || undefined) : user?.id);
+        : (user?.role === 'parent' ? (selectedChildId && selectedChildId !== 'general' ? selectedChildId : undefined) : user?.id);
 
       const targetUserName = isAnonymous 
         ? 'Anonymous' 
@@ -267,7 +267,7 @@ const ReportConcern = () => {
                       <SelectValue placeholder="Select child or leave general" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">General / Institution-wide</SelectItem>
+                      <SelectItem value="general">General / Institution-wide</SelectItem>
                       {linkedChildren.map(child => (
                         <SelectItem key={child.id} value={child.id}>
                           {child.name} ({child.class_name || 'Class'})
@@ -421,6 +421,12 @@ const ReportConcern = () => {
                         {getStatusBadge(c.status)}
                       </div>
                       <p className="text-xs text-muted-foreground">{c.description}</p>
+                      {c.resolution_notes && (
+                        <div className="p-2.5 rounded-md bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs">
+                          <p className="font-semibold text-emerald-700 dark:text-emerald-400">Admin Reply</p>
+                          <p className="text-foreground mt-0.5 whitespace-pre-line">{c.resolution_notes}</p>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between pt-1 border-t text-xs text-muted-foreground">
                         <span className="capitalize">Type: {c.concern_type} • Priority: {c.priority}</span>
                         <span>{new Date(c.created_at || Date.now()).toLocaleDateString()}</span>

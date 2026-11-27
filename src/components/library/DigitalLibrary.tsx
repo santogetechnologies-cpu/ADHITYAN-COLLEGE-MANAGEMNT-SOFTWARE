@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { UploadResourceDialog } from '@/components/library/UploadResourceDialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Upload, FileText, Download, Eye, Plus, Trash2, Loader2 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
@@ -33,6 +34,7 @@ export const DigitalLibrary = () => {
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCategory, setUploadCategory] = useState('E-Book');
   const [uploading, setUploading] = useState(false);
+  const [previewResource, setPreviewResource] = useState<DigitalResourceItem | null>(null);
 
   const loadResources = useCallback(async () => {
     try {
@@ -42,13 +44,13 @@ export const DigitalLibrary = () => {
         setDigitalResources(data.map((d: any) => ({
           id: d.id,
           title: d.title,
-          type: d.type || 'PDF',
-          size: d.file_size || '1.8 MB',
-          uploadedBy: d.uploaded_by || 'Faculty Member',
-          uploadDate: d.created_at ? d.created_at.split('T')[0] : 'Recent',
-          downloads: d.downloads || 0,
-          category: d.category || 'Reference',
-          fileName: d.file_name || `${d.title.toLowerCase().replace(/\s+/g, '_')}.pdf`
+          type: d.resource_type || d.type || 'PDF',
+          size: d.file_size || 'Document',
+          uploadedBy: Array.isArray(d.authors) && d.authors.length > 0 ? d.authors.join(', ') : (d.uploaded_by || 'Faculty Member'),
+          uploadDate: d.published_date || (d.created_at ? d.created_at.split('T')[0] : 'Recent'),
+          downloads: d.download_count ?? d.downloads ?? 0,
+          category: d.journal || d.category || 'Reference',
+          fileName: d.file_url || d.file_name || `${d.title.toLowerCase().replace(/\s+/g, '_')}.pdf`
         })));
       } else {
         setDigitalResources([]);
@@ -89,13 +91,42 @@ export const DigitalLibrary = () => {
   };
 
   const handleDownloadResource = async (resource: DigitalResourceItem) => {
+    const url = resource.fileName || '';
+    if (/^https?:\/\//i.test(url)) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.download = resource.title || 'resource';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      const content = [
+        `Title: ${resource.title}`,
+        `Category: ${resource.category}`,
+        `Type: ${resource.type}`,
+        `Uploaded By: ${resource.uploadedBy}`,
+        `Date: ${resource.uploadDate}`,
+        `File Reference: ${resource.fileName}`,
+      ].join('\n');
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `${resource.title.replace(/[^a-z0-9_-]+/gi, '_')}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    }
     toast({
-      title: "Downloading Resource",
-      description: `Downloading ${resource.fileName}...`
+      title: "Download Started",
+      description: `Downloading ${resource.title}...`
     });
     try {
       await db.updateDigitalLibraryResource(resource.id, {
-        downloads: resource.downloads + 1
+        download_count: resource.downloads + 1
       });
       loadResources();
     } catch (err) {
@@ -120,12 +151,12 @@ export const DigitalLibrary = () => {
       setUploading(true);
       await db.addDigitalLibraryResource({
         title: uploadTitle.trim(),
-        category: uploadCategory,
-        type: file.type.includes('pdf') ? 'PDF' : file.type.includes('image') ? 'Image' : 'Document',
-        file_name: file.name,
-        file_size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        uploaded_by: user?.name || 'Librarian',
-        downloads: 0
+        journal: uploadCategory,
+        resource_type: file.type.includes('pdf') ? 'PDF' : file.type.includes('image') ? 'Image' : 'Document',
+        file_url: file.name,
+        authors: [user?.name || 'Librarian'],
+        published_date: new Date().toISOString().split('T')[0],
+        download_count: 0
       });
 
       toast({
@@ -251,7 +282,8 @@ export const DigitalLibrary = () => {
                     <Button 
                       variant="outline" 
                       size="sm"
-                      onClick={() => toast({ title: "View Resource", description: `Viewing ${resource.title}` })}
+                      title="View resource"
+                      onClick={() => setPreviewResource(resource)}
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
@@ -276,6 +308,31 @@ export const DigitalLibrary = () => {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!previewResource} onOpenChange={(open) => { if (!open) setPreviewResource(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{previewResource?.title}</DialogTitle>
+            <DialogDescription>Digital Library Resource Details</DialogDescription>
+          </DialogHeader>
+          {previewResource && (
+            <div className="space-y-2 text-sm">
+              <p><span className="text-muted-foreground">Category:</span> {previewResource.category}</p>
+              <p><span className="text-muted-foreground">Type:</span> {previewResource.type}</p>
+              <p><span className="text-muted-foreground">Uploaded By:</span> {previewResource.uploadedBy}</p>
+              <p><span className="text-muted-foreground">Date:</span> {previewResource.uploadDate}</p>
+              <p><span className="text-muted-foreground">Downloads:</span> {previewResource.downloads}</p>
+              <p className="break-all text-xs text-muted-foreground">File: {previewResource.fileName}</p>
+              <div className="flex justify-end gap-2 pt-3">
+                <Button variant="outline" onClick={() => setPreviewResource(null)}>Close</Button>
+                <Button onClick={() => handleDownloadResource(previewResource)}>
+                  <Download className="h-4 w-4 mr-1.5" /> Download
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -6,6 +6,7 @@ import { examService, type ExamItem } from '@/services/examService';
 import { examLogisticsService, type SeatRow, type ExamRoom } from '@/services/examLogisticsService';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { matchesCourseAndSemester } from '@/constants/courses';
 
 /** Examination registration (where required) and the student's own seat once hall tickets are published. */
 export function StudentExamRegistrationCard() {
@@ -20,7 +21,15 @@ export function StudentExamRegistrationCard() {
     if (!user?.id) return;
     try {
       const all = await examService.listExams();
-      const reg = all.filter((e) => e.registration_required);
+      const schedules = await examService.listSchedules();
+      const reg = all.filter((e) => {
+        if (!e.registration_required) return false;
+        const examPapers = schedules.filter((s) => s.exam_id === e.id);
+        if (examPapers.length > 0) {
+          return examPapers.some((p) => matchesCourseAndSemester(p.class_name, user.department, user.class_name, e.course, e.semester));
+        }
+        return matchesCourseAndSemester(null, user.department, user.class_name, e.course, e.semester);
+      });
       setExams(reg);
       const regs: Record<string, string> = {};
       for (const e of reg) { const r = await examLogisticsService.registrations(e.id); const m = r.find((x) => x.student_id === user.id); if (m) regs[e.id] = m.status; }

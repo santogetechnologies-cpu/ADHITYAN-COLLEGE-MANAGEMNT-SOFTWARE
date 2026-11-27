@@ -18,7 +18,7 @@ interface NavigationProps {
   backLabel?: string;
 }
 
-export function Navigation({ showBackButton = false, backUrl = '/dashboard', backLabel = 'Back to Dashboard' }: NavigationProps = {}) {
+export function Navigation({ showBackButton = false, backUrl = '/dashboard', backLabel }: NavigationProps = {}) {
   const { user, logout } = useAuth();
   const location = useLocation();
 
@@ -35,14 +35,6 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
         <div className="flex items-center justify-between">
           {/* Logo and Title */}
           <div className="flex items-center space-x-3">
-            {showBackButton && (
-              <Button variant="ghost" size="sm" asChild>
-                <Link to={resolvedBackUrl} className="flex items-center space-x-2">
-                  <ArrowLeft className="w-4 h-4" />
-                  <span className="hidden sm:inline">{backLabel}</span>
-                </Link>
-              </Button>
-            )}
             <Link to={defaultHome} className="flex items-center space-x-3 hover:opacity-90 transition-opacity">
               <img
                 src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
