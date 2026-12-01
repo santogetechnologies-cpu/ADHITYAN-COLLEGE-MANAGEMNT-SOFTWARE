@@ -20,6 +20,7 @@ import { AssignmentsHomework } from '@/components/assignments/AssignmentsHomewor
 import { PerformanceAnalytics } from '@/components/performance/PerformanceAnalytics';
 import { StudentAttendanceTab } from '@/components/student/StudentAttendanceTab';
 import { StudentClassTimetableTab } from '@/components/student/StudentClassTimetableTab';
+import { StudentDailyUpdatesTab } from '@/components/student/StudentDailyUpdatesTab';
 import { StudentExams } from '@/components/student/StudentExams';
 import { StudentFeesTab } from '@/components/student/StudentFeesTab';
 import { StudentStoreTab } from '@/components/student/StudentStoreTab';
@@ -43,7 +44,7 @@ export function StudentDashboard() {
   const rawView = searchParams.get('tab') || searchParams.get('view') || 'dashboard';
 
   const validViews = useMemo(() => new Set([
-    'dashboard', 'attendance', 'timetable', 'class-timetable', 
+    'dashboard', 'attendance', 'timetable', 'class-timetable', 'daily-updates',
     'learning', 'assignments', 'performance', 'morning-checkin', 
     'evening-checkin', 'exams', 'fees', 'store', 'transport', 
     'hostel', 'placement', 'complaints', 'settings'
@@ -373,6 +374,11 @@ export function StudentDashboard() {
           {/* 2b. Weekly Class Timetable (Separate from Examination Timetable) */}
           {(currentView === 'timetable' || currentView === 'class-timetable') && (
             <StudentClassTimetableTab />
+          )}
+
+          {/* 2c. Daily Teaching Updates */}
+          {currentView === 'daily-updates' && (
+            <StudentDailyUpdatesTab />
           )}
 
           {/* 3. AI Assistant */}

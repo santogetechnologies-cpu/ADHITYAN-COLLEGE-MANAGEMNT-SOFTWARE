@@ -16,24 +16,28 @@ import {
   CheckCircle2, 
   Trash2, 
   Loader2,
-  Sparkles
+  Sparkles,
+  Pencil
 } from 'lucide-react';
 import { CalendarEvent } from '@/types/database.types';
 
 interface EventsModuleProps {
   events: CalendarEvent[];
   onAddEvent: (event: Omit<CalendarEvent, 'id' | 'created_at'>) => Promise<boolean>;
+  onUpdateEvent?: (id: string, updates: Partial<CalendarEvent>) => Promise<boolean>;
   onDeleteEvent?: (id: string) => Promise<boolean>;
 }
 
 export function EventsModule({
   events,
   onAddEvent,
+  onUpdateEvent,
   onDeleteEvent
 }: EventsModuleProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -74,13 +78,29 @@ export function EventsModule({
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }, [events, categoryFilter, searchTerm]);
 
+  const handleOpenEdit = (evt: CalendarEvent) => {
+    setEditingEventId(evt.id);
+    setFormData({
+      title: evt.title,
+      description: evt.description || '',
+      date: evt.date,
+      time: evt.time || '09:00',
+      location: evt.location || 'Campus Auditorium / Main Block',
+      category: evt.category,
+      target_audience: evt.target_audience,
+      priority: evt.priority,
+      status: evt.status,
+    });
+    setAddModalOpen(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim() || !formData.date) return;
 
     setSubmitting(true);
     try {
-      const ok = await onAddEvent({
+      const payload = {
         title: formData.title.trim(),
         description: formData.description.trim() || undefined,
         date: formData.date,
@@ -90,10 +110,14 @@ export function EventsModule({
         target_audience: formData.target_audience,
         priority: formData.priority,
         status: formData.status
-      });
+      };
+      const ok = editingEventId && onUpdateEvent
+        ? await onUpdateEvent(editingEventId, payload)
+        : await onAddEvent(payload);
 
       if (ok) {
         setAddModalOpen(false);
+        setEditingEventId(null);
         setFormData({
           title: '',
           description: '',
@@ -224,17 +248,31 @@ export function EventsModule({
                         )}
                       </div>
 
-                      {onDeleteEvent && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={isDeleting}
-                          onClick={() => handleDelete(evt.id)}
-                          className="h-6 w-6 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          {isDeleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {onUpdateEvent && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenEdit(evt)}
+                            className="h-6 w-6 p-0 text-slate-400 hover:text-primary hover:bg-slate-100"
+                            aria-label={`Edit ${evt.title}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+                        {onDeleteEvent && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={isDeleting}
+                            onClick={() => handleDelete(evt.id)}
+                            className="h-6 w-6 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            aria-label={`Delete ${evt.title}`}
+                          >
+                            {isDeleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
                     <CardTitle className="text-sm font-bold text-slate-900 mt-2 line-clamp-1">

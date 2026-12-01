@@ -1,38 +1,49 @@
 import React, { useState, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { 
-  Building2, 
-  Search, 
-  Users, 
-  GraduationCap, 
-  Clock, 
-  BookOpen, 
-  Eye, 
-  ChevronRight, 
-  Layers,
-  Calendar,
-  CheckCircle2
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import {
+  Building2,
+  Search,
+  Users,
+  GraduationCap,
+  ChevronRight,
+  Plus,
+  Pencil,
+  Trash2,
+  Loader2
 } from 'lucide-react';
 import { Department, Profile } from '@/types/database.types';
+import { db } from '@/services/supabase/database';
+import { useToast } from '@/hooks/use-toast';
+import { askConfirm } from '@/lib/dialogs';
 
 interface DepartmentsModuleProps {
   departments: Department[];
   students: Profile[];
   faculty: Profile[];
+  onRefresh?: () => Promise<void>;
 }
 
 export function DepartmentsModule({
   departments,
   students,
-  faculty
+  faculty,
+  onRefresh
 }: DepartmentsModuleProps) {
+  const { toast } = useToast();
   const [search, setSearch] = useState('');
   const [selectedDept, setSelectedDept] = useState<Department | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingDept, setEditingDept] = useState<Department | null>(null);
+  const [deptName, setDeptName] = useState('');
+  const [deptDuration, setDeptDuration] = useState(3);
+  const [deptSections, setDeptSections] = useState(1);
+  const [saving, setSaving] = useState(false);
 
   const filteredDepartments = useMemo(() => {
     return departments.filter(d => 
@@ -44,6 +55,61 @@ export function DepartmentsModule({
   const handleOpenDetails = (dept: Department) => {
     setSelectedDept(dept);
     setDetailsOpen(true);
+  };
+
+  const handleOpenCreate = () => {
+    setEditingDept(null);
+    setDeptName('');
+    setDeptDuration(3);
+    setDeptSections(1);
+    setFormOpen(true);
+  };
+
+  const handleOpenEdit = (dept: Department) => {
+    setEditingDept(dept);
+    setDeptName(dept.name);
+    setDeptDuration(dept.duration || 3);
+    setDeptSections(dept.sections?.length || 1);
+    setFormOpen(true);
+  };
+
+  const handleSaveDepartment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deptName.trim()) return;
+    setSaving(true);
+    try {
+      if (editingDept) {
+        const ok = await db.updateDepartment(editingDept.id, { name: deptName.trim(), duration: Number(deptDuration) || 3 });
+        if (!ok) throw new Error('Could not update department.');
+        toast({ title: 'Department Updated', description: `${deptName.trim()} saved.` });
+      } else {
+        const created = await db.createDepartment(deptName.trim(), Number(deptDuration) || 3, Number(deptSections) || 1);
+        if (!created) throw new Error('Could not create department.');
+        toast({ title: 'Department Created', description: `${created.name} added to Supabase.` });
+      }
+      setFormOpen(false);
+      await onRefresh?.();
+    } catch (err: any) {
+      toast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteDepartment = async (dept: Department) => {
+    const confirmed = await askConfirm(`Delete department "${dept.name}"? This cannot be undone.`, {
+      title: 'Delete Department',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    const ok = await db.deleteDepartment(dept.id);
+    if (ok) {
+      toast({ title: 'Department Deleted', description: `${dept.name} removed.` });
+      await onRefresh?.();
+    } else {
+      toast({ title: 'Delete Failed', description: 'Could not delete department.', variant: 'destructive' });
+    }
   };
 
   // Associated students and faculty for selected department
@@ -81,15 +147,20 @@ export function DepartmentsModule({
           </p>
         </div>
 
-        {/* Search */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
-          <Input
-            placeholder="Search departments or codes..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 h-8 text-xs bg-white"
-          />
+        {/* Search & Add */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+            <Input
+              placeholder="Search departments or codes..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-8 h-8 text-xs bg-white"
+            />
+          </div>
+          <Button size="sm" onClick={handleOpenCreate} className="h-8 text-xs shrink-0">
+            <Plus className="w-3.5 h-3.5 mr-1" /> Add Department
+          </Button>
         </div>
       </div>
 
@@ -153,21 +224,68 @@ export function DepartmentsModule({
                     </div>
                   </div>
 
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleOpenDetails(dept)}
-                    className="w-full h-8 text-xs font-medium justify-between hover:bg-slate-100"
-                  >
-                    <span>View Department Details</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenDetails(dept)}
+                      className="flex-1 h-8 text-xs font-medium justify-between hover:bg-slate-100"
+                    >
+                      <span>View Details</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${dept.name}`} onClick={() => handleOpenEdit(dept)}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-rose-600 hover:bg-rose-50" aria-label={`Delete ${dept.name}`} onClick={() => handleDeleteDepartment(dept)}>
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             );
           })}
         </div>
       )}
+
+      {/* Add / Edit Department Modal */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900">
+              {editingDept ? 'Edit Department' : 'Add Academic Department'}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Changes save directly to Supabase and sync across all portals.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveDepartment} className="space-y-3 text-xs pt-2">
+            <div className="space-y-1">
+              <Label>Department / Program Name *</Label>
+              <Input value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="e.g. B.Voc Medical Lab Technology" required />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Duration (Years)</Label>
+                <Input type="number" min={1} max={6} value={deptDuration} onChange={(e) => setDeptDuration(Number(e.target.value))} required />
+              </div>
+              {!editingDept && (
+                <div className="space-y-1">
+                  <Label>Sections</Label>
+                  <Input type="number" min={1} max={10} value={deptSections} onChange={(e) => setDeptSections(Number(e.target.value))} required />
+                </div>
+              )}
+            </div>
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+                {editingDept ? 'Save Changes' : 'Create Department'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Department Detail Modal */}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>

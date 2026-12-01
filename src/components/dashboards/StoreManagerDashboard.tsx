@@ -75,7 +75,7 @@ export default function StoreManagerDashboard() {
 
   // Wastage Dialog
   const [wastageDialogOpen, setWastageDialogOpen] = useState(false);
-  const [wastageForm, setWastageForm] = useState({ item_name: '', quantity: 1, reason: '' });
+  const [wastageForm, setWastageForm] = useState({ item_name: '', quantity: '' as string | number, reason: '' });
 
   // Vendor Dialog
   const [vendorDialogOpen, setVendorDialogOpen] = useState(false);
@@ -86,14 +86,14 @@ export default function StoreManagerDashboard() {
   const [addStoreProductDialogOpen, setAddStoreProductDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
   const [newStoreProduct, setNewStoreProduct] = useState({
-    name: '', category: 'Clinical Equipment', price: 500, stock: 40, description: ''
+    name: '', category: 'Clinical Equipment', price: '' as string | number, stock: '' as string | number, description: ''
   });
 
   // Forms
-  const [newPO, setNewPO] = useState({ item_name: '', quantity: 10, supplier: '', category: 'General' });
-  const [newItem, setNewItem] = useState({ name: '', category: 'Stationery', current_stock: 50, minimum_stock: 20, unit: 'Units' });
-  const [distributionForm, setDistributionForm] = useState({ category: 'Books', item_name: '', student_name: '', quantity: 1, barcode: '' });
-  const [returnForm, setReturnForm] = useState({ item_name: '', student_name: '', quantity: 1, reason: 'End of Term' });
+  const [newPO, setNewPO] = useState({ item_name: '', quantity: '' as string | number, supplier: '', category: 'General' });
+  const [newItem, setNewItem] = useState({ name: '', category: 'Stationery', current_stock: '' as string | number, minimum_stock: '' as string | number, unit: 'Units' });
+  const [distributionForm, setDistributionForm] = useState({ category: 'Books', item_name: '', student_name: '', quantity: '' as string | number, barcode: '' });
+  const [returnForm, setReturnForm] = useState({ item_name: '', student_name: '', quantity: '' as string | number, reason: 'End of Term' });
   const [scannedBarcode, setScannedBarcode] = useState('');
 
   const loadStoreData = useCallback(async () => {
@@ -160,16 +160,16 @@ export default function StoreManagerDashboard() {
       toast({ title: 'Validation Error', description: 'Item name is required.', variant: 'destructive' });
       return;
     }
-    if (newItem.current_stock < 0 || newItem.minimum_stock < 1) {
+    const cur = Number(newItem.current_stock);
+    const min = Number(newItem.minimum_stock);
+    if (newItem.current_stock === '' || newItem.minimum_stock === '' || !Number.isFinite(cur) || !Number.isFinite(min) || cur < 0 || min < 1) {
       toast({ title: 'Validation Error', description: 'Stock cannot be negative and minimum stock must be at least 1.', variant: 'destructive' });
       return;
     }
     setSubmitting(true);
     try {
-      const cur = Number(newItem.current_stock);
-      const min = Number(newItem.minimum_stock);
       const urgency = cur === 0 ? 'critical' : cur <= min ? 'high' : 'medium';
-      const created = await db.createInventoryItem({ ...newItem, urgency } as any);
+      const created = await db.createInventoryItem({ ...newItem, current_stock: cur, minimum_stock: min, urgency } as any);
       if (created) {
         toast({ title: 'Item Added', description: `${created.name} added to inventory.` });
         setAddItemDialogOpen(false);
@@ -339,7 +339,7 @@ export default function StoreManagerDashboard() {
 
   const openAddProductModal = () => {
     setEditingProduct(null);
-    setNewStoreProduct({ name: '', category: 'Clinical Equipment', price: 500, stock: 40, description: '' });
+    setNewStoreProduct({ name: '', category: 'Clinical Equipment', price: '', stock: '', description: '' });
     setAddStoreProductDialogOpen(true);
   };
 
@@ -357,7 +357,9 @@ export default function StoreManagerDashboard() {
 
   const handleSaveStoreProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStoreProduct.name.trim() || newStoreProduct.price <= 0 || newStoreProduct.stock < 0) {
+    const parsedPrice = Number(newStoreProduct.price);
+    const parsedStock = Number(newStoreProduct.stock);
+    if (!newStoreProduct.name.trim() || newStoreProduct.price === '' || newStoreProduct.stock === '' || !Number.isFinite(parsedPrice) || !Number.isFinite(parsedStock) || parsedPrice <= 0 || parsedStock < 0) {
       toast({ title: 'Validation Error', description: 'Valid product name, price (> 0), and stock (>= 0) are required.', variant: 'destructive' });
       return;
     }
@@ -1028,8 +1030,8 @@ export default function StoreManagerDashboard() {
               <div><Label>Unit *</Label><Input required value={newItem.unit} onChange={e => setNewItem({ ...newItem, unit: e.target.value })} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label>Initial Stock</Label><Input type="number" min="0" required value={newItem.current_stock} onChange={e => setNewItem({ ...newItem, current_stock: Number(e.target.value) })} /></div>
-              <div><Label>Minimum Stock Alert</Label><Input type="number" min="1" required value={newItem.minimum_stock} onChange={e => setNewItem({ ...newItem, minimum_stock: Number(e.target.value) })} /></div>
+              <div><Label>Initial Stock</Label><Input type="number" min="0" required placeholder="0" value={newItem.current_stock} onChange={e => setNewItem({ ...newItem, current_stock: e.target.value })} /></div>
+              <div><Label>Minimum Stock Alert</Label><Input type="number" min="1" required placeholder="10" value={newItem.minimum_stock} onChange={e => setNewItem({ ...newItem, minimum_stock: e.target.value })} /></div>
             </div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setAddItemDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={submitting}>Save Item</Button></DialogFooter>
           </form>
@@ -1052,7 +1054,7 @@ export default function StoreManagerDashboard() {
               </select>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label>Quantity *</Label><Input type="number" min="1" required value={newPO.quantity} onChange={e => setNewPO({ ...newPO, quantity: Number(e.target.value) })} /></div>
+              <div><Label>Quantity *</Label><Input type="number" min="1" required placeholder="Quantity" value={newPO.quantity} onChange={e => setNewPO({ ...newPO, quantity: e.target.value })} /></div>
               <div>
                 <Label>Vendor / Supplier *</Label>
                 {vendors.length > 0 ? (
@@ -1095,7 +1097,7 @@ export default function StoreManagerDashboard() {
               />
               {distributionForm.student_name && <p className="text-xs text-primary font-semibold mt-1">{distributionForm.student_name}</p>}
             </div>
-            <div><Label>Quantity *</Label><Input type="number" min="1" required value={distributionForm.quantity} onChange={e => setDistributionForm({ ...distributionForm, quantity: Number(e.target.value) })} /></div>
+            <div><Label>Quantity *</Label><Input type="number" min="1" required placeholder="Quantity" value={distributionForm.quantity} onChange={e => setDistributionForm({ ...distributionForm, quantity: e.target.value })} /></div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setDistributionDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={submitting}>Issue &amp; Deduct Stock</Button></DialogFooter>
           </form>
         </DialogContent>
@@ -1133,7 +1135,7 @@ export default function StoreManagerDashboard() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Returned By *</Label><Input required value={returnForm.student_name} onChange={e => setReturnForm({ ...returnForm, student_name: e.target.value })} /></div>
-              <div><Label>Quantity *</Label><Input type="number" min="1" required value={returnForm.quantity} onChange={e => setReturnForm({ ...returnForm, quantity: Number(e.target.value) })} /></div>
+              <div><Label>Quantity *</Label><Input type="number" min="1" required placeholder="Quantity" value={returnForm.quantity} onChange={e => setReturnForm({ ...returnForm, quantity: e.target.value })} /></div>
             </div>
             <div><Label>Reason</Label><Input value={returnForm.reason} onChange={e => setReturnForm({ ...returnForm, reason: e.target.value })} /></div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setReturnDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={submitting}>Restock Item</Button></DialogFooter>
@@ -1152,7 +1154,7 @@ export default function StoreManagerDashboard() {
                 {inventoryItems.map(i => <option key={i.id} value={i.name}>{i.name} (Stock: {i.current_stock})</option>)}
               </select>
             </div>
-            <div><Label>Quantity Lost/Damaged *</Label><Input type="number" min="1" required value={wastageForm.quantity} onChange={e => setWastageForm({ ...wastageForm, quantity: Number(e.target.value) })} /></div>
+            <div><Label>Quantity Lost/Damaged *</Label><Input type="number" min="1" required placeholder="Quantity" value={wastageForm.quantity} onChange={e => setWastageForm({ ...wastageForm, quantity: e.target.value })} /></div>
             <div><Label>Reason *</Label><Input required placeholder="Damaged / Expired / Broken" value={wastageForm.reason} onChange={e => setWastageForm({ ...wastageForm, reason: e.target.value })} /></div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setWastageDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={submitting}>Log Wastage</Button></DialogFooter>
           </form>
@@ -1225,10 +1227,10 @@ export default function StoreManagerDashboard() {
                   </SelectContent>
                 </Select>
               </div>
-              <div><Label>Price (₹) *</Label><Input type="number" min="1" required value={newStoreProduct.price} onChange={e => setNewStoreProduct({ ...newStoreProduct, price: Number(e.target.value) })} /></div>
+              <div><Label>Price (₹) *</Label><Input type="number" min="1" required placeholder="Price" value={newStoreProduct.price} onChange={e => setNewStoreProduct({ ...newStoreProduct, price: e.target.value })} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label>Stock *</Label><Input type="number" min="0" required value={newStoreProduct.stock} onChange={e => setNewStoreProduct({ ...newStoreProduct, stock: Number(e.target.value) })} /></div>
+              <div><Label>Stock *</Label><Input type="number" min="0" required placeholder="0" value={newStoreProduct.stock} onChange={e => setNewStoreProduct({ ...newStoreProduct, stock: e.target.value })} /></div>
               <div><Label>Description</Label><Input value={newStoreProduct.description} onChange={e => setNewStoreProduct({ ...newStoreProduct, description: e.target.value })} /></div>
             </div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setAddStoreProductDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={submitting}>{editingProduct ? 'Save Changes' : 'Publish Product'}</Button></DialogFooter>

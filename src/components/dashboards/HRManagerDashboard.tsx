@@ -55,12 +55,12 @@ export default function HRManagerDashboard() {
     bank_name: '',
     bank_account_no: '',
     bank_ifsc: '',
-    basic_pay: 0,
+    basic_pay: '' as string | number,
     da_pct: 0,
     hra_pct: 0,
-    special_allowance: 0,
-    monthly_tds: 0,
-    other_deductions: 0,
+    special_allowance: '' as string | number,
+    monthly_tds: '' as string | number,
+    other_deductions: '' as string | number,
     epf_opt_out: false,
     status: 'Active' as const
   });
@@ -114,6 +114,10 @@ export default function HRManagerDashboard() {
 
       const res = await db.upsertStaffServiceRecord({
         ...newStaff,
+        basic_pay: Number(newStaff.basic_pay || 0),
+        special_allowance: Number(newStaff.special_allowance || 0),
+        monthly_tds: Math.max(0, Number(newStaff.monthly_tds || 0)),
+        other_deductions: Math.max(0, Number(newStaff.other_deductions || 0)),
         user_id: targetUserId
       });
 
@@ -131,12 +135,12 @@ export default function HRManagerDashboard() {
           bank_name: '',
           bank_account_no: '',
           bank_ifsc: '',
-          basic_pay: 0,
+          basic_pay: '',
           da_pct: 0,
           hra_pct: 0,
-          special_allowance: 0,
-          monthly_tds: 0,
-          other_deductions: 0,
+          special_allowance: '',
+          monthly_tds: '',
+          other_deductions: '',
           epf_opt_out: false,
           status: 'Active' as const
         });
@@ -465,8 +469,9 @@ export default function HRManagerDashboard() {
                 <Input
                   type="number"
                   required
+                  placeholder="Enter basic pay"
                   value={newStaff.basic_pay}
-                  onChange={(e) => setNewStaff({ ...newStaff, basic_pay: Number(e.target.value) })}
+                  onChange={(e) => setNewStaff({ ...newStaff, basic_pay: e.target.value })}
                   className="h-8 text-xs font-mono"
                 />
               </div>
@@ -475,20 +480,21 @@ export default function HRManagerDashboard() {
                 <label className="font-semibold text-slate-700">Special Allowance (₹)</label>
                 <Input
                   type="number"
+                  placeholder="0"
                   value={newStaff.special_allowance}
-                  onChange={(e) => setNewStaff({ ...newStaff, special_allowance: Number(e.target.value) })}
+                  onChange={(e) => setNewStaff({ ...newStaff, special_allowance: e.target.value })}
                   className="h-8 text-xs font-mono"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Monthly income tax (TDS, ₹)</label>
-                <Input type="number" min={0} value={newStaff.monthly_tds} onChange={(e) => setNewStaff({ ...newStaff, monthly_tds: Math.max(0, Number(e.target.value)) })} className="h-8 text-xs font-mono" />
+                <Input type="number" min={0} placeholder="0" value={newStaff.monthly_tds} onChange={(e) => setNewStaff({ ...newStaff, monthly_tds: e.target.value })} className="h-8 text-xs font-mono" />
               </div>
 
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Other monthly deductions (₹)</label>
-                <Input type="number" min={0} value={newStaff.other_deductions} onChange={(e) => setNewStaff({ ...newStaff, other_deductions: Math.max(0, Number(e.target.value)) })} className="h-8 text-xs font-mono" />
+                <Input type="number" min={0} placeholder="0" value={newStaff.other_deductions} onChange={(e) => setNewStaff({ ...newStaff, other_deductions: e.target.value })} className="h-8 text-xs font-mono" />
               </div>
             </div>
 

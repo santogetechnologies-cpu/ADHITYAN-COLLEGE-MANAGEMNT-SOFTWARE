@@ -35,12 +35,12 @@ export function FeeStructureManager() {
     department: OFFICIAL_COURSES[0].name,
     academic_year: '2026-2027',
     quota: 'Merit' as 'Merit' | 'Management' | 'Lateral_Entry' | 'NRI',
-    tuition_fee: 55000,
-    lab_fee: 12000,
-    exam_fee: 3500,
-    library_fee: 2500,
-    sports_fee: 1500,
-    development_fund: 5500,
+    tuition_fee: '' as string | number,
+    lab_fee: '' as string | number,
+    exam_fee: '' as string | number,
+    library_fee: '' as string | number,
+    sports_fee: '' as string | number,
+    development_fund: '' as string | number,
     installments_allowed: 2
   });
 
@@ -58,8 +58,8 @@ export function FeeStructureManager() {
     loadData();
   }, [loadData]);
 
-  const totalCalculated = Number(form.tuition_fee) + Number(form.lab_fee) + Number(form.exam_fee) + 
-                          Number(form.library_fee) + Number(form.sports_fee) + Number(form.development_fund);
+  const totalCalculated = Number(form.tuition_fee || 0) + Number(form.lab_fee || 0) + Number(form.exam_fee || 0) + 
+                          Number(form.library_fee || 0) + Number(form.sports_fee || 0) + Number(form.development_fund || 0);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,10 +67,20 @@ export function FeeStructureManager() {
       toast({ title: 'Title required', variant: 'destructive' });
       return;
     }
+    if (totalCalculated <= 0) {
+      toast({ title: 'Enter at least one fee component greater than 0', variant: 'destructive' });
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await db.createFeeStructure({
         ...form,
+        tuition_fee: Number(form.tuition_fee || 0),
+        lab_fee: Number(form.lab_fee || 0),
+        exam_fee: Number(form.exam_fee || 0),
+        library_fee: Number(form.library_fee || 0),
+        sports_fee: Number(form.sports_fee || 0),
+        development_fund: Number(form.development_fund || 0),
         total_annual_fee: totalCalculated,
         hostel_fee_default: 0,
         transport_fee_default: 0
@@ -311,19 +321,33 @@ export function FeeStructureManager() {
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div>
                 <Label className="text-xs">Tuition Fee (₹)</Label>
-                <Input type="number" value={form.tuition_fee} onChange={(e) => setForm({ ...form, tuition_fee: Number(e.target.value) })} className="h-8 text-xs mt-1" />
+                <Input type="number" placeholder="0" value={form.tuition_fee} onChange={(e) => setForm({ ...form, tuition_fee: e.target.value })} className="h-8 text-xs mt-1" />
               </div>
               <div>
                 <Label className="text-xs">Laboratory Fee (₹)</Label>
-                <Input type="number" value={form.lab_fee} onChange={(e) => setForm({ ...form, lab_fee: Number(e.target.value) })} className="h-8 text-xs mt-1" />
+                <Input type="number" placeholder="0" value={form.lab_fee} onChange={(e) => setForm({ ...form, lab_fee: e.target.value })} className="h-8 text-xs mt-1" />
               </div>
               <div>
                 <Label className="text-xs">Examination Fee (₹)</Label>
-                <Input type="number" value={form.exam_fee} onChange={(e) => setForm({ ...form, exam_fee: Number(e.target.value) })} className="h-8 text-xs mt-1" />
+                <Input type="number" placeholder="0" value={form.exam_fee} onChange={(e) => setForm({ ...form, exam_fee: e.target.value })} className="h-8 text-xs mt-1" />
               </div>
               <div>
                 <Label className="text-xs">Library & Sports (₹)</Label>
-                <Input type="number" value={form.library_fee + form.sports_fee} onChange={(e) => setForm({ ...form, library_fee: Number(e.target.value) / 2, sports_fee: Number(e.target.value) / 2 })} className="h-8 text-xs mt-1" />
+                <Input
+                  type="number"
+                  placeholder="0"
+                  value={form.library_fee === '' && form.sports_fee === '' ? '' : Number(form.library_fee || 0) + Number(form.sports_fee || 0)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === '') {
+                      setForm({ ...form, library_fee: '', sports_fee: '' });
+                    } else {
+                      const half = Number(v) / 2;
+                      setForm({ ...form, library_fee: half, sports_fee: half });
+                    }
+                  }}
+                  className="h-8 text-xs mt-1"
+                />
               </div>
             </div>
 

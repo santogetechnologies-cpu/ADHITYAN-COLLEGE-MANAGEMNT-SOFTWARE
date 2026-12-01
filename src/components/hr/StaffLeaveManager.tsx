@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/services/supabase/database';
+import { fetchEmployeeDirectory } from '@/services/employeeDirectoryService';
 import { StaffLeaveApplication, Profile } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { askConfirm, askText } from '@/lib/dialogs';
@@ -51,13 +52,12 @@ export function StaffLeaveManager() {
   const loadLeaves = useCallback(async () => {
     try {
       setLoading(true);
-      const [leavesData, profilesData] = await Promise.all([
+      const [leavesData, directory] = await Promise.all([
         db.getStaffLeaveApplications(),
-        db.getAllProfiles().catch(() => [])
+        fetchEmployeeDirectory().catch(() => [])
       ]);
       setLeaves(leavesData || []);
-      const staffOnly = (profilesData || []).filter(p => p.role !== 'student' && p.role !== 'parent');
-      setStaffProfiles(staffOnly);
+      setStaffProfiles(directory as any[]);
     } catch (err) {
       console.warn('Failed to load staff leaves:', err);
       setLeaves([]);
@@ -362,11 +362,14 @@ export function StaffLeaveManager() {
                   className="w-full h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
                 >
                   <option value="">-- Choose registered faculty / staff member --</option>
-                  {staffProfiles.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name || p.email} ({p.role.toUpperCase()} - {p.department || 'General'})
-                    </option>
-                  ))}
+                  {staffProfiles.map((p: any) => {
+                    const empId = p.employeeId || p.staff_id || p.login_id || `EMP-${String(p.id).slice(0, 6).toUpperCase()}`;
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {empId} — {p.name || p.email} ({String(p.role || 'staff').toUpperCase()} - {p.department || 'General'})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             )}

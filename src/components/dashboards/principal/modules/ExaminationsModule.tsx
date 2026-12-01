@@ -1,36 +1,116 @@
 import React, { useState, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Award, 
-  Calendar, 
-  Clock, 
-  FileText, 
-  CheckCircle2, 
-  XCircle, 
-  Search,
-  TrendingUp,
-  BarChart3
+import {
+  Award,
+  Calendar,
+  BarChart3,
+  Plus,
+  Trash2,
+  Loader2,
+  Download
 } from 'lucide-react';
 import { Exam, ExamSchedule, ExamResult, Department } from '@/types/database.types';
+import { db } from '@/services/supabase/database';
+import { useToast } from '@/hooks/use-toast';
+import { exportToCSV } from '@/lib/exportUtils';
 
 interface ExaminationsModuleProps {
   exams: Exam[];
   schedules: ExamSchedule[];
   results: ExamResult[];
   departments: Department[];
+  onRefresh?: () => Promise<void>;
 }
 
 export function ExaminationsModule({
   exams,
   schedules,
   results,
-  departments
+  departments,
+  onRefresh
 }: ExaminationsModuleProps) {
+  const { toast } = useToast();
   const [selectedExamId, setSelectedExamId] = useState<string>('all');
+  const [examModalOpen, setExamModalOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [newExam, setNewExam] = useState({ name: '', start_date: '', end_date: '', academic_year: '2026-2027' });
+  const [newSchedule, setNewSchedule] = useState({
+    exam_id: '',
+    subject: '',
+    class_name: departments[0]?.name || '',
+    exam_date: '',
+    start_time: '09:30',
+    end_time: '12:30',
+    room: 'Examination Hall A'
+  });
+
+  const handleCreateExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newExam.name.trim() || !newExam.start_date || !newExam.end_date) return;
+    setSaving(true);
+    try {
+      const created = await db.createExam({
+        name: newExam.name.trim(),
+        start_date: newExam.start_date,
+        end_date: newExam.end_date,
+        academic_year: newExam.academic_year.trim(),
+      });
+      if (!created) throw new Error('Could not create examination session.');
+      toast({ title: 'Exam Session Created', description: `${created.name} scheduled.` });
+      setExamModalOpen(false);
+      setNewExam({ name: '', start_date: '', end_date: '', academic_year: '2026-2027' });
+      await onRefresh?.();
+    } catch (err: any) {
+      toast({ title: 'Create Failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSchedule.subject.trim() || !newSchedule.exam_date) return;
+    setSaving(true);
+    try {
+      const created = await db.createExamSchedule({
+        exam_id: newSchedule.exam_id || exams[0]?.id,
+        subject: newSchedule.subject.trim(),
+        class_name: newSchedule.class_name || 'General',
+        exam_date: newSchedule.exam_date,
+        start_time: newSchedule.start_time,
+        end_time: newSchedule.end_time,
+        room: newSchedule.room.trim() || 'Examination Hall',
+      } as any);
+      if (!created) throw new Error('Could not add exam schedule slot.');
+      toast({ title: 'Exam Slot Added', description: `${created.subject} scheduled.` });
+      setScheduleModalOpen(false);
+      setNewSchedule(prev => ({ ...prev, subject: '', exam_date: '' }));
+      await onRefresh?.();
+    } catch (err: any) {
+      toast({ title: 'Schedule Failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteSchedule = async (id: string) => {
+    const ok = await db.deleteExamSchedule(id);
+    if (ok) {
+      toast({ title: 'Schedule Removed' });
+      await onRefresh?.();
+    } else {
+      toast({ title: 'Delete Failed', variant: 'destructive' });
+    }
+  };
 
   const filteredSchedules = useMemo(() => {
     if (selectedExamId === 'all') return schedules;
@@ -49,14 +129,33 @@ export function ExaminationsModule({
   return (
     <div className="space-y-5">
       {/* Module Title Bar */}
-      <div className="pb-2 border-b border-slate-200">
-        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-          <Award className="w-5 h-5 text-purple-600" />
-          <span>Examinations & Assessment Oversight</span>
-        </h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Master examination schedules, assessment timetables, and department-wise pass percentages
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <Award className="w-5 h-5 text-purple-600" />
+            <span>Examinations & Assessment Oversight</span>
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Master examination schedules, assessment timetables, and department-wise pass percentages
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setExamModalOpen(true)}>
+            <Plus className="w-3.5 h-3.5 mr-1" /> New Exam Session
+          </Button>
+          <Button size="sm" className="h-8 text-xs" onClick={() => { setNewSchedule(prev => ({ ...prev, exam_id: prev.exam_id || exams[0]?.id || '' })); setScheduleModalOpen(true); }}>
+            <Plus className="w-3.5 h-3.5 mr-1" /> Add Paper Slot
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs"
+            disabled={results.length === 0}
+            onClick={() => exportToCSV('principal-exam-results', ['Student', 'Subject', 'Marks', 'Max', 'Status'], results.map(r => [r.student_name, r.subject, r.marks_obtained ?? '', r.max_marks ?? '', r.result_status ?? '']))}
+          >
+            <Download className="w-3.5 h-3.5 mr-1" /> Export Results
+          </Button>
+        </div>
       </div>
 
       {/* Summary Metrics */}
@@ -112,6 +211,22 @@ export function ExaminationsModule({
 
         {/* Tab 1: Schedules */}
         <TabsContent value="schedules" className="space-y-3 mt-3">
+          {exams.length > 0 && (
+            <div className="flex justify-end">
+              <select
+                value={selectedExamId}
+                onChange={(e) => setSelectedExamId(e.target.value)}
+                className="h-8 px-2.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700"
+              >
+                <option value="all">All Examination Sessions ({schedules.length})</option>
+                {exams.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
             {filteredSchedules.length === 0 ? (
               <div className="py-12 text-center text-xs text-muted-foreground">
@@ -130,6 +245,7 @@ export function ExaminationsModule({
                     <TableHead className="text-xs font-bold text-slate-700">Exam Date</TableHead>
                     <TableHead className="text-xs font-bold text-slate-700">Session Timing</TableHead>
                     <TableHead className="text-xs font-bold text-slate-700">Hall / Room</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-700 text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -151,6 +267,11 @@ export function ExaminationsModule({
                         <Badge variant="outline" className="text-[10px]">
                           {s.room || 'Examination Hall'}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="text-right py-3">
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-rose-600 hover:bg-rose-50" onClick={() => handleDeleteSchedule(s.id)} aria-label="Remove slot">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -241,6 +362,90 @@ export function ExaminationsModule({
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Create Exam Session Modal */}
+      <Dialog open={examModalOpen} onOpenChange={setExamModalOpen}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Schedule Examination Session</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">Create an official exam term in Supabase.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateExam} className="space-y-3 text-xs pt-2">
+            <div className="space-y-1">
+              <Label>Exam Title *</Label>
+              <Input value={newExam.name} onChange={(e) => setNewExam(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Semester End University Exam" required />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Start Date *</Label>
+                <Input type="date" value={newExam.start_date} onChange={(e) => setNewExam(p => ({ ...p, start_date: e.target.value }))} required />
+              </div>
+              <div className="space-y-1">
+                <Label>End Date *</Label>
+                <Input type="date" value={newExam.end_date} onChange={(e) => setNewExam(p => ({ ...p, end_date: e.target.value }))} required />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label>Academic Year</Label>
+              <Input value={newExam.academic_year} onChange={(e) => setNewExam(p => ({ ...p, academic_year: e.target.value }))} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setExamModalOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}Create Exam</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Exam Schedule Slot Modal */}
+      <Dialog open={scheduleModalOpen} onOpenChange={setScheduleModalOpen}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Add Subject Exam Slot</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">Add a paper date and hall allocation.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateSchedule} className="space-y-3 text-xs pt-2">
+            {exams.length > 0 && (
+              <div className="space-y-1">
+                <Label>Exam Session</Label>
+                <select value={newSchedule.exam_id} onChange={(e) => setNewSchedule(p => ({ ...p, exam_id: e.target.value }))} className="w-full h-9 px-2 border rounded-md bg-white">
+                  {exams.map(ex => <option key={ex.id} value={ex.id}>{ex.name}</option>)}
+                </select>
+              </div>
+            )}
+            <div className="space-y-1">
+              <Label>Subject Name *</Label>
+              <Input value={newSchedule.subject} onChange={(e) => setNewSchedule(p => ({ ...p, subject: e.target.value }))} placeholder="e.g. Clinical Biochemistry" required />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Class / Program</Label>
+                <Input value={newSchedule.class_name} onChange={(e) => setNewSchedule(p => ({ ...p, class_name: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label>Exam Date *</Label>
+                <Input type="date" value={newSchedule.exam_date} onChange={(e) => setNewSchedule(p => ({ ...p, exam_date: e.target.value }))} required />
+              </div>
+              <div className="space-y-1">
+                <Label>Start Time</Label>
+                <Input type="time" value={newSchedule.start_time} onChange={(e) => setNewSchedule(p => ({ ...p, start_time: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label>End Time</Label>
+                <Input type="time" value={newSchedule.end_time} onChange={(e) => setNewSchedule(p => ({ ...p, end_time: e.target.value }))} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label>Hall / Room</Label>
+              <Input value={newSchedule.room} onChange={(e) => setNewSchedule(p => ({ ...p, room: e.target.value }))} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setScheduleModalOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}Add Slot</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

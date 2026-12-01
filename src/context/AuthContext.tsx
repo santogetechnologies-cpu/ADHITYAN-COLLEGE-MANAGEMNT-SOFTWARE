@@ -38,6 +38,7 @@ export interface User {
   roll_number?: string;
   student_id?: string;
   preferences?: any;
+  bio?: string;
   assigned_classes?: string[];
   login_id?: string;
   is_first_login?: boolean;
@@ -92,6 +93,7 @@ function mapAuthToUser(authUser: SupabaseAuthUser, profileData?: any): User {
     roll_number: profileData?.roll_number || resolvedStudentId,
     student_id: resolvedStudentId,
     preferences: profileData?.preferences,
+    bio: profileData?.bio || '',
     assigned_classes: assignedClasses,
     login_id: profileData?.login_id || undefined,
     is_first_login: profileData?.is_first_login === true,
@@ -261,30 +263,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateUserProfile = async (updates: Partial<User>): Promise<boolean> => {
     if (!user) return false;
     try {
-      const { role: _role, ...allowedUpdates } = updates;
+      const { role: _role, id: _id, email: _email, ...allowedUpdates } = updates;
+      const mergedPreferences =
+        allowedUpdates.preferences !== undefined
+          ? { ...(user.preferences || {}), ...allowedUpdates.preferences }
+          : undefined;
+
+      const dbPayload: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (allowedUpdates.name !== undefined) dbPayload.name = allowedUpdates.name;
+      if (allowedUpdates.avatar !== undefined) dbPayload.avatar_url = allowedUpdates.avatar;
+      if (allowedUpdates.phone !== undefined) dbPayload.phone = allowedUpdates.phone;
+      if (allowedUpdates.bio !== undefined) dbPayload.bio = allowedUpdates.bio;
+      if (mergedPreferences !== undefined) dbPayload.preferences = mergedPreferences;
 
       const { error: profileError } = await supabase
         .from('profiles')
-        .update({
-          name: allowedUpdates.name,
-          avatar_url: allowedUpdates.avatar,
-          phone: allowedUpdates.phone,
-          department: allowedUpdates.department,
-          class_name: allowedUpdates.class_name,
-          roll_number: allowedUpdates.roll_number,
-          preferences: allowedUpdates.preferences !== undefined ? allowedUpdates.preferences : (user as any)?.preferences,
-        })
+        .update(dbPayload)
         .eq('id', user.id);
 
-      await supabase.auth.updateUser({
-        data: {
-          name: allowedUpdates.name,
-          avatar: allowedUpdates.avatar,
-        },
-      });
+      if (profileError) {
+        console.error('[Auth] updateUserProfile DB error:', profileError.message);
+        return false;
+      }
 
-      setUser(prev => prev ? { ...prev, ...allowedUpdates } : null);
-      return !profileError;
+      if (allowedUpdates.name !== undefined || allowedUpdates.avatar !== undefined) {
+        await supabase.auth.updateUser({
+          data: {
+            ...(allowedUpdates.name !== undefined ? { name: allowedUpdates.name } : {}),
+            ...(allowedUpdates.avatar !== undefined ? { avatar: allowedUpdates.avatar } : {}),
+          },
+        }).catch(() => {});
+      }
+
+      setUser(prev =>
+        prev
+          ? {
+              ...prev,
+              ...allowedUpdates,
+              ...(mergedPreferences !== undefined ? { preferences: mergedPreferences } : {}),
+            }
+          : null
+      );
+      return true;
     } catch (err) {
       console.error('[Auth] updateUserProfile error:', err);
       return false;

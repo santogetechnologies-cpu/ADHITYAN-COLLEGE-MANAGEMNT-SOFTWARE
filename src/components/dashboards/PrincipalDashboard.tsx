@@ -195,14 +195,26 @@ export default function PrincipalDashboard() {
   useRealtimeSubscription({ table: 'calendar_events', onChange: loadData, onReconnect: loadData });
   useRealtimeSubscription({ table: 'departments', onChange: loadData, onReconnect: loadData });
   useRealtimeSubscription({ table: 'student_attendance', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'exams', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'exam_schedules', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'exam_results', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'daily_teaching_updates', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'timetables', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'disciplinary_incidents', onChange: loadData, onReconnect: loadData });
 
   // Filtered profiles
   const studentProfiles = useMemo(() => profiles.filter(p => p.role === 'student'), [profiles]);
   const facultyProfiles = useMemo(() => profiles.filter(p => p.role === 'teacher' || p.role === 'hod'), [profiles]);
-  const principalProfile = useMemo(() => profiles.find(p => p.role === 'principal') || null, [profiles]);
+  const principalProfile = useMemo(
+    () => profiles.find(p => p.id === user?.id) || profiles.find(p => p.role === 'principal') || null,
+    [profiles, user?.id]
+  );
 
   // Counts for sidebar badges
-  const pendingLeavesCount = useMemo(() => staffLeaves.filter(l => l.status === 'Pending_Principal' || l.status === 'Pending_HOD').length, [staffLeaves]);
+  const pendingLeavesCount = useMemo(
+    () => staffLeaves.filter(l => l.status === 'Pending_Principal' || l.status === 'Pending_HOD' || (l.status as string) === 'Submitted').length,
+    [staffLeaves]
+  );
   const pendingScholarshipsCount = useMemo(() => scholarships.filter(s => s.status === 'Submitted' || s.status === 'Recommended_HOD' || s.status === 'Verified_Accounts').length, [scholarships]);
   const pendingAdmissionsCount = useMemo(() => admissions.filter(a => a.status === 'Submitted' || a.status === 'Under Review').length, [admissions]);
   const pendingCertsCount = useMemo(() => certificates.filter(c => c.status === 'Pending').length, [certificates]);
@@ -268,14 +280,13 @@ export default function PrincipalDashboard() {
     try {
       const target = scholarships.find(s => s.id === id);
       const grantAmount = target?.requested_amount || 0;
-      const ok = await db.updateScholarshipStatus(id, 'Approved', grantAmount, principalProfile?.id);
-      if (ok) {
-        setScholarships(prev => prev.map(s => s.id === id ? { ...s, status: 'Approved', sanctioned_amount: grantAmount } : s));
-        toast({
-          title: "Aid Sanctioned",
-          description: `Full concession sanctioned: ₹${grantAmount.toLocaleString()}`
-        });
-      }
+      const ok = await db.updateScholarshipStatus(id, 'Approved', grantAmount, principalProfile?.id || user?.id);
+      if (!ok) throw new Error('Could not update scholarship status in database.');
+      setScholarships(prev => prev.map(s => s.id === id ? { ...s, status: 'Approved', sanctioned_amount: grantAmount } : s));
+      toast({
+        title: "Aid Sanctioned",
+        description: `Full concession sanctioned: ₹${grantAmount.toLocaleString()}`
+      });
     } catch (err: any) {
       toast({
         title: "Action Failed",
@@ -290,14 +301,13 @@ export default function PrincipalDashboard() {
   const handleGrantScholarship = async (id: string, amount: number) => {
     setActionLoadingId(id);
     try {
-      const ok = await db.updateScholarshipStatus(id, 'Approved', amount, principalProfile?.id);
-      if (ok) {
-        setScholarships(prev => prev.map(s => s.id === id ? { ...s, status: 'Approved', sanctioned_amount: amount } : s));
-        toast({
-          title: "Aid Sanctioned",
-          description: `Sanctioned amount: ₹${amount.toLocaleString()}`
-        });
-      }
+      const ok = await db.updateScholarshipStatus(id, 'Approved', amount, principalProfile?.id || user?.id);
+      if (!ok) throw new Error('Could not update scholarship status in database.');
+      setScholarships(prev => prev.map(s => s.id === id ? { ...s, status: 'Approved', sanctioned_amount: amount } : s));
+      toast({
+        title: "Aid Sanctioned",
+        description: `Sanctioned amount: ₹${amount.toLocaleString()}`
+      });
     } catch (err: any) {
       toast({
         title: "Action Failed",
@@ -384,13 +394,12 @@ export default function PrincipalDashboard() {
     setActionLoadingId(id);
     try {
       const ok = await db.updateCertificateStatus(id, 'Issued');
-      if (ok) {
-        setCertificates(prev => prev.map(c => c.id === id ? { ...c, status: 'Issued' } : c));
-        toast({
-          title: "Certificate Issued",
-          description: "Digitally authorized with Principal signature."
-        });
-      }
+      if (!ok) throw new Error('Could not issue certificate in database.');
+      setCertificates(prev => prev.map(c => c.id === id ? { ...c, status: 'Issued' } : c));
+      toast({
+        title: "Certificate Issued",
+        description: "Digitally authorized with Principal signature."
+      });
     } catch (err: any) {
       toast({
         title: "Action Failed",
@@ -444,7 +453,7 @@ export default function PrincipalDashboard() {
         priority: data.priority,
         target_audience: data.target_audience,
         author_name: author,
-        author_id: principalProfile?.id
+        author_id: principalProfile?.id || user?.id
       });
 
       if (created) {
@@ -531,6 +540,21 @@ export default function PrincipalDashboard() {
     }
   };
 
+  const handleUpdateEvent = async (id: string, updates: Partial<CalendarEvent>): Promise<boolean> => {
+    try {
+      const ok = await db.updateCalendarEvent(id, updates);
+      if (ok) {
+        setCalendarEvents(prev => prev.map(e => (e.id === id ? { ...e, ...updates } : e)));
+        toast({ title: "Event Updated", description: "Calendar event saved to Supabase." });
+        return true;
+      }
+      return false;
+    } catch (err: any) {
+      toast({ title: "Update Failed", description: err.message || "Could not update event.", variant: "destructive" });
+      return false;
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // MODULE RENDERER (13 MODULES)
   // ---------------------------------------------------------------------------
@@ -560,6 +584,7 @@ export default function PrincipalDashboard() {
             departments={departments}
             students={studentProfiles}
             faculty={facultyProfiles}
+            onRefresh={loadData}
           />
         );
 
@@ -611,6 +636,7 @@ export default function PrincipalDashboard() {
             schedules={examSchedules}
             results={examResults}
             departments={departments}
+            onRefresh={loadData}
           />
         );
 
@@ -664,6 +690,7 @@ export default function PrincipalDashboard() {
           <EventsModule
             events={calendarEvents}
             onAddEvent={handleAddEvent}
+            onUpdateEvent={handleUpdateEvent}
             onDeleteEvent={handleDeleteEvent}
           />
         );

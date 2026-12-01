@@ -15,9 +15,11 @@ import {
   Eye, 
   Layers,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Download
 } from 'lucide-react';
 import { Profile, Department, StaffLeaveApplication } from '@/types/database.types';
+import { exportToCSV } from '@/lib/exportUtils';
 
 interface FacultyModuleProps {
   faculty: Profile[];
@@ -103,6 +105,22 @@ export function FacultyModule({
               ))}
             </SelectContent>
           </Select>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs bg-white"
+            disabled={filteredFaculty.length === 0}
+            onClick={() =>
+              exportToCSV(
+                'principal-faculty-roster',
+                ['Name', 'Designation', 'Department', 'Email', 'Phone', 'Assigned Classes'],
+                filteredFaculty.map(f => [f.name, f.designation || 'Faculty', f.department || '', f.email, f.phone || '', (f.assigned_classes || []).join('; ')])
+              )
+            }
+          >
+            <Download className="w-3.5 h-3.5 mr-1" /> Export CSV
+          </Button>
         </div>
       </div>
 

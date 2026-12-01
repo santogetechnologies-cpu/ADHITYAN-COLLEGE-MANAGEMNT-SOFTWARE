@@ -107,7 +107,7 @@ export function TeacherDashboard() {
 
   // Grading Modal State
   const [gradingSubmission, setGradingSubmission] = useState<AssignmentSubmission | null>(null);
-  const [gradeScore, setGradeScore] = useState<number>(0);
+  const [gradeScore, setGradeScore] = useState<string>('');
   const [gradeFeedback, setGradeFeedback] = useState<string>('');
   const [isGrading, setIsGrading] = useState(false);
 
@@ -266,16 +266,17 @@ export function TeacherDashboard() {
   // ── Grade Submission Handler ──
   const handleSaveGrade = async () => {
     if (!gradingSubmission) return;
-    if (!Number.isFinite(gradeScore) || gradeScore < 0 || gradeScore > 100) {
+    const parsedScore = Number(gradeScore);
+    if (gradeScore.trim() === '' || !Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > 100) {
       toast({ title: 'Invalid score', description: 'Enter a score between 0 and 100.', variant: 'destructive' });
       return;
     }
     setIsGrading(true);
     try {
-      await db.gradeAssignmentSubmission(gradingSubmission.id, gradeScore, gradeFeedback);
+      await db.gradeAssignmentSubmission(gradingSubmission.id, parsedScore, gradeFeedback);
       toast({
         title: 'Submission Graded',
-        description: `Recorded grade score of ${gradeScore}% for ${gradingSubmission.student_name || 'Student'}.`,
+        description: `Recorded grade score of ${parsedScore}% for ${gradingSubmission.student_name || 'Student'}.`,
       });
       setGradingSubmission(null);
       await loadTeacherDashboard();
@@ -881,7 +882,7 @@ export function TeacherDashboard() {
                               className={`h-7 text-xs font-semibold ${sub.status !== 'graded' ? 'bg-blue-600 hover:bg-blue-700 text-white' : ''}`}
                               onClick={() => {
                                 setGradingSubmission(sub);
-                                setGradeScore(sub.score ?? 0);
+                                setGradeScore(sub.score !== null && sub.score !== undefined ? String(sub.score) : '');
                                 setGradeFeedback(sub.feedback || '');
                               }}
                             >
@@ -930,8 +931,9 @@ export function TeacherDashboard() {
                 type="number"
                 min={0}
                 max={100}
+                placeholder="Enter score (0-100)"
                 value={gradeScore}
-                onChange={(e) => setGradeScore(Number(e.target.value))}
+                onChange={(e) => setGradeScore(e.target.value)}
                 className="text-xs font-mono font-bold"
               />
             </div>

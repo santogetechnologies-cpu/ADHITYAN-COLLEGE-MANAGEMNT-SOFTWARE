@@ -98,12 +98,12 @@ export default function TransportAdminDesk() {
             <div><Label>Route name</Label><Input value={vForm.route_name} onChange={e => setVForm({ ...vForm, route_name: e.target.value })} /></div>
             <div><Label>Driver name</Label><Input value={vForm.driver_name} onChange={e => setVForm({ ...vForm, driver_name: e.target.value })} /></div>
             <div><Label>Driver phone</Label><Input value={vForm.driver_phone} onChange={e => setVForm({ ...vForm, driver_phone: e.target.value })} /></div>
-            <div><Label>Seats</Label><Input type="number" min={1} value={vForm.capacity} onChange={e => setVForm({ ...vForm, capacity: Number(e.target.value) })} /></div>
+            <div><Label>Seats</Label><Input type="number" min={1} placeholder="Seats" value={vForm.capacity} onChange={e => setVForm({ ...vForm, capacity: e.target.value as any })} /></div>
             <div><Label>Status</Label><select className="w-full border rounded-md h-10 px-3 text-sm bg-white" value={vForm.status} onChange={e => setVForm({ ...vForm, status: e.target.value })}>
               <option value="active">Active</option><option value="idle">Idle</option><option value="delayed">Delayed</option><option value="maintenance">Maintenance</option></select></div>
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => setVForm(null)}>Cancel</Button>
-            <Button disabled={busy} onClick={() => vForm && act(() => campusOpsService.transportSaveVehicle(vForm), 'Vehicle saved', () => setVForm(null))}>{busy ? 'Saving…' : 'Save'}</Button></DialogFooter>
+            <Button disabled={busy} onClick={() => vForm && act(() => campusOpsService.transportSaveVehicle({ ...vForm, capacity: Number(vForm.capacity) || 1 }), 'Vehicle saved', () => setVForm(null))}>{busy ? 'Saving…' : 'Save'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -113,10 +113,10 @@ export default function TransportAdminDesk() {
           {stopFor && <div className="grid grid-cols-3 gap-3">
             <div className="col-span-3"><Label>Stop name</Label><Input value={stopFor.name} onChange={e => setStopFor({ ...stopFor, name: e.target.value })} /></div>
             <div className="col-span-2"><Label>Pick-up time</Label><Input value={stopFor.time} onChange={e => setStopFor({ ...stopFor, time: e.target.value })} placeholder="e.g. 07:45 AM" /></div>
-            <div><Label>Order</Label><Input type="number" min={1} value={stopFor.order} onChange={e => setStopFor({ ...stopFor, order: Number(e.target.value) })} /></div>
+            <div><Label>Order</Label><Input type="number" min={1} placeholder="1" value={stopFor.order} onChange={e => setStopFor({ ...stopFor, order: e.target.value as any })} /></div>
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => setStopFor(null)}>Cancel</Button>
-            <Button disabled={busy} onClick={() => stopFor && act(() => campusOpsService.transportSaveStop({ id: stopFor.id, vehicle_id: stopFor.vehicle.id, stop_name: stopFor.name, scheduled_time: stopFor.time, stop_order: stopFor.order }), 'Stop saved', () => setStopFor(null))}>Save</Button></DialogFooter>
+            <Button disabled={busy} onClick={() => stopFor && act(() => campusOpsService.transportSaveStop({ id: stopFor.id, vehicle_id: stopFor.vehicle.id, stop_name: stopFor.name, scheduled_time: stopFor.time, stop_order: Number(stopFor.order) || 1 }), 'Stop saved', () => setStopFor(null))}>Save</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

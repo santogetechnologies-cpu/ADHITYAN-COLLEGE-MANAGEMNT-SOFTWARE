@@ -121,6 +121,12 @@ export function StudentAttendanceTab() {
     onReconnect: loadAttendance,
   });
 
+  useRealtimeSubscription({
+    table: 'student_attendance_records',
+    onChange: loadAttendance,
+    onReconnect: loadAttendance,
+  });
+
   // Filtered Records for Ledger Table
   const filteredRecords = useMemo(() => {
     let list = [...attendanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

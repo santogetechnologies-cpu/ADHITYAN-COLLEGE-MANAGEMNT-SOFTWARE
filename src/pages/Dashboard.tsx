@@ -196,6 +196,22 @@ const DashboardInner = () => {
     );
   }
 
+  if (activeRole === 'parent') {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        {isPreviewMode && (
+          <div className="bg-amber-500 text-white px-4 py-2 text-xs font-semibold flex items-center justify-between sticky top-0 z-50">
+            <span>Institutional Administrator Preview Mode: {activeRole.toUpperCase()} Portal ({user.email})</span>
+            <Button size="sm" variant="outline" className="h-6 text-xs bg-white text-black hover:bg-slate-100" onClick={() => navigate('/admin')}>
+              Return to Admin
+            </Button>
+          </div>
+        )}
+        <ParentDashboard />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background">
       {isPreviewMode && (

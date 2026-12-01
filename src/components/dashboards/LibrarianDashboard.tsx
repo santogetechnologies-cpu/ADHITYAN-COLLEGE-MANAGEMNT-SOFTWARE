@@ -64,7 +64,7 @@ export default function LibrarianDashboard() {
     category: 'Textbook',
     subject: 'General Science',
     type: 'Physical',
-    total_copies: 10,
+    total_copies: '' as string | number,
   });
 
   // Issue book form
@@ -75,7 +75,7 @@ export default function LibrarianDashboard() {
     user_name: '',
     roll_number: '',
     user_role: 'Student',
-    due_days: 14,
+    due_days: 14 as string | number,
   });
 
   const loadData = useCallback(async () => {
@@ -725,9 +725,11 @@ export default function LibrarianDashboard() {
                 <label className="font-semibold text-slate-700">Loan Duration (Days)</label>
                 <Input
                   type="number"
+                  min={1}
                   required
+                  placeholder="Days"
                   value={formData.due_days}
-                  onChange={(e) => setFormData({ ...formData, due_days: Number(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, due_days: e.target.value })}
                   className="h-8 text-xs font-mono"
                 />
               </div>
@@ -889,7 +891,7 @@ export default function LibrarianDashboard() {
               </div>
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Total Copies</label>
-                <Input type="number" min={1} required value={bookForm.total_copies} onChange={(e) => setBookForm({ ...bookForm, total_copies: Number(e.target.value) })} className="h-8 text-xs font-mono" />
+                <Input type="number" min={1} required placeholder="Copies" value={bookForm.total_copies} onChange={(e) => setBookForm({ ...bookForm, total_copies: e.target.value })} className="h-8 text-xs font-mono" />
               </div>
             </div>
             <DialogFooter className="pt-2">

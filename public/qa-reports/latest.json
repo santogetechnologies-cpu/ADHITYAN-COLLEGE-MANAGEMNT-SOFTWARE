@@ -1,0 +1,582 @@
+{
+  "generatedAt": "2026-12-01T07:25:27.421Z",
+  "environment": {
+    "isolationMode": "Isolated Test Accounts & Mocked Backend (Zero Production Writes)"
+  },
+  "summary": {
+    "runId": "run-1796109927422",
+    "timestamp": "2026-12-01T07:25:27.421Z",
+    "source": "automated-cli",
+    "total": 45,
+    "passed": 39,
+    "failed": 0,
+    "blocked": 0,
+    "untested": 6,
+    "durationMs": 83991,
+    "suites": {
+      "vitest": {
+        "passed": 15,
+        "failed": 0,
+        "total": 15,
+        "durationMs": 12486
+      },
+      "playwright": {
+        "passed": 24,
+        "failed": 0,
+        "blocked": 0,
+        "total": 24,
+        "durationMs": 71494
+      }
+    }
+  },
+  "tests": [
+    {
+      "id": "vitest-src-test-naacValidation-test-ts-returns-zero-issues-when-metric-has-acade",
+      "name": "NAAC Data Validation Engine returns zero issues when metric has academic year, data, Completed status, and linked evidence",
+      "module": "NAAC Accreditation Suite",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 4,
+      "affectedFiles": [
+        "src/test/naacValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-naacValidation-test-ts-flags-missing-academic-year-missing-evide",
+      "name": "NAAC Data Validation Engine flags missing academic year, missing evidence, and incomplete status",
+      "module": "NAAC Accreditation Suite",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/naacValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-naacValidation-test-ts-detects-duplicate-evidence-files-and-orph",
+      "name": "NAAC Data Validation Engine detects duplicate evidence files and orphaned metric codes",
+      "module": "NAAC Accreditation Suite",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/naacValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-numericInputs-test-tsx-starts-empty-no-default-0-allows-free-typ",
+      "name": "Numeric Input Behavior Across ERP starts empty (no default 0), allows free typing, editing, and clearing",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 119,
+      "affectedFiles": [
+        "src/test/numericInputs.test.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-numericInputs-test-tsx-applies-spinner-hiding-classes-and-blurs-",
+      "name": "Numeric Input Behavior Across ERP applies spinner-hiding classes and blurs on wheel scroll",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 38,
+      "affectedFiles": [
+        "src/test/numericInputs.test.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-qaCenterComponent-test-tsx-renders-live-QA-Dashboard-KPIs-and-ne",
+      "name": "QATestingCenter Component (React Testing Library) renders live QA Dashboard KPIs and never marks untested cases as passed",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "UI",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 288,
+      "affectedFiles": [
+        "src/test/qaCenterComponent.test.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-qaRolesAndRoutes-test-ts-defines-all-20-canonical-ERP-roles-with",
+      "name": "ERP 20-Role & Module QA Coverage defines all 20 canonical ERP roles with unique role keys and portal routes",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 8,
+      "affectedFiles": [
+        "src/test/qaRolesAndRoutes.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-qaRolesAndRoutes-test-ts-includes-QA-Testing-Centre-in-the-Admin",
+      "name": "ERP 20-Role & Module QA Coverage includes QA Testing Centre in the Admin sidebar navigation",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 3,
+      "affectedFiles": [
+        "src/test/qaRolesAndRoutes.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-qaRolesAndRoutes-test-ts-covers-every-major-ERP-module-and-never",
+      "name": "ERP 20-Role & Module QA Coverage covers every major ERP module and never auto-passes manual QA cases",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/qaRolesAndRoutes.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-studentLeaveCard-test-tsx-hides-the-leave-form-by-default-opens-",
+      "name": "StudentLeaveCard hides the leave form by default, opens on click, shows Submitted green tick after submit, and toggles Leave History",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 458,
+      "affectedFiles": [
+        "src/test/studentLeaveCard.test.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-teacherExamSubjectMapping-test-tsx-displays-Admin-scheduled-exam",
+      "name": "TeacherExamsTab — Admin Exam Subject Mapping & Mark Entry displays Admin-scheduled exam subjects in Teacher portal, resolves maxMarks, hides spinners, and saves marks",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 675,
+      "affectedFiles": [
+        "src/test/teacherExamSubjectMapping.test.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-teachingUpdateMatching-test-ts-parses-department-year-and-semest",
+      "name": "teachingUpdateMatching parses department, year, and semester from cohort labels",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 6,
+      "affectedFiles": [
+        "src/test/teachingUpdateMatching.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-teachingUpdateMatching-test-ts-formats-cohort-labels-with-semest",
+      "name": "teachingUpdateMatching formats cohort labels with semester when missing",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/teachingUpdateMatching.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-teachingUpdateMatching-test-ts-matches-students-strictly-by-depa",
+      "name": "teachingUpdateMatching matches students strictly by department, class, year, and semester",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/teachingUpdateMatching.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "vitest-src-test-teachingUpdateMatching-test-ts-matches-relevant-updates-for-teac",
+      "name": "teachingUpdateMatching matches relevant updates for teachers (own updates + Admin updates for their classes/subjects)",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/teachingUpdateMatching.test.ts"
+      ],
+      "lastRunAt": "2026-12-01T07:24:15.918Z"
+    },
+    {
+      "id": "pw-sec-anon-qa",
+      "name": "Security: unauthenticated user cannot access /admin/qa-centre",
+      "module": "QA Testing Centre",
+      "role": "anonymous",
+      "discipline": "Security",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1403,
+      "affectedFiles": [
+        "src/App.tsx",
+        "src/components/guards/ProtectedRoute.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-sec-student-qa",
+      "name": "Security: student role is blocked from /admin/qa-centre",
+      "module": "QA Testing Centre",
+      "role": "student",
+      "discipline": "Security",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 2065,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-admin",
+      "name": "Playwright portal render & layout check for Super Admin (/admin)",
+      "module": "Executive Overview",
+      "role": "admin",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1884,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-principal",
+      "name": "Playwright portal render & layout check for Principal (/principal)",
+      "module": "Principal Academic Desk",
+      "role": "principal",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1920,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-naac_coordinator",
+      "name": "Playwright portal render & layout check for NAAC Coordinator (/admin/naac)",
+      "module": "NAAC Accreditation Suite",
+      "role": "naac_coordinator",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1519,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-hod",
+      "name": "Playwright portal render & layout check for Head of Department (/teacher)",
+      "module": "Departments & Curriculum",
+      "role": "hod",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1623,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-teacher",
+      "name": "Playwright portal render & layout check for Faculty / Teacher (/teacher)",
+      "module": "Timetable & Attendance",
+      "role": "teacher",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1777,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-coe",
+      "name": "Playwright portal render & layout check for Controller of Exams (/exam-management)",
+      "module": "Examinations & Results",
+      "role": "coe",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1622,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-student",
+      "name": "Playwright portal render & layout check for Student (/dashboard/student)",
+      "module": "Student Portal",
+      "role": "student",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 2209,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-parent",
+      "name": "Playwright portal render & layout check for Parent (/parent)",
+      "module": "Parent Portal",
+      "role": "parent",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1726,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-finance_manager",
+      "name": "Playwright portal render & layout check for Finance Manager (/finance)",
+      "module": "Finance & Fee Management",
+      "role": "finance_manager",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1621,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-accountant",
+      "name": "Playwright portal render & layout check for Accountant (/accounts)",
+      "module": "Finance & Fee Management",
+      "role": "accountant",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1789,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-financier",
+      "name": "Playwright portal render & layout check for Financier (/finance)",
+      "module": "Finance & Fee Management",
+      "role": "financier",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1558,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-store_manager",
+      "name": "Playwright portal render & layout check for Store Manager (/store-manager)",
+      "module": "Store & Inventory",
+      "role": "store_manager",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1286,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-storekeeper",
+      "name": "Playwright portal render & layout check for Storekeeper (/storekeeper)",
+      "module": "Store & Inventory",
+      "role": "storekeeper",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1344,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-transport_driver",
+      "name": "Playwright portal render & layout check for Transport Driver (/transport-driver)",
+      "module": "Transport Management Hub",
+      "role": "transport_driver",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1341,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-driver",
+      "name": "Playwright portal render & layout check for Driver (Fleet) (/transport-driver)",
+      "module": "Transport Management Hub",
+      "role": "driver",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1365,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-receptionist",
+      "name": "Playwright portal render & layout check for Receptionist (/receptionist)",
+      "module": "Reception Desk",
+      "role": "receptionist",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1377,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-hr_manager",
+      "name": "Playwright portal render & layout check for HR Manager (/hr)",
+      "module": "Hostel, Library, HR & Placement",
+      "role": "hr_manager",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1474,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-librarian",
+      "name": "Playwright portal render & layout check for Librarian (/library)",
+      "module": "Hostel, Library, HR & Placement",
+      "role": "librarian",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1377,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-hostel_warden",
+      "name": "Playwright portal render & layout check for Hostel Warden (/hostel)",
+      "module": "Hostel, Library, HR & Placement",
+      "role": "hostel_warden",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1295,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-role-placement_officer",
+      "name": "Playwright portal render & layout check for Placement Officer (/placement)",
+      "module": "Hostel, Library, HR & Placement",
+      "role": "placement_officer",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 1429,
+      "affectedFiles": [
+        "src/App.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-func-qa-centre",
+      "name": "Functional: Admin opens /admin/qa-centre and renders live QA dashboard",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 4580,
+      "affectedFiles": [
+        "src/pages/admin/QATestingCenter.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    },
+    {
+      "id": "pw-ui-numeric-inputs",
+      "name": "UI: Numeric inputs hide spinner arrows and allow free typing & clearing",
+      "module": "Settings & Profile (20 Roles)",
+      "role": "admin",
+      "discipline": "UI",
+      "executionType": "Automated (Playwright)",
+      "status": "Passed",
+      "durationMs": 2819,
+      "affectedFiles": [
+        "src/index.css",
+        "src/components/ui/input.tsx"
+      ],
+      "lastRunAt": "2026-12-01T07:24:43.244Z"
+    }
+  ]
+}

@@ -23,6 +23,8 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
   const location = useLocation();
 
   if (!user) return null;
+  // Never render the legacy secondary Navigation inside the unified /admin Command Centre layout
+  if (location.pathname.startsWith('/admin')) return null;
 
   const currentRoleConfig = ROLE_CONFIGS[user.role];
   const navItems = currentRoleConfig?.navItems || [];
@@ -74,6 +76,9 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
             <NotificationCenter />
 
             {/* Settings */}
+            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex text-xs font-medium">
+              <Link to="/settings">Settings</Link>
+            </Button>
             <UserSettings />
 
             {/* User Profile */}
@@ -129,6 +134,14 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
                 </Button>
               );
             })}
+            <Button
+              variant={location.pathname === '/settings' ? "secondary" : "ghost"}
+              size="sm"
+              asChild
+              className="text-xs whitespace-nowrap h-7 px-2.5"
+            >
+              <Link to="/settings">Settings</Link>
+            </Button>
           </div>
         )}
       </div>

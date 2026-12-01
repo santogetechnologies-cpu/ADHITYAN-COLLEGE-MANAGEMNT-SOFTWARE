@@ -24,6 +24,7 @@ import { AppSafetyNet } from '@/components/AppSafetyNet';
 const AdminReports = lazy(() => import('@/pages/admin/AdminReports'));
 const AdminAnalytics = lazy(() => import('@/pages/admin/AdminAnalytics'));
 const AdminSettings = lazy(() => import('@/pages/admin/AdminSettings'));
+const ProfileSettingsPage = lazy(() => import('@/pages/ProfileSettingsPage'));
 const AdminOverview = lazy(() => import('@/components/admin/AdminOverview'));
 const PrincipalDashboard = lazy(() => import('@/components/dashboards/PrincipalDashboard'));
 const UserManagement = lazy(() => import('@/components/admin/UserManagement'));
@@ -73,6 +74,7 @@ const FinanceManagerDashboard = lazy(() => import('@/components/dashboards/Finan
 const TransportDriverDashboard = lazy(() => import('@/components/dashboards/TransportDriverDashboard'));
 const TransportAdminDesk = lazy(() => import('@/components/transport/TransportAdminDesk'));
 const SuperAdminControlCenter = lazy(() => import('@/components/admin/superAdmin/SuperAdminControlCenter'));
+const QATestingCenter = lazy(() => import('@/pages/admin/QATestingCenter'));
 const AccountProvisioningWorkspace = lazy(() => import('@/components/admin/accountProvisioning/AccountProvisioningWorkspace'));
 
 
@@ -392,7 +394,31 @@ const App = () => (
                   <Route path="analytics" element={<AdminAnalytics />} />
                   <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><AdminSettings /></ProtectedRoute>} />
                   <Route path="control-center" element={<ProtectedRoute allowedRoles={['admin']}><SuperAdminControlCenter /></ProtectedRoute>} />
+                  <Route path="qa-centre" element={<ProtectedRoute allowedRoles={['admin', 'principal']}><QATestingCenter /></ProtectedRoute>} />
                   <Route path="account-provisioning" element={<Navigate to="/admin/users" replace />} />
+                  {/* Unified Admin Workspace Routes (keep all Admin modules inside AdminLayout) */}
+                  <Route path="admissions" element={<AdmissionManagement />} />
+                  <Route path="student-lifecycle" element={<StudentLifecycle />} />
+                  <Route path="student-leave" element={<StudentLeaveDesk />} />
+                  <Route path="student-promotion" element={<StudentPromotion />} />
+                  <Route path="daily-update" element={<DailyTeachingUpdate />} />
+                  <Route path="create-assignment" element={<CreateAssignment />} />
+                  <Route path="message-parents" element={<MessageParents />} />
+                  <Route path="exams" element={<ExamManagement />} />
+                  <Route path="campus-store" element={<Store />} />
+                  <Route path="track-bus" element={<TrackSchoolBus />} />
+                  <Route path="library" element={<LibraryManagement />} />
+                  <Route path="medical" element={<MedicalManagement />} />
+                  <Route path="disciplinary" element={<DisciplinaryManagement />} />
+                  <Route path="sports" element={<SportsManagement />} />
+                  <Route path="alumni" element={<AlumniManagement />} />
+                  <Route path="certificates" element={<CertificateGeneration />} />
+                  <Route path="achievements" element={<ViewAchievements />} />
+                  <Route path="report-concern" element={<ReportConcern />} />
+                  <Route path="integrations" element={<ProtectedRoute allowedRoles={['admin']}><Integrations /></ProtectedRoute>} />
+                  <Route path="data-centre" element={<DataCentre />} />
+                  <Route path="announcements" element={<Announcements />} />
+                  <Route path="audit-log" element={<AuditLogViewer />} />
                 </Route>
                 
                 {/* Super Admin Direct Shortcut */}
@@ -413,11 +439,20 @@ const App = () => (
                 
 
                 
+                <Route
+                  path="/settings"
+                  element={
+                    <ProtectedRoute>
+                      <ProfileSettingsPage />
+                    </ProtectedRoute>
+                  }
+                />
+
                 {/* NAAC Accreditation System (Nested) */}
                 <Route
                   path="/admin/naac"
                   element={
-                    <ProtectedRoute allowedRoles={['admin', 'principal', 'naac_coordinator']}>
+                    <ProtectedRoute allowedRoles={['admin', 'principal', 'naac_coordinator', 'hod', 'teacher']}>
                       <NAACLayout />
                     </ProtectedRoute>
                   }

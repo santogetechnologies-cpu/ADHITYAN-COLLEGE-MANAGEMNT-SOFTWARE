@@ -137,7 +137,11 @@ export function RebuiltSuperAdminControlCenter() {
     if (!masterConfig) return;
     setIsSaving(true);
     try {
-      await superAdminService.saveMasterConfiguration(masterConfig);
+      const ok = await superAdminService.saveMasterConfiguration(masterConfig);
+      if (!ok) {
+        toast.error('Failed to save configuration draft to Supabase.');
+        return;
+      }
       setHasUnsavedChanges(false);
       toast.success('Configuration draft saved successfully');
     } catch (err: any) {
@@ -152,19 +156,28 @@ export function RebuiltSuperAdminControlCenter() {
     if (!masterConfig) return;
     setIsSaving(true);
     try {
+      if (hasUnsavedChanges) {
+        const draftOk = await superAdminService.saveMasterConfiguration(masterConfig);
+        if (!draftOk) {
+          toast.error('Could not save draft changes before publishing.');
+          return;
+        }
+      }
+
       const currentVerNum = parseFloat((masterConfig.activeReleaseVersion || 'v1.0.0').replace('v', '')) || 1.0;
       const nextVer = `v${(currentVerNum + 0.1).toFixed(1)}.0`;
 
       const result = await superAdminService.publishRelease(
         `Institutional Release ${nextVer}`,
-        `Comprehensive configuration publish for ${activeCollege.name}. Changes: ${Object.keys(masterConfig.roles).length} roles configured, ${masterConfig.modules?.length || 0} modules.`
+        `Comprehensive configuration publish for ${activeCollege.name}. Changes: ${Object.keys(masterConfig.roles).length} roles configured, ${masterConfig.modules?.length || 0} modules.`,
+        user?.email || 'admin@gmail.com'
       );
 
       if (result.success) {
         setMasterConfig(prev => prev ? { ...prev, activeReleaseVersion: nextVer } : prev);
         setHasUnsavedChanges(false);
         window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: nextVer } }));
-        toast.success(`🎉 Configuration published live as ${nextVer}! Immediately effective across all portals.`);
+        toast.success(`Configuration published live as ${nextVer}! Immediately effective across all portals.`);
       } else {
         toast.error(`Publish failed: ${result.error || 'Unknown error'}`);
       }
@@ -185,10 +198,15 @@ export function RebuiltSuperAdminControlCenter() {
         ...snapshotData,
         activeReleaseVersion: versionTag
       };
-      await superAdminService.saveMasterConfiguration(merged);
+      const ok = await superAdminService.saveMasterConfiguration(merged);
+      if (!ok) {
+        toast.error('Rollback failed: could not persist restored configuration.');
+        return;
+      }
       setMasterConfig(merged);
       setHasUnsavedChanges(false);
       window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: versionTag } }));
+      toast.success(`Rolled back configuration to ${versionTag}.`);
     } finally {
       setIsSaving(false);
     }
@@ -230,7 +248,7 @@ export function RebuiltSuperAdminControlCenter() {
       />
 
       {/* 2. Main Two-Column Layout */}
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+      <div className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* Left Domain Navigation Sidebar */}

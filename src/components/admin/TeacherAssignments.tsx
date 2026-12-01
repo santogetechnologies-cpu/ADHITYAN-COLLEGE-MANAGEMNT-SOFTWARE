@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { db } from '@/services/supabase/database';
+import { departmentSubjectsService, type DepartmentSubjectsMap } from '@/services/departmentSubjectsService';
+import { fetchEmployeeDirectory, resolveEmployeeId, formatEmployeeLabel } from '@/services/employeeDirectoryService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,6 +36,7 @@ interface TeacherAssignment {
 
 interface Teacher {
   id: string;
+  employeeId: string;
   name: string;
   email: string;
   subjects: string[];
@@ -58,6 +61,8 @@ export default function TeacherAssignments() {
 
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<Array<{ id: string; name: string }>>([]);
+  const [deptSubjectsMap, setDeptSubjectsMap] = useState<DepartmentSubjectsMap>({});
 
   // Dialog Form states
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
@@ -65,30 +70,37 @@ export default function TeacherAssignments() {
   const [selectedSubject, setSelectedSubject] = useState('');
   const [selectedRole, setSelectedRole] = useState<'class_teacher' | 'subject_teacher'>('subject_teacher');
 
-  const availableSubjects = [
-    'Clinical Pathology & Hematology',
-    'Dialysis Principles & Water Treatment',
-    'Radiographic Techniques & Imaging',
-    'Cardiac Anatomy & Physiology',
-    'Operation Theatre & Sterilization',
-    'Hospital Operations & Healthcare Administration',
-    'Logistics, Warehousing & Supply Chain',
-    'Front Office & Hospitality Management',
-    'Health Informatics & Medical Records',
-    'Pharmacology & Patient Safety',
-    'Clinical Biochemistry',
-    'Microbiology & Infection Control',
-    'Anatomy & Physiology'
-  ];
+  const availableSubjects = useMemo(() => {
+    const selectedCls = classes.find((c) => c.id === selectedClassId);
+    if (selectedCls) {
+      const matchedDept = departmentsList.find((d) =>
+        selectedCls.name.toLowerCase().includes(d.name.toLowerCase()) ||
+        d.name.toLowerCase().includes(selectedCls.name.toLowerCase())
+      );
+      if (matchedDept && Array.isArray(deptSubjectsMap[matchedDept.id])) {
+        return deptSubjectsMap[matchedDept.id];
+      }
+    }
+    return Array.from(new Set(Object.values(deptSubjectsMap).flat())).filter(Boolean);
+  }, [classes, selectedClassId, departmentsList, deptSubjectsMap]);
 
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [profiles, timetables, students] = await Promise.all([
+      const [profiles, timetables, students, deptsRes, secsRes, subjMap, empDirectory] = await Promise.all([
         db.getAllProfiles(),
         db.getTimetables(),
         db.getStudentsByClass(),
+        supabase.from('departments').select('id, name'),
+        supabase.from('sections').select('department_id, name, assigned_teacher_name'),
+        departmentSubjectsService.getAll(),
+        fetchEmployeeDirectory({ roles: ['teacher', 'hod', 'principal'] }).catch(() => []),
       ]);
+      const empIdByUserId = new Map(empDirectory.map((e) => [e.id, e.employeeId]));
+      const depts = deptsRes.data || [];
+      const secs = secsRes.data || [];
+      setDepartmentsList(depts);
+      setDeptSubjectsMap(subjMap);
 
       const teacherProfiles = profiles.filter(p => p.role === 'teacher');
       const academicClasses = getAllAcademicClasses();
@@ -142,8 +154,8 @@ export default function TeacherAssignments() {
         });
 
         const distinctSubjects = Array.from(new Set([
-          tp.department,
-          ...slots.map(s => s.subject).filter(Boolean)
+          ...slots.map(s => s.subject).filter(Boolean),
+          ...((depts.find((d: any) => tp.department && d.name.toLowerCase() === tp.department.toLowerCase())?.id && subjMap[depts.find((d: any) => tp.department && d.name.toLowerCase() === tp.department.toLowerCase()).id]) || [])
         ])).filter(Boolean) as string[];
 
         // Calculate actual unique students enrolled in any of this teacher's classes
@@ -153,9 +165,10 @@ export default function TeacherAssignments() {
 
         return {
           id: tp.id,
+          employeeId: empIdByUserId.get(tp.id) || resolveEmployeeId(tp),
           name: tp.name || 'Faculty Member',
           email: tp.email || 'N/A',
-          subjects: distinctSubjects.length > 0 ? distinctSubjects : ['Faculty Member'],
+          subjects: distinctSubjects,
           classes: assignedClasses,
           totalStudents: totalUniqueStudents,
         };
@@ -171,7 +184,14 @@ export default function TeacherAssignments() {
           return pClasses.some(pc => pc === cName || matchesStudentClass(cName, { class_name: pc })) ||
                  cSlots.some(s => s.teacher_id === tp.id || (s.teacher_name && s.teacher_name.toLowerCase() === tp.name.toLowerCase()));
         });
-        const leadTeacher = cSlots[0]?.teacher_name || (assignedTeachers[0]?.name ?? 'Unassigned');
+        const matchedSec = secs.find((sec: any) => {
+          const d = depts.find((dd: any) => dd.id === sec.department_id);
+          return d && `${d.name} (${sec.name})`.toLowerCase() === cName.toLowerCase();
+        });
+        const classTeacherFromPrefs = teacherProfiles.find(tp =>
+          Array.isArray(tp.preferences?.class_teacher_of) && tp.preferences.class_teacher_of.includes(cName)
+        );
+        const leadTeacher = matchedSec?.assigned_teacher_name || classTeacherFromPrefs?.name || cSlots[0]?.teacher_name || (assignedTeachers[0]?.name ?? 'Unassigned');
 
         const distinctSubjectNames = Array.from(new Set(cSlots.map(s => s.subject).filter(Boolean)));
         let subjects = distinctSubjectNames.map(sub => {
@@ -324,7 +344,7 @@ export default function TeacherAssignments() {
                   <SelectContent>
                     {teachers.map(teacher => (
                       <SelectItem key={teacher.id} value={teacher.id}>
-                        {teacher.name} ({teacher.email})
+                        {formatEmployeeLabel(teacher.employeeId, teacher.name, teacher.email)}
                       </SelectItem>
                     ))}
                   </SelectContent>

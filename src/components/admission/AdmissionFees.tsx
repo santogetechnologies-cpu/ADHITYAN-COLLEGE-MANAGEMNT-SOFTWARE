@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CreditCard, CheckCircle, Clock, AlertCircle, Plus, Loader2, Download } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { admissionConfigService, type CourseFeeRule } from '@/services/admissionConfigService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { OFFICIAL_COURSES } from '@/constants/courses';
@@ -22,6 +23,7 @@ export const AdmissionFees = () => {
   const [loading, setLoading] = useState(true);
   const [fees, setFees] = useState<StudentFee[]>([]);
   const [students, setStudents] = useState<Profile[]>([]);
+  const [feeRules, setFeeRules] = useState<CourseFeeRule[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<Profile | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -30,20 +32,22 @@ export const AdmissionFees = () => {
   const [formData, setFormData] = useState({
     student_name: '',
     program: OFFICIAL_COURSES[0].name,
-    amount: 45000,
-    paid_amount: 45000,
+    amount: '' as string | number,
+    paid_amount: '' as string | number,
     payment_method: 'Online Banking',
     status: 'paid' as 'paid' | 'pending' | 'overdue'
   });
 
   const loadFees = useCallback(async () => {
     try {
-      const [feeData, studentList] = await Promise.all([
+      const [feeData, studentList, admCfg] = await Promise.all([
         db.getStudentFees(),
-        db.getAllStudents()
+        db.getAllStudents(),
+        admissionConfigService.getConfig().catch(() => null),
       ]);
       setFees(feeData || []);
       setStudents(studentList || []);
+      if (admCfg?.feeRules) setFeeRules(admCfg.feeRules);
     } catch (err) {
       console.error('Failed to load admission fees:', err);
     } finally {
@@ -53,6 +57,9 @@ export const AdmissionFees = () => {
 
   useEffect(() => {
     loadFees();
+    const onSetupUpdated = () => { void loadFees(); };
+    window.addEventListener('admission_setup_updated', onSetupUpdated);
+    return () => window.removeEventListener('admission_setup_updated', onSetupUpdated);
   }, [loadFees]);
 
   useRealtimeSubscription({ table: 'student_fees', onChange: loadFees, onReconnect: loadFees });
@@ -60,6 +67,12 @@ export const AdmissionFees = () => {
   const handleRecordPayment = async () => {
     if (!selectedStudent) {
       toast({ title: 'Validation Error', description: 'Please select an enrolled student by Student ID or name.', variant: 'destructive' });
+      return;
+    }
+    const parsedTotal = Number(formData.amount);
+    const parsedPaid = formData.paid_amount === '' ? 0 : Number(formData.paid_amount);
+    if (!Number.isFinite(parsedTotal) || parsedTotal <= 0 || !Number.isFinite(parsedPaid) || parsedPaid < 0) {
+      toast({ title: 'Validation Error', description: 'Enter valid positive fee and paid amounts.', variant: 'destructive' });
       return;
     }
 
@@ -70,8 +83,8 @@ export const AdmissionFees = () => {
         student_name: selectedStudent.name,
         class_name: selectedStudent.class_name || selectedStudent.department || formData.program,
         term: 'Admission & 1st Year Tuition',
-        total_due: Number(formData.amount) || 0,
-        paid_amount: Number(formData.paid_amount) || 0,
+        total_due: parsedTotal,
+        paid_amount: parsedPaid,
         due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         status: formData.status
       });
@@ -85,9 +98,9 @@ export const AdmissionFees = () => {
         setSelectedStudent(null);
         setFormData({
           student_name: '',
-          program: OFFICIAL_COURSES[0].name,
-          amount: 45000,
-          paid_amount: 45000,
+          program: coursesList[0]?.name || OFFICIAL_COURSES[0].name,
+          amount: '',
+          paid_amount: '',
           payment_method: 'Online Banking',
           status: 'paid'
         });
@@ -242,12 +255,16 @@ export const AdmissionFees = () => {
               <Select
                 value={formData.program}
                 onValueChange={(val) => {
+                  const rule = feeRules.find(r => r.courseName.toLowerCase() === val.toLowerCase());
                   const match = coursesList.find(c => c.name === val) || OFFICIAL_COURSES.find(c => c.name === val);
-                  setFormData({ 
-                    ...formData, 
+                  const resolvedAmount = rule
+                    ? rule.applicationFee + rule.tuitionFee + rule.admissionFee + rule.labFee
+                    : (match ? match.tuitionFee : '');
+                  setFormData({
+                    ...formData,
                     program: val,
-                    amount: match ? match.tuitionFee : 45000,
-                    paid_amount: match ? match.tuitionFee : 45000
+                    amount: resolvedAmount,
+                    paid_amount: resolvedAmount
                   });
                 }}
               >
@@ -265,8 +282,9 @@ export const AdmissionFees = () => {
                 <Input
                   id="f-amt"
                   type="number"
+                  placeholder="Enter total fee"
                   value={formData.amount}
-                  onChange={(e) => setFormData({ ...formData, amount: Number(e.target.value) || 0 })}
+                  onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                 />
               </div>
               <div className="space-y-1">
@@ -274,8 +292,9 @@ export const AdmissionFees = () => {
                 <Input
                   id="f-paid"
                   type="number"
+                  placeholder="Enter paid amount"
                   value={formData.paid_amount}
-                  onChange={(e) => setFormData({ ...formData, paid_amount: Number(e.target.value) || 0 })}
+                  onChange={(e) => setFormData({ ...formData, paid_amount: e.target.value })}
                 />
               </div>
             </div>

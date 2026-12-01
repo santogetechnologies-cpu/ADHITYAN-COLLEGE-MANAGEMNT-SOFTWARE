@@ -1,22 +1,27 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { 
   User, 
   TrendingUp, 
   Calendar, 
-  Heart, 
-  MessageCircle, 
   CreditCard, 
   AlertTriangle, 
-  CheckCircle2, 
   Clock, 
   BookOpen, 
   Award, 
-  Loader2, 
   Users, 
   Receipt, 
   Bell, 
@@ -24,12 +29,14 @@ import {
   Sparkles, 
   Phone, 
   KeyRound, 
-  ChevronRight, 
-  GraduationCap,
   Bus,
-  MapPin,
   Navigation,
-  Building
+  Building,
+  Camera,
+  Settings,
+  LogOut,
+  ArrowRight,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
@@ -58,8 +65,44 @@ import { ParentSettingsView } from '@/components/parent/ParentSettingsView';
 import { ParentHostelView } from '@/components/parent/ParentHostelView';
 
 export function ParentDashboard() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [customAvatar, setCustomAvatar] = useState<string | null>(() => {
+    try {
+      return user?.id ? localStorage.getItem(`parent_avatar_${user.id}`) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : null;
+      if (result) {
+        setCustomAvatar(result);
+        try {
+          if (user?.id) localStorage.setItem(`parent_avatar_${user.id}`, result);
+        } catch {
+          // Ignore storage quota errors
+        }
+        toast({ title: 'Profile photo updated', description: 'Your parent avatar has been saved.' });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const parentInitials = (user?.name || 'Parent')
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   // Navigation tab state (16 comprehensive views)
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -175,273 +218,477 @@ export function ParentDashboard() {
   useRealtimeSubscription({ table: 'student_fees', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
   useRealtimeSubscription({ table: 'assignments', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
 
-  // NAVIGATION ITEMS CONFIGURATION
+  // STREAMLINED NAVIGATION ITEMS CONFIGURATION
   const NAV_TABS = [
     { id: 'dashboard', label: 'Parent Dashboard', icon: Sparkles },
     { id: 'my_children', label: `My Children (${linkedChildren.length})`, icon: Users },
-    { id: 'profile', label: 'Ward Profile', icon: User },
-    { id: 'attendance', label: 'Attendance Log', icon: Calendar },
-    { id: 'results', label: 'Academic Results', icon: Award },
-    { id: 'analytics', label: 'Performance Analytics', icon: TrendingUp },
+    { id: 'attendance', label: 'Attendance', icon: Calendar },
+    { id: 'results', label: 'Results', icon: Award },
     { id: 'timetable', label: 'Class Timetable', icon: Clock },
-    { id: 'exams', label: 'Exam Schedules', icon: FileText },
     { id: 'hall_tickets', label: 'Hall Tickets', icon: Receipt },
-    { id: 'marks', label: 'Examination Marks', icon: BookOpen },
-    { id: 'fees', label: 'Fees & Receipts', icon: CreditCard },
-    { id: 'transit', label: 'Ward Transit & Bus', icon: Bus },
     { id: 'assignments', label: 'Assignments', icon: BookOpen },
+    { id: 'fees', label: 'Academic Fees', icon: CreditCard },
+    { id: 'transit', label: 'Transit', icon: Bus },
     { id: 'hostel', label: 'Hostel', icon: Building },
-    { id: 'announcements', label: 'Announcements', icon: Bell },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'contact', label: 'Contact College', icon: Phone },
-    { id: 'settings', label: 'Change Password', icon: KeyRound },
+    { id: 'contact', label: 'Contact HOD', icon: Phone },
   ];
+
+  const getInitials = (name?: string) =>
+    (name || 'W')
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+
+  const renderTopNavbar = () => (
+    <header className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-xl border-b border-slate-200">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        {/* Left: Logo + Clean Text Links */}
+        <div className="flex items-center gap-6 min-w-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
+          >
+            <img
+              src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
+              alt="College Logo"
+              className="h-9 w-9 rounded-xl object-contain bg-slate-50 p-1 border border-slate-200 shadow-2xs"
+            />
+            <span className="font-bold text-slate-900 text-sm tracking-tight hidden sm:inline">
+              Adithyan ERP
+            </span>
+          </button>
+
+          <nav className="hidden md:flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className={`text-sm font-semibold transition-colors cursor-pointer ${
+                activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Parent Portal
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('transit')}
+              className={`text-sm font-semibold transition-colors cursor-pointer ${
+                activeTab === 'transit' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Track Transit
+            </button>
+            <Link
+              to="/report-concern"
+              className="text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+            >
+              Report Concern
+            </Link>
+          </nav>
+        </div>
+
+        {/* Right: Notification Bell (red dot), Settings icon, User Profile Initials + Upload */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setActiveTab('notifications')}
+            className="relative h-9 w-9 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            aria-label="Notifications"
+          >
+            <Bell className="h-4 w-4" />
+            <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setActiveTab('settings')}
+            className="h-9 w-9 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            aria-label="Settings"
+          >
+            <Settings className="h-4 w-4" />
+          </Button>
+
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleAvatarUpload}
+            className="hidden"
+          />
+
+          <div className="flex items-center gap-2 pl-1">
+            {/* Circular Initials Avatar with Hover Camera Upload */}
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              title="Upload profile picture"
+              className="group relative h-9 w-9 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-sm ring-2 ring-white shrink-0 cursor-pointer"
+            >
+              {customAvatar ? (
+                <img src={customAvatar} alt={user?.name || 'Parent'} className="h-full w-full object-cover" />
+              ) : (
+                <span>{parentInitials}</span>
+              )}
+              <span className="absolute inset-0 bg-slate-900/55 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                <Camera className="h-3.5 w-3.5 text-white" />
+              </span>
+            </button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="h-9 px-2 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center gap-1.5"
+                >
+                  <span className="hidden sm:inline text-xs font-semibold text-slate-900 max-w-[110px] truncate">
+                    {user?.name || 'Parent'}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 rounded-2xl border-slate-200 bg-white p-1.5 shadow-xl">
+                <DropdownMenuLabel className="px-2.5 py-2">
+                  <p className="text-xs font-bold text-slate-900 truncate">{user?.name || 'Parent'}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{user?.email || user?.login_id}</p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setActiveTab('profile')} className="text-xs rounded-xl cursor-pointer">
+                  <User className="h-3.5 w-3.5 mr-2 text-slate-500" />
+                  Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => avatarInputRef.current?.click()} className="text-xs rounded-xl cursor-pointer">
+                  <Camera className="h-3.5 w-3.5 mr-2 text-slate-500" />
+                  Upload Photo
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setActiveTab('settings')} className="text-xs rounded-xl cursor-pointer">
+                  <KeyRound className="h-3.5 w-3.5 mr-2 text-slate-500" />
+                  Change Password
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => {
+                    logout();
+                    navigate('/');
+                  }}
+                  className="text-xs rounded-xl cursor-pointer text-rose-600 focus:text-rose-700 focus:bg-rose-50"
+                >
+                  <LogOut className="h-3.5 w-3.5 mr-2" />
+                  Logout
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
 
   // STATE: NO CHILDREN LINKED
   if (!loading && linkedChildren.length === 0) {
     return (
-      <div className="space-y-6">
-        <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-purple-800 text-white rounded-3xl p-6 sm:p-8 shadow-md">
-          <div className="flex items-center space-x-4">
-            <div className="w-16 h-16 rounded-2xl bg-white/15 border-2 border-white/30 flex items-center justify-center shadow-lg shrink-0">
-              <Users className="w-8 h-8 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold">Welcome, {user?.name || 'Parent'}</h1>
-              <p className="opacity-90 text-sm font-mono pt-0.5">Parent ID: {user?.login_id || '—'}</p>
+      <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
+        {renderTopNavbar()}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
+            <div className="flex items-center space-x-4">
+              <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                <Users className="w-7 h-7 text-white" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-extrabold tracking-tight">Welcome back, {user?.name || 'Parent'}</h1>
+                <p className="text-blue-100 text-xs font-mono pt-1">Parent ID: {user?.login_id || '—'}</p>
+              </div>
             </div>
           </div>
-        </div>
 
-        <Card className="rounded-2xl border-border shadow-sm">
-          <CardHeader>
-            <div className="flex items-center space-x-2">
-              <AlertTriangle className="w-6 h-6 text-amber-500" />
-              <CardTitle>No Linked Student Account Found</CardTitle>
-            </div>
-            <CardDescription>
-              Your parent account is verified, but currently has no enrolled student records linked to your Parent ID.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <p className="text-muted-foreground leading-relaxed">
-              In accordance with institutional security policies, student and parent accounts are linked exclusively by authorized Administrators and Receptionists during admission confirmation.
-            </p>
-            <p className="text-muted-foreground">
-              Please contact the College Reception Desk with your <strong>Parent ID: {user?.login_id || '—'}</strong> and your child's <strong>Student ID</strong> to link your accounts.
-            </p>
-            <div className="pt-2">
-              <Button onClick={() => setActiveTab('contact')} variant="outline" className="border-blue-300 text-blue-700">
-                <Phone className="w-4 h-4 mr-2" /> Contact Reception Desk
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+          <Card className="bg-white border border-slate-200 rounded-2xl shadow-sm">
+            <CardHeader>
+              <div className="flex items-center space-x-2">
+                <AlertTriangle className="w-6 h-6 text-amber-500" />
+                <CardTitle>No Linked Student Account Found</CardTitle>
+              </div>
+              <CardDescription>
+                Your parent account is verified, but currently has no enrolled student records linked to your Parent ID.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              <p className="text-slate-500 leading-relaxed">
+                In accordance with institutional security policies, student and parent accounts are linked exclusively by authorized Administrators and Receptionists during admission confirmation.
+              </p>
+              <p className="text-slate-500">
+                Please contact the College Reception Desk with your <strong>Parent ID: {user?.login_id || '—'}</strong> and your child's <strong>Student ID</strong> to link your accounts.
+              </p>
+              <div className="pt-2">
+                <Button onClick={() => setActiveTab('contact')} variant="outline" className="border-blue-200 text-blue-700 rounded-xl">
+                  <Phone className="w-4 h-4 mr-2" /> Contact Reception Desk
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* PARENT PORTAL HEADER WITH DEDICATED CHILD SWITCHER */}
-      <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-purple-800 text-white rounded-3xl p-5 sm:p-6 shadow-md">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/30 flex items-center justify-center shrink-0 shadow-inner">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold">Welcome, {user?.name || 'Parent'}</h1>
-                <Badge className="bg-white/20 text-white border-white/30 text-[10px] font-mono">
+    <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
+      {renderTopNavbar()}
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* HERO SECTION (Deep Blue to Indigo Banner + Ward Selector Card) */}
+        <section className="relative overflow-hidden bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
+          <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  Welcome back, {user?.name || 'Parent'}
+                </h1>
+                <Badge className="bg-white/15 text-white border border-white/25 text-[11px] font-mono">
                   {user?.login_id || '—'}
                 </Badge>
               </div>
-              <p className="text-xs text-white/80 pt-0.5">
-                Monitoring Ward: <strong className="text-white underline">{activeChild?.name}</strong> ({activeChild?.student_id || activeChild?.roll_number || 'STU-ID'})
+              <p className="text-sm text-blue-100">
+                Monitoring academic progress, attendance, and campus updates for{' '}
+                <span className="font-semibold text-white">{activeChild?.name || 'your ward'}</span>.
               </p>
             </div>
-          </div>
 
-          {/* Child Switcher Component */}
-          <div className="self-start lg:self-auto">
-            <ParentChildSwitcher
-              childrenList={linkedChildren}
-              selectedChildId={selectedChildId}
-              onSelectChild={(childId) => {
-                setSelectedChildId(childId);
-                toast({
-                  title: 'Ward Switched',
-                  description: `Switched portal view to ${linkedChildren.find(c => c.student.id === childId)?.student.name}.`,
-                });
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* HORIZONTAL PAGE NAVIGATION TABS */}
-      <div className="overflow-x-auto pb-1 scrollbar-none">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/60 rounded-2xl border border-border w-max min-w-full">
-          {NAV_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-
-            return (
-              <Button
-                key={tab.id}
-                size="sm"
-                variant={isActive ? 'default' : 'ghost'}
-                onClick={() => setActiveTab(tab.id)}
-                className={`text-xs h-8 px-3 rounded-xl font-medium shrink-0 transition-smooth ${
-                  isActive ? 'bg-[#1D61E7] text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 mr-1.5" />
-                {tab.label}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* TAB CONTENT RENDERING */}
-      {activeTab === 'dashboard' && (
-        <div className="space-y-6">
-          {/* Active Ward Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-blue-50/70 border border-blue-100 dark:bg-blue-950/20 dark:border-blue-900/50">
-            <div className="flex items-center gap-3">
-              <img
-                src={activeChild?.avatar_url || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face"}
-                alt={activeChild?.name}
-                className="w-12 h-12 rounded-xl object-cover border-2 border-white shadow-xs"
-              />
-              <div>
-                <h3 className="font-bold text-foreground text-sm flex items-center gap-2">
-                  <span>{activeChild?.name}</span>
-                  <Badge className="bg-[#1D61E7] text-white text-[10px] font-mono">
-                    {activeChild?.student_id || activeChild?.roll_number || 'STU-ID'}
-                  </Badge>
-                </h3>
-                <p className="text-xs text-muted-foreground pt-0.5">
-                  {activeChild?.department} • {activeChild?.class_name || 'Semester 1'} ({activeRelationship})
+            {/* Right Side: Ward Selector Glass Card */}
+            <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3.5 flex items-center justify-between gap-4 shrink-0">
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">
+                  Active Ward
+                </p>
+                <p className="text-sm font-bold text-white truncate">
+                  {activeChild?.name || 'Select Ward'}
+                </p>
+                <p className="text-[11px] text-blue-100 truncate">
+                  {activeChild?.student_id || activeChild?.roll_number || 'STU-ID'}
                 </p>
               </div>
+              <ParentChildSwitcher
+                childrenList={linkedChildren}
+                selectedChildId={selectedChildId}
+                onSelectChild={(childId) => {
+                  setSelectedChildId(childId);
+                  toast({
+                    title: 'Ward Switched',
+                    description: `Switched portal view to ${linkedChildren.find(c => c.student.id === childId)?.student.name}.`,
+                  });
+                }}
+              />
             </div>
-
-            {linkedChildren.length > 1 && (
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => setActiveTab('my_children')}
-                className="text-xs border-blue-200 text-blue-700 hover:bg-blue-100"
-              >
-                <Users className="w-3.5 h-3.5 mr-1.5" /> View All {linkedChildren.length} Children
-              </Button>
-            )}
           </div>
+        </section>
 
-          {/* Quick Metrics Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Card 
-              className="rounded-2xl border-border shadow-xs hover:border-blue-300 transition-colors cursor-pointer"
-              onClick={() => setActiveTab('attendance')}
-            >
-              <CardContent className="p-4 space-y-1">
-                <span className="text-xs text-muted-foreground font-medium flex items-center justify-between">
-                  <span>Attendance</span>
-                  <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                </span>
-                <div className="text-2xl font-bold text-foreground">{attendanceRate}%</div>
-                <Progress value={attendanceRate} className="h-1.5 mt-1" />
-              </CardContent>
-            </Card>
+        {/* HORIZONTAL PILL TABS (Scrollable, hidden scrollbar) */}
+        <div className="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1.5 p-1.5 bg-white border border-slate-200 rounded-2xl shadow-sm w-max min-w-full">
+            {NAV_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
 
-            <Card 
-              className="rounded-2xl border-border shadow-xs hover:border-emerald-300 transition-colors cursor-pointer"
-              onClick={() => setActiveTab('results')}
-            >
-              <CardContent className="p-4 space-y-1">
-                <span className="text-xs text-muted-foreground font-medium flex items-center justify-between">
-                  <span>Exam Results</span>
-                  <Award className="w-3.5 h-3.5 text-emerald-600" />
-                </span>
-                <div className="text-2xl font-bold text-emerald-600">{examResults.length} Published</div>
-                <span className="text-[10px] text-muted-foreground">Semester transcript ready</span>
-              </CardContent>
-            </Card>
-
-            <Card 
-              className="rounded-2xl border-border shadow-xs hover:border-purple-300 transition-colors cursor-pointer"
-              onClick={() => setActiveTab('exams')}
-            >
-              <CardContent className="p-4 space-y-1">
-                <span className="text-xs text-muted-foreground font-medium flex items-center justify-between">
-                  <span>Upcoming Exams</span>
-                  <FileText className="w-3.5 h-3.5 text-purple-600" />
-                </span>
-                <div className="text-2xl font-bold text-purple-600">{upcomingExamsCount} Sessions</div>
-                <span className="text-[10px] text-muted-foreground">Official schedule confirmed</span>
-              </CardContent>
-            </Card>
-
-            <Card 
-              className="rounded-2xl border-border shadow-xs hover:border-amber-300 transition-colors cursor-pointer"
-              onClick={() => setActiveTab('fees')}
-            >
-              <CardContent className="p-4 space-y-1">
-                <span className="text-xs text-muted-foreground font-medium flex items-center justify-between">
-                  <span>Academic Fees</span>
-                  <CreditCard className="w-3.5 h-3.5 text-amber-500" />
-                </span>
-                <div className="text-2xl font-bold text-foreground font-mono">
-                  {pendingFeeAmount === 0 ? 'Settled' : `₹${pendingFeeAmount.toLocaleString('en-IN')}`}
-                </div>
-                <span className="text-[10px] text-muted-foreground">Receipts available online</span>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Quick Action Navigation Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            <Button
-              variant="outline"
-              className="h-auto p-3.5 flex flex-col items-center gap-2 rounded-2xl hover:bg-accent border-border"
-              onClick={() => setActiveTab('timetable')}
-            >
-              <Clock className="w-5 h-5 text-[#1D61E7]" />
-              <span className="font-semibold text-xs">Class Timetable</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="h-auto p-3.5 flex flex-col items-center gap-2 rounded-2xl hover:bg-accent border-border"
-              onClick={() => setActiveTab('hall_tickets')}
-            >
-              <Receipt className="w-5 h-5 text-purple-600" />
-              <span className="font-semibold text-xs">Hall Ticket</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="h-auto p-3.5 flex flex-col items-center gap-2 rounded-2xl hover:bg-accent border-border"
-              onClick={() => setActiveTab('assignments')}
-            >
-              <BookOpen className="w-5 h-5 text-emerald-600" />
-              <span className="font-semibold text-xs">Assignments</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="h-auto p-3.5 flex flex-col items-center gap-2 rounded-2xl hover:bg-accent border-border"
-              onClick={() => setActiveTab('contact')}
-            >
-              <Phone className="w-5 h-5 text-amber-500" />
-              <span className="font-semibold text-xs">Contact HOD</span>
-            </Button>
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
+
+        {/* TAB CONTENT RENDERING */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+          >
+            {activeTab === 'dashboard' && (
+              <div className="space-y-6">
+                {/* Full-Width Ward Info Card */}
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-lg flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                      {activeChild?.avatar_url ? (
+                        <img src={activeChild.avatar_url} alt={activeChild.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <span>{getInitials(activeChild?.name)}</span>
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-base font-bold text-slate-900">{activeChild?.name}</h2>
+                        <Badge className="bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-mono">
+                          {activeChild?.student_id || activeChild?.roll_number || 'STU-ID'}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {activeChild?.department || 'Department'} • {activeChild?.class_name || 'Semester 1'} • {activeRelationship}
+                      </p>
+                    </div>
+                  </div>
+
+                  {linkedChildren.length > 1 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setActiveTab('my_children')}
+                      className="text-xs border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl self-start sm:self-auto"
+                    >
+                      <Users className="w-3.5 h-3.5 mr-1.5" /> View All {linkedChildren.length} Children
+                    </Button>
+                  )}
+                </div>
+
+                {/* STATS ROW (Strict 4-column grid, gap-6) */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                  <motion.div
+                    whileHover={{ y: -4 }}
+                    transition={{ type: 'spring', stiffness: 350, damping: 24 }}
+                    onClick={() => setActiveTab('attendance')}
+                    className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 cursor-pointer flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500">Attendance</span>
+                      <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <Calendar className="h-4 w-4" />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-extrabold text-slate-900">{attendanceRate}%</div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 mt-2.5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-blue-600 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.max(0, attendanceRate))}%` }}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+
+                  <motion.div
+                    whileHover={{ y: -4 }}
+                    transition={{ type: 'spring', stiffness: 350, damping: 24 }}
+                    onClick={() => setActiveTab('results')}
+                    className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 cursor-pointer flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500">Exam Results</span>
+                      <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <Award className="h-4 w-4" />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-extrabold text-emerald-600">{examResults.length} Published</div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 mt-2.5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          style={{ width: examResults.length > 0 ? '100%' : '12%' }}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+
+                  <motion.div
+                    whileHover={{ y: -4 }}
+                    transition={{ type: 'spring', stiffness: 350, damping: 24 }}
+                    onClick={() => setActiveTab('exams')}
+                    className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 cursor-pointer flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500">Upcoming Exams</span>
+                      <div className="h-9 w-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-extrabold text-purple-600">{upcomingExamsCount} Sessions</div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 mt-2.5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-purple-500 transition-all duration-500"
+                          style={{ width: upcomingExamsCount > 0 ? '70%' : '10%' }}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+
+                  <motion.div
+                    whileHover={{ y: -4 }}
+                    transition={{ type: 'spring', stiffness: 350, damping: 24 }}
+                    onClick={() => setActiveTab('fees')}
+                    className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 cursor-pointer flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500">Academic Fees</span>
+                      <div className="h-9 w-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <CreditCard className="h-4 w-4" />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-extrabold text-slate-900">
+                        {pendingFeeAmount === 0 ? 'Settled' : `₹${pendingFeeAmount.toLocaleString('en-IN')}`}
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 mt-2.5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                          style={{ width: pendingFeeAmount === 0 ? '100%' : '45%' }}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                </div>
+
+                {/* QUICK ACTIONS ROW (Strict 4-column grid, gap-6) */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                  {[
+                    { id: 'timetable', label: 'Class Timetable', desc: 'Weekly schedule', icon: Clock, tint: 'bg-blue-50 text-blue-600' },
+                    { id: 'hall_tickets', label: 'Hall Ticket', desc: 'Exam admit pass', icon: Receipt, tint: 'bg-purple-50 text-purple-600' },
+                    { id: 'assignments', label: 'Assignments', desc: `${pendingAssignmentsCount} active tasks`, icon: BookOpen, tint: 'bg-emerald-50 text-emerald-600' },
+                    { id: 'contact', label: 'Contact HOD', desc: 'Department desk', icon: Phone, tint: 'bg-amber-50 text-amber-600' },
+                  ].map((action) => {
+                    const ActionIcon = action.icon;
+                    return (
+                      <motion.button
+                        key={action.id}
+                        type="button"
+                        whileHover={{ y: -3 }}
+                        onClick={() => setActiveTab(action.id)}
+                        className="group bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md p-5 flex items-center justify-between gap-3 text-left transition-shadow cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className={`h-10 w-10 rounded-xl ${action.tint} flex items-center justify-center shrink-0`}>
+                            <ActionIcon className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 truncate">{action.label}</p>
+                            <p className="text-xs text-slate-500 truncate">{action.desc}</p>
+                          </div>
+                        </div>
+                        <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-1 transition-all shrink-0" />
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
       {activeTab === 'my_children' && (
         <ParentMyChildrenView
@@ -608,6 +855,9 @@ export function ParentDashboard() {
       {activeTab === 'settings' && (
         <ParentSettingsView />
       )}
+          </motion.div>
+        </AnimatePresence>
+      </main>
     </div>
   );
 }

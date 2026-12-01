@@ -51,7 +51,7 @@ export function StudentFeesTab() {
 
   // Scholarship Application Form
   const [selectedScholarshipId, setSelectedScholarshipId] = useState<string>('');
-  const [requestedAmount, setRequestedAmount] = useState<number>(0);
+  const [requestedAmount, setRequestedAmount] = useState<string>('');
   const [remarks, setRemarks] = useState<string>('');
 
   const loadData = useCallback(async () => {
@@ -118,6 +118,12 @@ export function StudentFeesTab() {
       return;
     }
 
+    const parsedAmount = Number(requestedAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      toast({ title: 'Invalid Amount', description: 'Enter a valid concession amount greater than 0.', variant: 'destructive' });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const app = await db.submitScholarshipApplication({
@@ -128,7 +134,7 @@ export function StudentFeesTab() {
         scholarship_id: chosen.id,
         scholarship_name: chosen.scholarship_name,
         academic_year: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
-        requested_amount: Number(requestedAmount),
+        requested_amount: parsedAmount,
         sanctioned_amount: 0,
         remarks: remarks || 'Academic merit & eligibility criteria met.',
         status: 'Submitted',
@@ -141,7 +147,7 @@ export function StudentFeesTab() {
         });
         setScholarshipModalOpen(false);
         setSelectedScholarshipId('');
-        setRequestedAmount(0);
+        setRequestedAmount('');
         setRemarks('');
         loadData();
       }
@@ -363,8 +369,9 @@ export function StudentFeesTab() {
               <Label className="text-xs font-bold">Requested Concession Amount (INR)</Label>
               <Input
                 type="number"
+                placeholder="Enter amount"
                 value={requestedAmount}
-                onChange={(e) => setRequestedAmount(Number(e.target.value))}
+                onChange={(e) => setRequestedAmount(e.target.value)}
                 className="h-9 text-xs mt-1"
                 required
               />

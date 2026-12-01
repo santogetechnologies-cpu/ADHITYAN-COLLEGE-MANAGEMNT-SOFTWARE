@@ -24,12 +24,14 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { storageService } from '@/services/supabase/storage';
 import { db } from '@/services/supabase/database';
+import { resolveEmployeeId, formatEmployeeLabel } from '@/services/employeeDirectoryService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { TeacherMessage, Profile } from '@/types/database.types';
 import { ROLE_CONFIGS } from '@/config/roles';
 
 interface TeacherItem {
   id: string;
+  employeeId: string;
   name: string;
   subject: string;
 }
@@ -100,14 +102,16 @@ const MessageTeacher = () => {
           }
         });
 
-        resolvedTeachers = teacherProfiles.map(t => ({
+        resolvedTeachers = teacherProfiles.map((t: any) => ({
           id: t.id,
+          employeeId: t.employeeId || resolveEmployeeId(t),
           name: t.name,
           subject: teacherMap.get(t.id) || t.department || 'Academic Faculty',
         }));
       } else {
-        resolvedTeachers = teacherProfiles.map(t => ({
+        resolvedTeachers = teacherProfiles.map((t: any) => ({
           id: t.id,
+          employeeId: t.employeeId || resolveEmployeeId(t),
           name: t.name,
           subject: t.department || 'Academic Faculty',
         }));
@@ -316,7 +320,7 @@ const MessageTeacher = () => {
                   <SelectContent>
                     {teachers.map((teacher) => (
                       <SelectItem key={teacher.id} value={teacher.id}>
-                        {teacher.name} — {teacher.subject}
+                        {formatEmployeeLabel(teacher.employeeId, teacher.name, teacher.subject)}
                       </SelectItem>
                     ))}
                   </SelectContent>

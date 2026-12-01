@@ -14,6 +14,7 @@ import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
+import { departmentSubjectsService } from '@/services/departmentSubjectsService';
 import { useNavigate } from 'react-router-dom';
 import { 
   BookOpen, 
@@ -45,6 +46,7 @@ export default function CreateAssignment() {
   const { toast } = useToast();
 
   const [availableClasses, setAvailableClasses] = useState<{ id: string; name: string; subject: string }[]>([]);
+  const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
 
   const handleBack = () => {
     if (window.history.state?.idx > 0) {
@@ -58,23 +60,33 @@ export default function CreateAssignment() {
     async function loadDynamicClasses() {
       if (!user?.id) return;
       try {
-        const assignmentData = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
+        const [assignmentData, deptSubjects] = await Promise.all([
+          db.getTeacherAssignedClassesAndSubjects(user.id, user.name),
+          departmentSubjectsService.getSubjectsForCourse(user.department || '').catch(() => []),
+        ]);
         const classList = assignmentData.assignedClasses;
+        const mergedSubjects = Array.from(
+          new Set([...(assignmentData.assignedSubjects || []), ...(deptSubjects || [])].filter(Boolean))
+        );
+        setAvailableSubjects(mergedSubjects);
 
         if (classList.length > 0) {
           const mapped = classList.map((c, i) => ({
             id: `cls-${i}`,
             name: c,
-            subject: assignmentData.assignedSubjects[0] || user.department || 'Curriculum',
+            subject: mergedSubjects[0] || user.department || 'Curriculum',
           }));
           setAvailableClasses(mapped);
           setSelectedClasses([mapped[0].id]);
-          if (assignmentData.assignedSubjects.length > 0) {
-            setSubject(assignmentData.assignedSubjects[0]);
+          if (mergedSubjects.length > 0) {
+            setSubject(mergedSubjects[0]);
           }
         } else {
           setAvailableClasses([]);
           setSelectedClasses([]);
+          if (mergedSubjects.length > 0) {
+            setSubject(mergedSubjects[0]);
+          }
         }
       } catch (err) {
         console.warn('Load dynamic classes notice:', err);
@@ -207,14 +219,17 @@ export default function CreateAssignment() {
                       <SelectValue placeholder="Select subject" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Dialysis Principles">Dialysis Principles & Clinical Techniques</SelectItem>
-                      <SelectItem value="Clinical Pathology">Clinical Pathology & Hematology</SelectItem>
-                      <SelectItem value="Medical Imaging">Radiography & Medical Imaging</SelectItem>
-                      <SelectItem value="Cardiac Physiology">Cardiac Anatomy & Physiology</SelectItem>
-                      <SelectItem value="OT Procedures">Operation Theatre Techniques & Sterilization</SelectItem>
-                      <SelectItem value="Healthcare Systems">Hospital Systems & Quality Management</SelectItem>
-                      <SelectItem value="Clinical Biochemistry">Clinical Biochemistry</SelectItem>
-                      <SelectItem value="Microbiology">Medical Microbiology & Immunology</SelectItem>
+                      {availableSubjects.length === 0 ? (
+                        <SelectItem value="none" disabled>
+                          No Admin-assigned subjects found
+                        </SelectItem>
+                      ) : (
+                        availableSubjects.map((subj) => (
+                          <SelectItem key={subj} value={subj}>
+                            {subj}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>

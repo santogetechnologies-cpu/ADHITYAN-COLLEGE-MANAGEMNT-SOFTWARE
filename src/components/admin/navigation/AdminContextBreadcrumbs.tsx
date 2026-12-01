@@ -56,11 +56,10 @@ export function AdminContextBreadcrumbs() {
                   </NavLink>
                 ) : (
                   <span
-                    className={`truncate max-w-[160px] sm:max-w-[260px] ${
-                      isLast
-                        ? 'font-semibold text-slate-900 dark:text-slate-100'
-                        : 'font-medium text-slate-600 dark:text-slate-400'
-                    }`}
+                    className={`truncate max-w-[160px] sm:max-w-[260px] ${isLast
+                      ? 'font-semibold text-slate-900 dark:text-slate-100'
+                      : 'font-medium text-slate-600 dark:text-slate-400'
+                      }`}
                   >
                     {crumb.label}
                   </span>

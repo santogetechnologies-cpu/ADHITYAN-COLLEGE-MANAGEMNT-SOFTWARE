@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,8 @@ import { useZodForm, z } from '@/lib/forms';
 import { createMutationToast } from '@/lib/mutationToast';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/hooks/use-toast';
+import { departmentSubjectsService, type DepartmentSubjectsMap, type SemesterSubjectsMap } from '@/services/departmentSubjectsService';
+import { resolveEmployeeId, formatEmployeeLabel } from '@/services/employeeDirectoryService';
 
 const createDepartmentSchema = z.object({
   name: z.string().trim().min(3, 'Course name must be at least 3 characters'),
@@ -43,9 +45,22 @@ type EditDepartmentFormData = z.infer<typeof editDepartmentSchema>;
 export default function DepartmentManagement() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
+  const [durationFilter, setDurationFilter] = useState<string>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [departmentToDelete, setDepartmentToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deptSubjects, setDeptSubjects] = useState<DepartmentSubjectsMap>({});
+  const [semesterSubjects, setSemesterSubjects] = useState<SemesterSubjectsMap>({});
+  const [selectedYearByDept, setSelectedYearByDept] = useState<Record<string, number>>({});
+  const [selectedSemByDept, setSelectedSemByDept] = useState<Record<string, string>>({});
+  const [newSubjectByDept, setNewSubjectByDept] = useState<Record<string, string>>({});
+  const [savingSubjectsDept, setSavingSubjectsDept] = useState<string | null>(null);
+  const [assigningTeacherKey, setAssigningTeacherKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    void departmentSubjectsService.getAll().then(setDeptSubjects);
+    void departmentSubjectsService.getAllSemesterSubjects().then(setSemesterSubjects);
+  }, []);
 
   // TanStack Queries
   const {
@@ -136,31 +151,152 @@ export default function DepartmentManagement() {
     });
   };
 
-  // Section teacher assignment handler
-  const assignTeacher = async (sectionId: string, teacherName: string) => {
-    try {
-      const { error: assignError } = await supabase
-        .from('sections')
-        .update({ assigned_teacher_name: teacherName })
-        .eq('id', sectionId);
+  const getSelectedYear = (deptId: string, duration: number) =>
+    Math.min(Math.max(selectedYearByDept[deptId] || 1, 1), Math.max(duration, 1));
 
-      if (assignError) throw assignError;
+  const getSemestersForYear = (year: number) => [
+    `Semester ${2 * year - 1}`,
+    `Semester ${2 * year}`,
+  ];
+
+  const getSelectedSemester = (deptId: string, duration: number) => {
+    const yr = getSelectedYear(deptId, duration);
+    const sems = getSemestersForYear(yr);
+    const current = selectedSemByDept[deptId];
+    return current && sems.includes(current) ? current : sems[0];
+  };
+
+  // Class Teacher assignment handler (semester-specific, creates section row if missing)
+  const assignTeacherBySemester = async (
+    dept: { id: string; name: string; sections: Array<{ id: string; name: string; assignedTeacher?: string }> },
+    semesterLabel: string,
+    teacherName: string
+  ) => {
+    const key = `${dept.id}:${semesterLabel}`;
+    setAssigningTeacherKey(key);
+    try {
+      const existingSection = dept.sections.find(
+        (s) => s.name.trim().toLowerCase() === semesterLabel.toLowerCase()
+      );
+
+      if (existingSection) {
+        const { error: assignError } = await supabase
+          .from('sections')
+          .update({ assigned_teacher_name: teacherName })
+          .eq('id', existingSection.id);
+        if (assignError) throw assignError;
+      } else {
+        const { error: insertError } = await supabase
+          .from('sections')
+          .insert({
+            department_id: dept.id,
+            name: semesterLabel,
+            assigned_teacher_name: teacherName,
+            capacity: 60,
+          });
+        if (insertError) throw insertError;
+      }
+
+      // Designate teacher as Class Teacher in their Supabase profile preferences
+      const matchedTeacher = teachers.find((t) => t.name === teacherName);
+      if (matchedTeacher) {
+        const classLabel = `${dept.name} (${semesterLabel})`;
+        const existingPrefs = (matchedTeacher.preferences && typeof matchedTeacher.preferences === 'object')
+          ? (matchedTeacher.preferences as Record<string, any>)
+          : {};
+        const prevClasses: string[] = Array.isArray(existingPrefs.assigned_classes) ? existingPrefs.assigned_classes : [];
+        const prevClassTeacherOf: string[] = Array.isArray(existingPrefs.class_teacher_of) ? existingPrefs.class_teacher_of : [];
+        await (supabase.from('profiles') as any)
+          .update({
+            department: matchedTeacher.department || dept.name,
+            class_name: matchedTeacher.class_name || classLabel,
+            preferences: {
+              ...existingPrefs,
+              role_designation: 'Class Teacher',
+              assigned_classes: Array.from(new Set([...prevClasses, classLabel])),
+              class_teacher_of: Array.from(new Set([...prevClassTeacherOf, classLabel])),
+            },
+          })
+          .eq('id', matchedTeacher.id);
+      }
 
       toast({
-        title: 'Faculty Assigned',
-        description: `${teacherName} assigned to section.`,
+        title: 'Class Teacher Assigned',
+        description: `${teacherName} designated as Class Teacher for ${dept.name} (${semesterLabel}).`,
       });
       refetch();
     } catch (err: any) {
       toast({
         title: 'Assignment Failed',
-        description: err.message || 'Unable to update faculty assignment',
+        description: err.message || 'Unable to update Class Teacher assignment',
         variant: 'destructive',
       });
+    } finally {
+      setAssigningTeacherKey(null);
     }
   };
 
-  const totalSections = departments.reduce((sum, d) => sum + d.sections.length, 0);
+  const handleAddSubject = async (deptId: string, duration: number) => {
+    const raw = (newSubjectByDept[deptId] || '').trim();
+    if (!raw) return;
+    const semLabel = getSelectedSemester(deptId, duration);
+    const deptSemMap = semesterSubjects[deptId] || {};
+    const currentSemSubjects = deptSemMap[semLabel] || [];
+    if (currentSemSubjects.some((s) => s.toLowerCase() === raw.toLowerCase())) {
+      toast({ title: 'Subject already assigned to this semester', variant: 'destructive' });
+      return;
+    }
+    const nextSemMap: SemesterSubjectsMap = {
+      ...semesterSubjects,
+      [deptId]: {
+        ...deptSemMap,
+        [semLabel]: [...currentSemSubjects, raw],
+      },
+    };
+    setSavingSubjectsDept(deptId);
+    try {
+      await departmentSubjectsService.saveAllSemesterSubjects(nextSemMap);
+      setSemesterSubjects(nextSemMap);
+      const updatedFlat = await departmentSubjectsService.getAll();
+      setDeptSubjects(updatedFlat);
+      setNewSubjectByDept((prev) => ({ ...prev, [deptId]: '' }));
+      toast({ title: 'Subject Assigned', description: `"${raw}" saved to ${semLabel} in Supabase.` });
+    } catch (err: any) {
+      toast({ title: 'Failed to save subject', description: err?.message || 'Permission or network error', variant: 'destructive' });
+    } finally {
+      setSavingSubjectsDept(null);
+    }
+  };
+
+  const handleRemoveSubject = async (deptId: string, semesterLabel: string, subject: string) => {
+    const deptSemMap = semesterSubjects[deptId] || {};
+    const currentSemSubjects = deptSemMap[semesterLabel] || [];
+    const nextSemMap: SemesterSubjectsMap = {
+      ...semesterSubjects,
+      [deptId]: {
+        ...deptSemMap,
+        [semesterLabel]: currentSemSubjects.filter((s) => s !== subject),
+      },
+    };
+    setSavingSubjectsDept(deptId);
+    try {
+      await departmentSubjectsService.saveAllSemesterSubjects(nextSemMap);
+      setSemesterSubjects(nextSemMap);
+      const updatedFlat = await departmentSubjectsService.getAll();
+      setDeptSubjects(updatedFlat);
+      toast({ title: 'Subject Removed', description: `"${subject}" removed from ${semesterLabel}.` });
+    } catch (err: any) {
+      toast({ title: 'Failed to remove subject', description: err?.message, variant: 'destructive' });
+    } finally {
+      setSavingSubjectsDept(null);
+    }
+  };
+
+  const filteredDepartments = departments.filter(
+    (d) => durationFilter === 'all' || String(d.duration) === durationFilter
+  );
+
+  const totalSections = departments.reduce((sum, d) => sum + Math.max(d.sections.length, d.duration * 2), 0);
   const assignedCount = departments.reduce((sum, d) => sum + d.sections.filter(s => !!s.assignedTeacher).length, 0);
 
   return (
@@ -246,7 +382,7 @@ export default function DepartmentManagement() {
                 </div>
 
                 <div className="space-y-1">
-                  <Label htmlFor="create-sections">Initial Sections</Label>
+                  <Label htmlFor="create-sections">Semester</Label>
                   <Select 
                     value={createForm.watch('sectionsCount').toString()} 
                     onValueChange={(value) => createForm.setValue('sectionsCount', parseInt(value))}
@@ -256,7 +392,7 @@ export default function DepartmentManagement() {
                     </SelectTrigger>
                     <SelectContent>
                       {Array.from({ length: 6 }, (_, i) => i + 1).map(count => (
-                        <SelectItem key={count} value={count.toString()}>{count} Section{count > 1 ? 's' : ''}</SelectItem>
+                        <SelectItem key={count} value={count.toString()}>{count} Semester{count > 1 ? 's' : ''}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -285,7 +421,7 @@ export default function DepartmentManagement() {
         <Card>
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground font-medium">Active Sections</p>
+              <p className="text-xs text-muted-foreground font-medium">Active Semesters</p>
               <p className="text-2xl font-bold">{isLoading ? '…' : totalSections}</p>
             </div>
             <BookOpen className="w-8 h-8 text-blue-600 opacity-80" />
@@ -313,9 +449,9 @@ export default function DepartmentManagement() {
         </Card>
       </div>
 
-      {/* Search Filter Bar */}
-      <div className="flex items-center gap-2 max-w-md">
-        <div className="relative flex-1">
+      {/* Search & Duration Filter Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchTerm}
@@ -332,6 +468,18 @@ export default function DepartmentManagement() {
             </button>
           )}
         </div>
+        <Select value={durationFilter} onValueChange={setDurationFilter}>
+          <SelectTrigger className="w-full sm:w-44">
+            <SelectValue placeholder="Filter by Duration" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Durations</SelectItem>
+            <SelectItem value="1">1 Year (2 Semesters)</SelectItem>
+            <SelectItem value="2">2 Years (4 Semesters)</SelectItem>
+            <SelectItem value="3">3 Years (6 Semesters)</SelectItem>
+            <SelectItem value="4">4 Years (8 Semesters)</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Standardized DataState Wrapper */}
@@ -339,106 +487,301 @@ export default function DepartmentManagement() {
         isLoading={isLoading}
         isError={isError}
         error={error}
-        isEmpty={departments.length === 0}
+        isEmpty={filteredDepartments.length === 0}
         onRetry={() => refetch()}
-        emptyTitle={searchTerm ? 'No matching departments' : 'No departments configured'}
-        emptyDescription={searchTerm ? `No courses matching "${searchTerm}" were found in the database.` : 'Click "Add Department" to register college programs.'}
+        emptyTitle={searchTerm || durationFilter !== 'all' ? 'No matching departments' : 'No departments configured'}
+        emptyDescription={searchTerm || durationFilter !== 'all' ? 'No courses matching your current search/filter criteria were found.' : 'Click "Add Department" to register college programs.'}
         emptyAction={{
           label: 'Add Department',
           onClick: () => setIsCreateOpen(true),
         }}
       >
-        <div className="grid gap-6">
-          {departments.map((department) => (
-            <Card key={department.id} className="shadow-sm">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <Building className="w-6 h-6 text-primary" />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <CardTitle className="text-lg">{department.name}</CardTitle>
-                        {department.code && (
-                          <Badge variant="outline" className="font-mono text-[10px]">
-                            {department.code}
-                          </Badge>
-                        )}
+        <div className="space-y-6">
+          {filteredDepartments.map((department) => {
+            const durationYears = Math.max(department.duration || 1, 1);
+            const selectedYear = getSelectedYear(department.id, durationYears);
+            const semestersForSelectedYear = getSemestersForYear(selectedYear);
+            const selectedSemester = getSelectedSemester(department.id, durationYears);
+            const activeSection = department.sections.find(
+              (s) => s.name.trim().toLowerCase() === selectedSemester.toLowerCase()
+            );
+            const yearGridCols =
+              durationYears === 1
+                ? 'grid-cols-1'
+                : durationYears === 2
+                  ? 'grid-cols-1 md:grid-cols-2'
+                  : durationYears === 3
+                    ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+                    : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4';
+
+            return (
+              <Card key={department.id} className="shadow-sm overflow-hidden">
+                <CardHeader className="pb-4 border-b bg-muted/20">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center space-x-3">
+                      <Building className="w-6 h-6 text-primary shrink-0" />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CardTitle className="text-lg">{department.name}</CardTitle>
+                          {department.code && (
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              {department.code}
+                            </Badge>
+                          )}
+                        </div>
+                        <CardDescription className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
+                          <span className="flex items-center space-x-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{durationYears} Year{durationYears > 1 ? 's' : ''}</span>
+                          </span>
+                          <span className="flex items-center space-x-1">
+                            <BookOpen className="w-3.5 h-3.5" />
+                            <span>{durationYears * 2} Semesters</span>
+                          </span>
+                        </CardDescription>
                       </div>
-                      <CardDescription className="flex items-center space-x-4 mt-1">
-                        <span className="flex items-center space-x-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>{department.duration} Year{department.duration > 1 ? 's' : ''}</span>
-                        </span>
-                        <span className="flex items-center space-x-1">
-                          <Users className="w-3.5 h-3.5" />
-                          <span>{department.sections.length} Section{department.sections.length > 1 ? 's' : ''}</span>
-                        </span>
-                      </CardDescription>
+                    </div>
+                    <div className="flex space-x-2 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          editForm.reset({
+                            id: department.id,
+                            name: department.name,
+                            duration: department.duration,
+                            code: department.code || '',
+                          });
+                          setIsEditOpen(true);
+                        }}
+                        title="Edit Department"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDepartmentToDelete({ id: department.id, name: department.name })}
+                        title="Delete Department"
+                      >
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex space-x-2">
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => {
-                        editForm.reset({
-                          id: department.id,
-                          name: department.name,
-                          duration: department.duration,
-                          code: department.code || '',
-                        });
-                        setIsEditOpen(true);
-                      }}
-                      title="Edit Department"
-                    >
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => setDepartmentToDelete({ id: department.id, name: department.name })}
-                      title="Delete Department"
-                    >
-                      <Trash2 className="w-4 h-4 text-destructive" />
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <h4 className="font-medium text-xs text-muted-foreground uppercase tracking-wider">Sections & Faculty</h4>
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {department.sections.map((section) => (
-                      <div key={section.id} className="border rounded-lg p-3.5 space-y-2.5 bg-card text-xs">
-                        <div className="flex items-center justify-between">
-                          <div className="font-semibold text-sm">{section.name}</div>
-                          <Badge variant="secondary" className="text-[10px]">
-                            {section.currentStudents}/{section.capacity} Students
-                          </Badge>
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label className="text-[11px] text-muted-foreground">Assigned Teacher</Label>
-                          <Select 
-                            value={section.assignedTeacher || ''} 
-                            onValueChange={(teacherName) => assignTeacher(section.id, teacherName)}
-                          >
-                            <SelectTrigger className="h-8 text-xs">
-                              <SelectValue placeholder="Select teacher..." />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {teachers.map(teacher => (
-                                <SelectItem key={teacher.id} value={teacher.name}>{teacher.name}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
+                </CardHeader>
+
+                <CardContent className="p-4 sm:p-5 space-y-5">
+                  {/* Year & Semester Assignment Toolbar */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-lg bg-muted/40 border">
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium text-muted-foreground">1. Select Year</Label>
+                      <Select
+                        value={String(selectedYear)}
+                        onValueChange={(val) => {
+                          const yr = Number(val);
+                          setSelectedYearByDept((prev) => ({ ...prev, [department.id]: yr }));
+                          setSelectedSemByDept((prev) => ({ ...prev, [department.id]: `Semester ${2 * yr - 1}` }));
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs bg-background">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Array.from({ length: durationYears }, (_, idx) => idx + 1).map((yr) => (
+                            <SelectItem key={yr} value={String(yr)}>
+                              Year {yr}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium text-muted-foreground">2. Select Semester</Label>
+                      <Select
+                        value={selectedSemester}
+                        onValueChange={(val) =>
+                          setSelectedSemByDept((prev) => ({ ...prev, [department.id]: val }))
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs bg-background">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {semestersForSelectedYear.map((sem) => (
+                            <SelectItem key={sem} value={sem}>
+                              {sem}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium text-muted-foreground">
+                        3. Class Teacher ({selectedSemester})
+                      </Label>
+                      <Select
+                        disabled={assigningTeacherKey === `${department.id}:${selectedSemester}`}
+                        value={activeSection?.assignedTeacher || ''}
+                        onValueChange={(teacherName) =>
+                          assignTeacherBySemester(department, selectedSemester, teacherName)
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs bg-background">
+                          <SelectValue placeholder="Assign Class Teacher..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teachers.map((teacher) => (
+                            <SelectItem key={teacher.id} value={teacher.name}>
+                              {formatEmployeeLabel(resolveEmployeeId(teacher), teacher.name)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium text-muted-foreground">
+                        4. Add Subject ({selectedSemester})
+                      </Label>
+                      <div className="flex gap-1.5">
+                        <Input
+                          value={newSubjectByDept[department.id] || ''}
+                          onChange={(e) =>
+                            setNewSubjectByDept((prev) => ({ ...prev, [department.id]: e.target.value }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleAddSubject(department.id, durationYears);
+                            }
+                          }}
+                          placeholder={`Subject for ${selectedSemester}...`}
+                          className="h-8 text-xs bg-background"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={
+                            savingSubjectsDept === department.id ||
+                            !(newSubjectByDept[department.id] || '').trim()
+                          }
+                          onClick={() => handleAddSubject(department.id, durationYears)}
+                          className="h-8 text-xs px-2.5 shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5 mr-1" />
+                          Add
+                        </Button>
                       </div>
-                    ))}
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+
+                  {/* Separate Year Columns (2 Semesters per Year) */}
+                  <div className={`grid ${yearGridCols} gap-4`}>
+                    {Array.from({ length: durationYears }, (_, idx) => idx + 1).map((yr) => {
+                      const yearSemesters = getSemestersForYear(yr);
+                      return (
+                        <div key={yr} className="border rounded-lg bg-card flex flex-col overflow-hidden">
+                          <div className="px-3.5 py-2 bg-muted/50 border-b flex items-center justify-between">
+                            <span className="font-semibold text-xs uppercase tracking-wider text-foreground">
+                              Year {yr}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground">2 Semesters</span>
+                          </div>
+                          <div className="p-3 space-y-3 flex-1">
+                            {yearSemesters.map((semLabel) => {
+                              const sec = department.sections.find(
+                                (s) => s.name.trim().toLowerCase() === semLabel.toLowerCase()
+                              );
+                              const semSubjs = semesterSubjects[department.id]?.[semLabel] || [];
+                              const isSelected = selectedSemester === semLabel;
+                              const matchedTeacher = sec?.assignedTeacher
+                                ? teachers.find((t) => t.name === sec.assignedTeacher)
+                                : undefined;
+
+                              return (
+                                <div
+                                  key={semLabel}
+                                  onClick={() => {
+                                    setSelectedYearByDept((prev) => ({ ...prev, [department.id]: yr }));
+                                    setSelectedSemByDept((prev) => ({ ...prev, [department.id]: semLabel }));
+                                  }}
+                                  className={`rounded-md border p-2.5 space-y-2 text-xs cursor-pointer transition-colors ${
+                                    isSelected
+                                      ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                                      : 'bg-background hover:bg-muted/30'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-xs">{semLabel}</span>
+                                    <Badge variant="secondary" className="text-[10px]">
+                                      {sec ? `${sec.currentStudents}/${sec.capacity}` : '0/60'} Students
+                                    </Badge>
+                                  </div>
+
+                                  <div className="text-[11px]">
+                                    {sec?.assignedTeacher ? (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 max-w-full truncate"
+                                      >
+                                        Class Teacher:{' '}
+                                        {matchedTeacher
+                                          ? formatEmployeeLabel(resolveEmployeeId(matchedTeacher), matchedTeacher.name)
+                                          : sec.assignedTeacher}
+                                      </Badge>
+                                    ) : (
+                                      <span className="text-muted-foreground italic">No Class Teacher assigned</span>
+                                    )}
+                                  </div>
+
+                                  <div className="pt-1 border-t">
+                                    <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
+                                      Subjects ({semSubjs.length})
+                                    </div>
+                                    {semSubjs.length === 0 ? (
+                                      <span className="text-[11px] text-muted-foreground italic">
+                                        No subjects assigned
+                                      </span>
+                                    ) : (
+                                      <div className="flex flex-wrap gap-1">
+                                        {semSubjs.map((subj) => (
+                                          <Badge
+                                            key={subj}
+                                            variant="secondary"
+                                            className="text-[11px] gap-1 py-0.5 px-2"
+                                          >
+                                            <span>{subj}</span>
+                                            <button
+                                              type="button"
+                                              disabled={savingSubjectsDept === department.id}
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                void handleRemoveSubject(department.id, semLabel, subj);
+                                              }}
+                                              className="text-muted-foreground hover:text-destructive"
+                                              title={`Remove ${subj} from ${semLabel}`}
+                                            >
+                                              <X className="w-3 h-3" />
+                                            </button>
+                                          </Badge>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       </DataState>
 

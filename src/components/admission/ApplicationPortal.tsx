@@ -97,8 +97,20 @@ export const ApplicationPortal = () => {
           description: `${app.name} is student ${r.student_id}. Create the portal login in Admin User Management when ready.`,
         });
       } else if (action.to) {
-        await db.updateAdmissionStatus(String(app.id), action.to, remarks);
-        toast({ title: 'Status updated', description: `${app.name}: ${action.to}.` });
+        const res = await db.updateAdmissionStatus(String(app.id), action.to, remarks);
+        if (action.to === 'Approved' && res?.enrolled) {
+          toast({
+            title: res.already_enrolled ? 'Approved (Already Enrolled)' : 'Application Approved & Student Enrolled',
+            description: `${app.name} is now enrolled with Student ID ${res.student_id}.`,
+          });
+        } else if (action.to === 'Approved' && res?.enroll_note) {
+          toast({
+            title: 'Application Approved',
+            description: `${app.name} approved. Enrollment note: ${res.enroll_note}`,
+          });
+        } else {
+          toast({ title: 'Status updated', description: `${app.name}: ${action.to}.` });
+        }
       }
       await loadApplications();
       return true;

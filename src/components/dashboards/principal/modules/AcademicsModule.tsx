@@ -31,7 +31,7 @@ export function AcademicsModule({
   dailyUpdates = [],
   timetableSlots = []
 }: AcademicsModuleProps) {
-  const [selectedDept, setSelectedDept] = useState<string>(departments[0]?.name || 'all');
+  const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedSemester, setSelectedSemester] = useState<string>('Semester 1');
 
   const academicEvents = useMemo(() => {

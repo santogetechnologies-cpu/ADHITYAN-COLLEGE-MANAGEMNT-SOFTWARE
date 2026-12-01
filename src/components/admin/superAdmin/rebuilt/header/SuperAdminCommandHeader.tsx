@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Building2, 
   ShieldCheck, 
@@ -10,7 +11,8 @@ import {
   CheckCircle2, 
   AlertCircle,
   Sparkles,
-  Layers
+  Layers,
+  ArrowLeft
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -35,13 +37,25 @@ export function SuperAdminCommandHeader({
   onPublishLive,
   onOpenRollbackDialog
 }: SuperAdminCommandHeaderProps) {
+  const navigate = useNavigate();
+
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
         
-        {/* Left: Branding & College Selector */}
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-700 via-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-100 font-bold">
+        {/* Left: Back to Dashboard + Branding */}
+        <div className="flex items-center space-x-3 min-w-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate('/admin')}
+            className="h-8 text-xs font-medium shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
+            <span className="hidden sm:inline">Back to Dashboard</span>
+            <span className="sm:hidden">Back</span>
+          </Button>
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-700 via-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-100 font-bold shrink-0">
             <ShieldCheck className="w-5 h-5 text-indigo-100" />
           </div>
           <div>

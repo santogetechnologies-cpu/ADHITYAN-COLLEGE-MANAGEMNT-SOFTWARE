@@ -66,17 +66,46 @@ export function AttendanceModule({
     return leaves.filter(l => l.status === 'Approved');
   }, [leaves]);
 
+  const filteredDepartments = useMemo(() => {
+    if (!search.trim()) return departmentAttendance;
+    const q = search.toLowerCase();
+    return departmentAttendance.filter(d => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q));
+  }, [departmentAttendance, search]);
+
+  const filteredShortages = useMemo(() => {
+    if (!search.trim()) return shortageWarnings;
+    const q = search.toLowerCase();
+    return shortageWarnings.filter(w => w.student_name.toLowerCase().includes(q) || w.roll_number.toLowerCase().includes(q) || w.class_name.toLowerCase().includes(q));
+  }, [shortageWarnings, search]);
+
+  const filteredActiveLeaves = useMemo(() => {
+    if (!search.trim()) return activeStaffLeaves;
+    const q = search.toLowerCase();
+    return activeStaffLeaves.filter(l => l.staff_name.toLowerCase().includes(q) || l.department.toLowerCase().includes(q));
+  }, [activeStaffLeaves, search]);
+
   return (
     <div className="space-y-5">
       {/* Module Title Bar */}
-      <div className="pb-2 border-b border-slate-200">
-        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-          <Clock className="w-5 h-5 text-indigo-600" />
-          <span>Institutional Attendance Monitoring Desk</span>
-        </h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Campus-wide attendance logs, mandatory 75% detention compliance, and faculty duty rosters
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <Clock className="w-5 h-5 text-indigo-600" />
+            <span>Institutional Attendance Monitoring Desk</span>
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Campus-wide attendance logs, mandatory 75% detention compliance, and faculty duty rosters
+          </p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+          <Input
+            placeholder="Filter department, student, or staff..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-8 h-8 text-xs bg-white"
+          />
+        </div>
       </div>
 
       {/* Top Vital Metric Cards */}
@@ -154,7 +183,7 @@ export function AttendanceModule({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {departmentAttendance.map((d) => (
+                {filteredDepartments.map((d) => (
                   <TableRow key={d.id}>
                     <TableCell className="font-semibold text-xs text-slate-900 py-3">{d.name}</TableCell>
                     <TableCell className="text-xs text-muted-foreground py-3 font-mono">{d.code}</TableCell>
@@ -185,7 +214,7 @@ export function AttendanceModule({
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              {shortageWarnings.length === 0 ? (
+              {filteredShortages.length === 0 ? (
                 <div className="py-12 text-center text-xs text-muted-foreground">
                   <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500 mb-2" />
                   <p className="font-semibold text-slate-800">Zero Attendance Shortages</p>
@@ -205,7 +234,7 @@ export function AttendanceModule({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {shortageWarnings.map((w) => (
+                    {filteredShortages.map((w) => (
                       <TableRow key={w.id}>
                         <TableCell className="font-semibold text-xs text-slate-900 py-2.5">{w.student_name}</TableCell>
                         <TableCell className="text-xs font-mono py-2.5">{w.roll_number}</TableCell>
@@ -235,13 +264,13 @@ export function AttendanceModule({
               </CardTitle>
             </CardHeader>
             <CardContent className="p-4">
-              {activeStaffLeaves.length === 0 ? (
+              {filteredActiveLeaves.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   All teaching faculty are currently marked present on active clinical duty.
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {activeStaffLeaves.map(l => (
+                  {filteredActiveLeaves.map(l => (
                     <div key={l.id} className="p-3 border rounded-lg flex items-center justify-between text-xs">
                       <div>
                         <span className="font-bold text-slate-900">{l.staff_name}</span>

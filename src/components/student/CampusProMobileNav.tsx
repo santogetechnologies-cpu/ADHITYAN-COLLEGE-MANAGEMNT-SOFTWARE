@@ -146,6 +146,16 @@ export function CampusProMobileNav({
                 </button>
 
                 <button
+                  onClick={() => handleNavClick('daily-updates')}
+                  className="flex flex-col items-center p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-colors"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-1.5">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-800">Daily Updates</span>
+                </button>
+
+                <button
                   onClick={() => handleNavClick('performance')}
                   className="flex flex-col items-center p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-colors"
                 >

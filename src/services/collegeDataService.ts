@@ -29,7 +29,7 @@ class CollegeDataService {
   private studentsCache: Map<string, Profile[]> = new Map();
 
   constructor() {
-    this.initDefaultCoursesCache();
+    // Do not pre-seed coursesCache with hardcoded OFFICIAL_COURSES; always load live from Supabase first.
   }
 
   public setCollegeContext(collegeId: string): void {
@@ -87,15 +87,19 @@ class CollegeDataService {
     }
 
     try {
-      const { data, error } = await supabase
-        .from('courses')
-        .select('*')
-        .order('name', { ascending: true });
+      const [coursesRes, deptsRes] = await Promise.all([
+        supabase.from('courses').select('*').order('name', { ascending: true }),
+        supabase.from('departments').select('*').order('name', { ascending: true }),
+      ]);
 
-      if (error) throw error;
+      const coursesRows = !coursesRes.error && Array.isArray(coursesRes.data) ? coursesRes.data : [];
+      const deptRows = !deptsRes.error && Array.isArray(deptsRes.data) ? deptsRes.data : [];
 
-      if (data && data.length > 0) {
-        const mappedCourses: Course[] = data.map((d: any) => ({
+      const byName = new Map<string, Course>();
+
+      for (const d of coursesRows as any[]) {
+        if (!d?.name) continue;
+        byName.set(String(d.name).trim().toLowerCase(), {
           id: d.id,
           code: d.code || 'CRS',
           name: d.name,
@@ -107,9 +111,34 @@ class CollegeDataService {
           eligibility: d.eligibility || '10+2 with Science',
           status: d.status || 'active',
           created_at: d.created_at,
-          updated_at: d.updated_at
-        }));
+          updated_at: d.updated_at,
+        });
+      }
 
+      for (const dept of deptRows as any[]) {
+        if (!dept?.name) continue;
+        const key = String(dept.name).trim().toLowerCase();
+        if (!byName.has(key)) {
+          const isDiploma = key.includes('diploma') || Number(dept.duration) <= 2;
+          byName.set(key, {
+            id: dept.id,
+            code: dept.code || 'DEPT',
+            name: dept.name,
+            duration_years: Number(dept.duration) || 3,
+            type: isDiploma ? 'Diploma' : 'Degree',
+            department: dept.name,
+            tuition_fee: 60000,
+            description: `${dept.name} program managed by Super Admin`,
+            eligibility: '10+2 with Science',
+            status: 'active',
+            created_at: dept.created_at,
+            updated_at: dept.updated_at,
+          });
+        }
+      }
+
+      const mappedCourses = Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+      if (mappedCourses.length > 0) {
         this.coursesCache.set(cid, mappedCourses);
         this.syncWithOfficialCoursesConstants(mappedCourses);
         return mappedCourses;
@@ -118,6 +147,10 @@ class CollegeDataService {
       console.warn('CollegeDataService: Could not fetch remote courses, falling back to cache:', err);
     }
 
+    if (this.coursesCache.has(cid) && this.coursesCache.get(cid)!.length > 0) {
+      return this.coursesCache.get(cid)!;
+    }
+    this.initDefaultCoursesCache();
     return this.coursesCache.get(cid) || [];
   }
 

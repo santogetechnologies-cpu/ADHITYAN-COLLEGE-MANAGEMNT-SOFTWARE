@@ -6,6 +6,7 @@ import {
   UpdateDepartmentInput,
   DepartmentWithSections,
 } from '@/services/departmentService';
+import { collegeDataService } from '@/services/collegeDataService';
 import type { Department, Profile } from '@/types/database';
 
 export function useDepartments(search?: string) {
@@ -28,8 +29,10 @@ export function useCreateDepartment() {
 
   return useMutation<DepartmentWithSections, Error, CreateDepartmentInput>({
     mutationFn: (input) => departmentService.createDepartment(input),
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.departments.all });
+      collegeDataService.notifyChange('departments', 'create', data);
+      collegeDataService.notifyChange('courses', 'create', data);
     },
   });
 }
@@ -39,9 +42,11 @@ export function useUpdateDepartment() {
 
   return useMutation<Department, Error, { id: string; input: UpdateDepartmentInput }>({
     mutationFn: ({ id, input }) => departmentService.updateDepartment(id, input),
-    onSuccess: (_, variables) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.departments.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.departments.detail(variables.id) });
+      collegeDataService.notifyChange('departments', 'update', data);
+      collegeDataService.notifyChange('courses', 'update', data);
     },
   });
 }
@@ -53,6 +58,8 @@ export function useDeleteDepartment() {
     mutationFn: (id) => departmentService.deleteDepartment(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.departments.all });
+      collegeDataService.notifyChange('departments', 'delete');
+      collegeDataService.notifyChange('courses', 'delete');
     },
   });
 }

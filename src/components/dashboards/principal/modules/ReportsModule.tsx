@@ -26,6 +26,7 @@ import {
   ExamResult 
 } from '@/types/database.types';
 import { InstitutionName, getInstitutionName } from '@/lib/institution';
+import { printDocument } from '@/lib/exportUtils';
 
 interface ReportsModuleProps {
   students: Profile[];
@@ -77,8 +78,8 @@ export function ReportsModule({
           s.department || 'Paramedical Sciences',
           s.class_name || 'Year 1',
           s.email || '—',
-          s.phone_number || '—',
-          s.enrollment_status || 'Active'
+          s.phone || '—',
+          (s as any).status || 'Active'
         ]);
         return { headers, rows };
       }
@@ -110,7 +111,7 @@ export function ReportsModule({
       getData: () => {
         const headers = ['Staff ID', 'Faculty Name', 'Department', 'Designation', 'Email', 'Assigned Classes'];
         const rows = faculty.map(f => [
-          f.staff_id || f.id.slice(0, 8),
+          f.login_id || f.id.slice(0, 8),
           f.name,
           f.department || 'Paramedical',
           f.designation || 'Lecturer / Clinical Instructor',
@@ -171,7 +172,7 @@ export function ReportsModule({
           r.subject || 'Paramedical Science Paper',
           r.marks_obtained,
           r.max_marks || 100,
-          r.status || ((r.marks_obtained || 0) >= 50 ? 'Pass' : 'Fail'),
+          r.result_status || ((r.marks_obtained || 0) >= 50 ? 'Pass' : 'Fail'),
           r.exam_id || 'Current Term'
         ]);
         return { headers, rows };
@@ -275,7 +276,17 @@ export function ReportsModule({
   };
 
   const handlePrint = () => {
-    window.print();
+    if (!selectedReport || !previewData) {
+      window.print();
+      return;
+    }
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+    const head = `<tr>${previewData.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr>`;
+    const body = previewData.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+    printDocument(
+      selectedReport.title,
+      `<h2>${esc(selectedReport.title)}</h2><p>${esc(getInstitutionName())} • ${previewData.rows.length} records</p><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><thead>${head}</thead><tbody>${body}</tbody></table>`
+    );
   };
 
   return (

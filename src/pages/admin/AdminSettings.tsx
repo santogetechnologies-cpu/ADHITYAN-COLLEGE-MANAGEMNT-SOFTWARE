@@ -18,6 +18,8 @@ import {
   Loader2
 } from 'lucide-react';
 import { setInstitutionName as cacheInstitutionName } from '@/lib/institution';
+import { AccountSettingsPanel } from '@/components/shared/AccountSettingsPanel';
+import { User } from 'lucide-react';
 
 export default function AdminSettings() {
   const [loading, setLoading] = useState(true);
@@ -138,7 +140,7 @@ export default function AdminSettings() {
       </div>
 
       <Tabs defaultValue="institution" className="space-y-6">
-        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
+        <TabsList className="grid grid-cols-2 md:grid-cols-5 w-full">
           <TabsTrigger value="institution" className="flex items-center gap-2">
             <Building2 className="w-4 h-4" /> Institution Profile
           </TabsTrigger>
@@ -150,6 +152,9 @@ export default function AdminSettings() {
           </TabsTrigger>
           <TabsTrigger value="security" className="flex items-center gap-2">
             <ShieldAlert className="w-4 h-4" /> Security & Access
+          </TabsTrigger>
+          <TabsTrigger value="my-profile" className="flex items-center gap-2">
+            <User className="w-4 h-4" /> My Profile
           </TabsTrigger>
         </TabsList>
 
@@ -313,6 +318,10 @@ export default function AdminSettings() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="my-profile">
+          <AccountSettingsPanel />
         </TabsContent>
       </Tabs>
     </div>

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/services/supabase/database';
+import { fetchEmployeeDirectory, resolveEmployeeId, formatEmployeeLabel } from '@/services/employeeDirectoryService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { TeacherMessage, Concern } from '@/types/database.types';
 
@@ -47,7 +48,7 @@ export function ParentContactCollegeView({
   const [submitting, setSubmitting] = useState(false);
 
   // Teacher message fields
-  const [teachers, setTeachers] = useState<Array<{ id: string; name: string; subject?: string }>>([]);
+  const [teachers, setTeachers] = useState<Array<{ id: string; employeeId?: string; name: string; subject?: string }>>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [teacherSubject, setTeacherSubject] = useState('');
   const [teacherMessage, setTeacherMessage] = useState('');
@@ -68,13 +69,16 @@ export function ParentContactCollegeView({
         courseName: department || undefined,
         yearSemester: className || 'Semester 1',
       });
-      const uniqueTeachers = new Map<string, { id: string; name: string; subject?: string }>();
+      const empDir = await fetchEmployeeDirectory({ roles: ['teacher', 'hod', 'principal'] }).catch(() => []);
+      const empIdMap = new Map(empDir.map((e) => [e.id, e.employeeId]));
+      const uniqueTeachers = new Map<string, { id: string; employeeId?: string; name: string; subject?: string }>();
       
       slots.forEach(s => {
         if (s.teacher_id && s.teacher_name && s.teacher_name !== 'Unassigned') {
           if (!uniqueTeachers.has(s.teacher_id)) {
             uniqueTeachers.set(s.teacher_id, {
               id: s.teacher_id,
+              employeeId: empIdMap.get(s.teacher_id) || resolveEmployeeId({ id: s.teacher_id, role: 'teacher' }),
               name: s.teacher_name,
               subject: s.subject,
             });
@@ -92,9 +96,10 @@ export function ParentContactCollegeView({
         const teleTeachers = Array.isArray(tele?.teachers) ? tele.teachers : [];
         const allTeachers = teleTeachers.length > 0
           ? teleTeachers
-          : (await db.getAllProfiles().catch(() => [])).filter((t: any) => t.role === 'teacher');
+          : empDir;
         const facultyList = allTeachers.map((t: any) => ({
           id: t.id,
+          employeeId: t.employeeId || empIdMap.get(t.id) || resolveEmployeeId(t),
           name: t.name || 'Faculty member',
           subject: t.department || '',
         }));
@@ -289,7 +294,7 @@ export function ParentContactCollegeView({
                       <SelectContent>
                         {teachers.map(t => (
                           <SelectItem key={t.id} value={t.id}>
-                            {t.name} {t.subject ? `(${t.subject})` : ''}
+                            {t.employeeId ? formatEmployeeLabel(t.employeeId, t.name, t.subject) : `${t.name}${t.subject ? ` (${t.subject})` : ''}`}
                           </SelectItem>
                         ))}
                       </SelectContent>

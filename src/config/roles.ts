@@ -233,6 +233,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
 
 export function isRouteAllowed(role: UserRole, pathname: string): boolean {
   if (role === 'admin') return true; // Admins have global access
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) return true; // Profile & Settings accessible to all 20 roles
   const config = ROLE_CONFIGS[role];
   if (!config) return false;
   return config.allowedRoutes.some(prefix => pathname === prefix || pathname.startsWith(prefix + '/'));

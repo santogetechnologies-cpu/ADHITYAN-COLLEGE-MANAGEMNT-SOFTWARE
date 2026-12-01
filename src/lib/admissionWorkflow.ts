@@ -22,6 +22,7 @@ export interface AdmissionAction {
 }
 
 const approve: AdmissionAction = { id: 'approve', label: 'Approve', to: 'Approved', tone: 'primary' };
+const waitlist: AdmissionAction = { id: 'waitlist', label: 'Waitlist', to: 'Waitlisted', tone: 'neutral' };
 const reject: AdmissionAction = { id: 'reject', label: 'Reject', to: 'Rejected', reasonRequired: true, tone: 'danger' };
 const cancel: AdmissionAction = { id: 'cancel', label: 'Cancel admission', to: 'Cancelled', reasonRequired: true, tone: 'danger' };
 const enroll: AdmissionAction = {
@@ -30,8 +31,8 @@ const enroll: AdmissionAction = {
 };
 
 export const ADMISSION_ACTIONS: Record<AdmissionStatus, AdmissionAction[]> = {
-  Submitted: [{ id: 'review', label: 'Start review', to: 'Under Review', tone: 'primary' }, reject],
-  'Under Review': [approve, { id: 'waitlist', label: 'Waitlist', to: 'Waitlisted', tone: 'neutral' }, reject],
+  Submitted: [approve, { id: 'review', label: 'Start review', to: 'Under Review', tone: 'neutral' }, waitlist, reject],
+  'Under Review': [approve, waitlist, reject],
   Waitlisted: [approve, reject],
   Approved: [enroll, { id: 'offer', label: 'Send offer', to: 'Offered', tone: 'neutral' }, cancel],
   Offered: [enroll, cancel],
@@ -41,7 +42,8 @@ export const ADMISSION_ACTIONS: Record<AdmissionStatus, AdmissionAction[]> = {
 };
 
 export function actionsFor(status: string): AdmissionAction[] {
-  return ADMISSION_ACTIONS[status as AdmissionStatus] ?? [];
+  const normalized = status === 'Pending' ? 'Submitted' : status;
+  return ADMISSION_ACTIONS[normalized as AdmissionStatus] ?? [];
 }
 
 export const PENDING_STATUSES: AdmissionStatus[] = ['Submitted', 'Under Review', 'Waitlisted'];

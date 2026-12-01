@@ -89,6 +89,17 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         roles: ['admin'],
         badge: 'Root',
         badgeVariant: 'destructive'
+      },
+      {
+        id: 'qa-testing-centre',
+        title: 'QA Testing Centre',
+        shortTitle: 'QA Centre',
+        url: '/admin/qa-centre',
+        icon: FileCheck,
+        description: 'Automated Vitest, RTL & Playwright suites, 20-role coverage and defect tracking',
+        roles: ['admin', 'principal'],
+        badge: 'QA',
+        badgeVariant: 'secondary'
       }
     ]
   },
@@ -115,7 +126,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'admissions-desk',
         title: 'Student Admission Management',
         shortTitle: 'Admissions Desk',
-        url: '/admission-management',
+        url: '/admin/admissions',
         icon: ClipboardList,
         description: 'Candidate applications, verification pipelines and merit allocations',
         roles: ['admin', 'principal', 'receptionist']
@@ -124,7 +135,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'student-lifecycle',
         title: 'Student Lifecycle & Transfers',
         shortTitle: 'Student Lifecycle',
-        url: '/student-lifecycle',
+        url: '/admin/student-lifecycle',
         icon: UserPlus,
         description: 'Enrollment progression, branch transfers, discontinuations and re-admissions',
         roles: ['admin', 'principal']
@@ -133,7 +144,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'student-leave',
         title: 'Student Leave Requests',
         shortTitle: 'Leave Requests',
-        url: '/student-leave',
+        url: '/admin/student-leave',
         icon: Calendar,
         description: 'Medical and personal absence approvals with faculty workflow',
         roles: ['admin', 'principal', 'hod', 'teacher']
@@ -142,7 +153,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'student-promotion',
         title: 'Year-End Batch Promotion',
         shortTitle: 'Batch Promotion',
-        url: '/student-promotion',
+        url: '/admin/student-promotion',
         icon: GraduationCap,
         description: 'Semester advancement, roll-over processing and batch graduation',
         roles: ['admin', 'principal']
@@ -190,7 +201,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'daily-teaching-update',
         title: 'Daily Teaching Updates',
         shortTitle: 'Teaching Logs',
-        url: '/teachers/daily-update',
+        url: '/admin/daily-update',
         icon: BookOpen,
         description: 'Daily syllabus completion tracking and class attendance logs',
         roles: ['admin', 'principal', 'hod', 'teacher']
@@ -199,7 +210,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'faculty-assignments',
         title: 'Faculty Assignments Desk',
         shortTitle: 'Assignments',
-        url: '/teachers/create-assignment',
+        url: '/admin/create-assignment',
         icon: PenTool,
         description: 'Coursework assignments, project submissions and deadline tracking',
         roles: ['admin', 'principal', 'hod', 'teacher']
@@ -208,7 +219,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'faculty-parent-messages',
         title: 'Faculty-Parent Messages',
         shortTitle: 'Parent Messages',
-        url: '/teachers/message-parents',
+        url: '/admin/message-parents',
         icon: MessageSquare,
         description: 'Direct communication desk between teaching faculty and guardians',
         roles: ['admin', 'principal', 'hod', 'teacher']
@@ -217,7 +228,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'exam-management',
         title: 'Examination Desk',
         shortTitle: 'Examinations',
-        url: '/exam-management',
+        url: '/admin/exams',
         icon: FileText,
         description: 'Internal and semester exams, hall tickets, marks entry and results',
         roles: ['admin', 'principal', 'teacher', 'coe']
@@ -268,7 +279,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'campus-store-catalog',
         title: 'Campus Store Catalog',
         shortTitle: 'Store Catalog',
-        url: '/store',
+        url: '/admin/campus-store',
         icon: ShoppingBag,
         description: 'Direct student store for lab uniforms, scrubs, textbooks and kits',
         roles: ['admin', 'principal', 'store_manager']
@@ -295,7 +306,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'bus-gps-tracking',
         title: 'Live Bus GPS Tracking',
         shortTitle: 'Bus Tracking',
-        url: '/track-bus',
+        url: '/admin/track-bus',
         icon: MapPin,
         description: 'Real-time vehicle location, route stops and arrival timings',
         roles: ['admin', 'principal', 'transport_driver', 'driver']
@@ -325,7 +336,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'library-system',
         title: 'Paramedical Central Library',
         shortTitle: 'Central Library',
-        url: '/library-management',
+        url: '/admin/library',
         icon: BookOpen,
         description: 'Medical reference books, journals, barcode checkouts and overdue fines',
         roles: ['admin', 'librarian', 'principal']
@@ -334,7 +345,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'medical-management',
         title: 'Medical & Campus Infirmary',
         shortTitle: 'Campus Infirmary',
-        url: '/medical-management',
+        url: '/admin/medical',
         icon: Stethoscope,
         description: 'Student medical histories, clinic consultations and emergency care',
         roles: ['admin', 'principal']
@@ -343,7 +354,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'disciplinary-management',
         title: 'Disciplinary & Grievances',
         shortTitle: 'Discipline & Grievance',
-        url: '/disciplinary-management',
+        url: '/admin/disciplinary',
         icon: Shield,
         description: 'Incident logs, anti-ragging compliance, warnings and grievance inquiries',
         roles: ['admin', 'principal', 'teacher']
@@ -361,7 +372,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'sports-management',
         title: 'Sports & Athletics',
         shortTitle: 'Sports Desk',
-        url: '/sports-management',
+        url: '/admin/sports',
         icon: Trophy,
         description: 'Athletic rosters, inter-college tournaments and sports inventory',
         roles: ['admin', 'principal', 'teacher']
@@ -370,7 +381,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'alumni-management',
         title: 'Alumni Network',
         shortTitle: 'Alumni Network',
-        url: '/alumni-management',
+        url: '/admin/alumni',
         icon: GraduationCap,
         description: 'Graduate directory, hospital placements and alumni engagement',
         roles: ['admin', 'principal']
@@ -379,7 +390,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'certificate-generation',
         title: 'Official Certificates',
         shortTitle: 'Certificates Desk',
-        url: '/certificate-generation',
+        url: '/admin/certificates',
         icon: FileCheck,
         description: 'Digital Bonafide, Transfer, Conduct, and Course Completion certificates',
         roles: ['admin', 'principal']
@@ -388,7 +399,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'achievements-desk',
         title: 'Achievements & Honors',
         shortTitle: 'Achievements',
-        url: '/achievements',
+        url: '/admin/achievements',
         icon: Award,
         description: 'Student academic, clinical and co-curricular awards and accolades',
         roles: ['admin', 'principal', 'teacher']
@@ -397,7 +408,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'student-concerns',
         title: 'Student Concerns Desk',
         shortTitle: 'Concerns Desk',
-        url: '/report-concern',
+        url: '/admin/report-concern',
         icon: AlertTriangle,
         description: 'Student concern submissions, counseling follow-ups and resolution tracking',
         roles: ['admin', 'principal', 'teacher']
@@ -436,7 +447,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'gateway-integrations',
         title: 'Gateway & Integrations',
         shortTitle: 'Integrations',
-        url: '/integrations',
+        url: '/admin/integrations',
         icon: Sliders,
         description: 'Payment gateway, transactional SMS, Resend email and third-party APIs',
         roles: ['admin']
@@ -445,7 +456,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'data-centre',
         title: 'Data Centre & Export Hub',
         shortTitle: 'Data Centre',
-        url: '/data-centre',
+        url: '/admin/data-centre',
         icon: Database,
         description: 'Universal cross-table entity search and CSV data extraction',
         roles: ['admin', 'principal']
@@ -454,7 +465,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'announcements-broadcast',
         title: 'Announcements & Broadcasts',
         shortTitle: 'Announcements',
-        url: '/announcements',
+        url: '/admin/announcements',
         icon: Radio,
         description: 'Emergency circulars, student notice boards and portal push broadcasts',
         roles: ['admin', 'principal']
@@ -481,7 +492,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         id: 'audit-log-viewer',
         title: 'Audit Log Viewer',
         shortTitle: 'Audit Logs',
-        url: '/audit-log',
+        url: '/admin/audit-log',
         icon: History,
         description: 'Cryptographic audit trail of user actions, edits and system access',
         roles: ['admin', 'principal']

@@ -132,12 +132,11 @@ export const departmentService = {
       const createdSections: any[] = [];
 
       for (let i = 0; i < count; i++) {
-        const secLetter = String.fromCharCode(65 + i); // 'A', 'B', etc.
         const { data: sec, error: secError } = await (supabase
           .from('sections') as any)
           .insert({
             department_id: created.id,
-            name: `Section ${secLetter}`,
+            name: `Semester ${i + 1}`,
             capacity: 50,
             current_students: 0,
           })

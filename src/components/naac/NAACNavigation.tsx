@@ -23,7 +23,8 @@ import {
   FolderOpen,
   FileText,
   Settings,
-  Award
+  Award,
+  LayoutDashboard
 } from 'lucide-react';
 
 const naacCriteria = [
@@ -115,55 +116,77 @@ export function NAACNavigation() {
   };
 
   return (
-    <Sidebar className={isCollapsed ? 'w-16' : 'w-80'} collapsible="icon">
-      <SidebarContent>
+    <Sidebar collapsible="icon">
+      <SidebarContent className="gap-1 py-2">
+        {/* Overview */}
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="NAAC Dashboard"
+                  className={isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'h-auto py-2.5 px-3'}
+                >
+                  <NavLink to="/admin/naac" end className={getNavClass('/admin/naac')}>
+                    <LayoutDashboard className="w-4 h-4 shrink-0" />
+                    {!isCollapsed && (
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-sm leading-snug">NAAC Overview</div>
+                        <div className="text-xs text-muted-foreground truncate">
+                          Institutional Readiness Dashboard
+                        </div>
+                      </div>
+                    )}
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
         {/* NAAC Criteria Section */}
         <SidebarGroup>
           <SidebarGroupLabel className="flex items-center gap-2">
-            <Award className="w-4 h-4" />
+            <Award className="w-4 h-4 shrink-0" />
             {!isCollapsed && 'NAAC Criteria'}
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-1">
               {naacCriteria.map((criterion) => {
                 const progress = getProgressForCriterion(criterion.number);
                 const Icon = criterion.icon;
                 
                 return (
                   <SidebarMenuItem key={criterion.number}>
-                    <SidebarMenuButton asChild>
+                    <SidebarMenuButton
+                      asChild
+                      tooltip={`${criterion.number}. ${criterion.title}${progress ? ` (${progress.completionPercentage}%)` : ''}`}
+                      className={isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'h-auto py-2.5 px-3 items-start'}
+                    >
                       <NavLink to={criterion.url} className={getNavClass(criterion.url)}>
-                        <div className="flex items-center gap-3 w-full">
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <Icon className="w-4 h-4 shrink-0" />
-                            {!isCollapsed && (
-                              <div className="min-w-0 flex-1">
-                                <div className="font-medium text-sm truncate">
-                                  {criterion.number}. {criterion.title}
+                        <Icon className="w-4 h-4 shrink-0 mt-0.5" />
+                        {!isCollapsed && (
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="font-medium text-sm leading-snug truncate">
+                              {criterion.number}. {criterion.title}
+                            </div>
+                            <div className="text-xs text-muted-foreground truncate">
+                              {criterion.description}
+                            </div>
+                            {progress && (
+                              <div className="pt-0.5 space-y-1">
+                                <Progress 
+                                  value={progress.completionPercentage} 
+                                  className="h-1.5"
+                                />
+                                <div className="text-[11px] text-muted-foreground">
+                                  {progress.completedMetrics}/{progress.totalMetrics} metrics ({progress.completionPercentage}%)
                                 </div>
-                                <div className="text-xs text-muted-foreground truncate">
-                                  {criterion.description}
-                                </div>
-                                {progress && (
-                                  <div className="mt-1 space-y-1">
-                                    <Progress 
-                                      value={progress.completionPercentage} 
-                                      className="h-1.5"
-                                    />
-                                    <div className="text-xs text-muted-foreground">
-                                      {progress.completedMetrics}/{progress.totalMetrics} metrics ({progress.completionPercentage}%)
-                                    </div>
-                                  </div>
-                                )}
                               </div>
                             )}
                           </div>
-                          {isCollapsed && progress && (
-                            <div className="text-xs font-bold text-primary">
-                              {progress.completionPercentage}%
-                            </div>
-                          )}
-                        </div>
+                        )}
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -179,18 +202,22 @@ export function NAACNavigation() {
             {!isCollapsed && 'Additional Features'}
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-1">
               {extraMenus.map((menu) => {
                 const Icon = menu.icon;
                 
                 return (
                   <SidebarMenuItem key={menu.title}>
-                    <SidebarMenuButton asChild>
+                    <SidebarMenuButton
+                      asChild
+                      tooltip={menu.title}
+                      className={isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'h-auto py-2.5 px-3'}
+                    >
                       <NavLink to={menu.url} className={getNavClass(menu.url)}>
-                        <Icon className="w-4 h-4" />
+                        <Icon className="w-4 h-4 shrink-0" />
                         {!isCollapsed && (
                           <div className="min-w-0 flex-1">
-                            <div className="font-medium text-sm">{menu.title}</div>
+                            <div className="font-medium text-sm leading-snug">{menu.title}</div>
                             <div className="text-xs text-muted-foreground truncate">
                               {menu.description}
                             </div>
@@ -210,7 +237,7 @@ export function NAACNavigation() {
           <SidebarGroup>
             <SidebarGroupLabel>Overall Progress</SidebarGroupLabel>
             <SidebarGroupContent>
-              <div className="p-3 space-y-2">
+              <div className="mx-2 p-3 rounded-lg border bg-card/50 space-y-2">
                 <div className="text-sm font-medium">
                   NAAC Readiness: {Math.round(naacData.criterionProgress.reduce((acc, p) => acc + p.completionPercentage, 0) / 7)}%
                 </div>

@@ -18,10 +18,12 @@ import {
   ShieldCheck, 
   CreditCard,
   FileText,
-  AlertTriangle
+  AlertTriangle,
+  Download
 } from 'lucide-react';
 import { Profile, Department, Certificate, DisciplinaryIncident } from '@/types/database.types';
 import { CustomFieldsViewer } from '@/components/customizer/CustomFieldsViewer';
+import { exportToCSV } from '@/lib/exportUtils';
 
 interface StudentsModuleProps {
   students: Profile[];
@@ -120,6 +122,22 @@ export function StudentsModule({
               ))}
             </SelectContent>
           </Select>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs bg-white"
+            disabled={filteredStudents.length === 0}
+            onClick={() =>
+              exportToCSV(
+                'principal-students-directory',
+                ['Student ID', 'Name', 'Department', 'Class', 'Email', 'Phone'],
+                filteredStudents.map(s => [s.student_id || s.id.slice(0, 8), s.name, s.department || '', s.class_name || '', s.email, s.phone || ''])
+              )
+            }
+          >
+            <Download className="w-3.5 h-3.5 mr-1" /> Export CSV
+          </Button>
         </div>
       </div>
 

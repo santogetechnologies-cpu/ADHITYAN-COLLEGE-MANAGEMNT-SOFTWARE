@@ -128,8 +128,8 @@ export default function FinanceManagerDashboard() {
 
   const [payrollForm, setPayrollForm] = useState({
     department: 'Teaching Faculty',
-    employees: 45,
-    amount: 1850000,
+    employees: '' as string | number,
+    amount: '' as string | number,
     type: 'salary'
   });
 
@@ -1435,8 +1435,9 @@ export default function FinanceManagerDashboard() {
                 <Input
                   type="number"
                   min="1"
+                  placeholder="Enter staff count"
                   value={payrollForm.employees}
-                  onChange={(e) => setPayrollForm({ ...payrollForm, employees: Number(e.target.value) })}
+                  onChange={(e) => setPayrollForm({ ...payrollForm, employees: e.target.value })}
                   className="h-8 text-xs mt-1"
                   required
                 />
@@ -1446,8 +1447,9 @@ export default function FinanceManagerDashboard() {
                 <Input
                   type="number"
                   min="1000"
+                  placeholder="Enter total amount"
                   value={payrollForm.amount}
-                  onChange={(e) => setPayrollForm({ ...payrollForm, amount: Number(e.target.value) })}
+                  onChange={(e) => setPayrollForm({ ...payrollForm, amount: e.target.value })}
                   className="h-8 text-xs mt-1"
                   required
                 />

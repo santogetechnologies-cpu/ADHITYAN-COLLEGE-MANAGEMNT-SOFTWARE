@@ -20,13 +20,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { 
-  Users, 
-  Calendar, 
-  MessageSquare, 
-  Bell, 
-  CheckCircle, 
-  Clock, 
+import {
+  Users,
+  Calendar,
+  MessageSquare,
+  Bell,
+  CheckCircle,
+  Clock,
   Loader2,
   Plus,
   Search,
@@ -40,6 +40,7 @@ import {
   Mail
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { fetchEmployeeDirectory } from '@/services/employeeDirectoryService';
 import { supabase } from '@/lib/supabase';
 import { ReceptionVisitor, ReceptionAppointment, ReceptionEnquiry, CalendarEvent, Profile, AdmissionApplication } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
@@ -147,9 +148,8 @@ export default function ReceptionistDashboard() {
   // Load All Active Staff (Excluding Student and Parent)
   const loadStaffUsers = useCallback(async () => {
     try {
-      const allProfiles = await db.getAllProfiles();
-      const staffOnly = allProfiles.filter(p => p.role !== 'student' && p.role !== 'parent');
-      setStaffUsers(staffOnly);
+      const directory = await fetchEmployeeDirectory();
+      setStaffUsers(directory as any[]);
     } catch (err) {
       console.warn('Failed to load active staff users:', err);
     }
@@ -240,11 +240,11 @@ export default function ReceptionistDashboard() {
         check_out_time: isCheckingOut ? new Date().toISOString() : undefined
       });
       if (ok) {
-        toast({ 
-          title: isCheckingOut ? 'Visitor Checked Out' : 'Status Updated', 
-          description: isCheckingOut 
+        toast({
+          title: isCheckingOut ? 'Visitor Checked Out' : 'Status Updated',
+          description: isCheckingOut
             ? `${selectedVisitor.name} has checked out successfully.`
-            : `Visitor status changed to ${status.replace('_', ' ')}.` 
+            : `Visitor status changed to ${status.replace('_', ' ')}.`
         });
         setUpdateVisitorDialogOpen(false);
         setSelectedVisitor(null);
@@ -283,9 +283,9 @@ export default function ReceptionistDashboard() {
           await db.notifyMany([newAppointment.with_user_id], 'New Appointment Scheduled', `Official appointment scheduled with ${newAppointment.person} at ${newAppointment.time} (${newAppointment.type}).`, 'info', 'medium');
         }
 
-        toast({ 
-          title: 'Appointment Booked', 
-          description: `Appointment with ${created.with_whom} confirmed and host notified.` 
+        toast({
+          title: 'Appointment Booked',
+          description: `Appointment with ${created.with_whom} confirmed and host notified.`
         });
         setAppointmentDialogOpen(false);
         setNewAppointment({
@@ -317,9 +317,9 @@ export default function ReceptionistDashboard() {
           await db.notifyMany([appointment.with_user_id], `Appointment Update: ${nextStatus.replace('_', ' ').toUpperCase()}`, `Visitor ${appointment.person} status updated to ${nextStatus.replace('_', ' ')}.`, 'info', 'high');
         }
 
-        toast({ 
-          title: 'Status Updated', 
-          description: `Appointment status set to ${nextStatus.replace('_', ' ')}.` 
+        toast({
+          title: 'Status Updated',
+          description: `Appointment status set to ${nextStatus.replace('_', ' ')}.`
         });
         loadReceptionData();
       }
@@ -362,9 +362,9 @@ export default function ReceptionistDashboard() {
           await db.notifyMany(adminPrincipalUsers.map(u => u.id), `New Front-Desk Enquiry: ${code}`, `${newEnquiry.type} enquiry logged from ${newEnquiry.parent_name} (📞 ${newEnquiry.contact}) for ${newEnquiry.grade}. Priority: ${newEnquiry.priority.toUpperCase()}.`, 'info', pr);
         }
 
-        toast({ 
-          title: 'Enquiry Registered', 
-          description: `Reference code ${code}. Admin and Principal/Dean have been notified.` 
+        toast({
+          title: 'Enquiry Registered',
+          description: `Reference code ${code}. Admin and Principal/Dean have been notified.`
         });
         setEnquiryDialogOpen(false);
         setNewEnquiry({
@@ -466,9 +466,9 @@ export default function ReceptionistDashboard() {
       }
 
       if (created) {
-        toast({ 
-          title: 'Notice Published & Dispatched', 
-          description: `Delivered notifications to ${recipientList.length} recipient${recipientList.length === 1 ? '' : 's'} across selected roles.` 
+        toast({
+          title: 'Notice Published & Dispatched',
+          description: `Delivered notifications to ${recipientList.length} recipient${recipientList.length === 1 ? '' : 's'} across selected roles.`
         });
         setNoticeDialogOpen(false);
         setNewNotice({
@@ -489,7 +489,7 @@ export default function ReceptionistDashboard() {
   };
 
   const toggleTargetRole = (roleId: string) => {
-    setTargetRoles(prev => 
+    setTargetRoles(prev =>
       prev.includes(roleId) ? prev.filter(r => r !== roleId) : [...prev, roleId]
     );
   };
@@ -516,35 +516,35 @@ export default function ReceptionistDashboard() {
   const todayAdmittedCount = todayAdmissions.filter(a => a.status === 'Approved' || (a.status as string) === 'Admitted').length;
 
   const visitorStats = [
-    { 
-      title: "Today's Admissions", 
-      value: todayAdmissions.length.toString(), 
-      icon: GraduationCap, 
-      trend: `${todayAdmittedCount} admitted/approved today` 
+    {
+      title: "Today's Admissions",
+      value: todayAdmissions.length.toString(),
+      icon: GraduationCap,
+      trend: `${todayAdmittedCount} admitted/approved today`
     },
-    { 
-      title: "Today's Visitors", 
-      value: todayVisitors.length.toString(), 
-      icon: Users, 
-      trend: `${currentlyOnCampus} currently on campus` 
+    {
+      title: "Today's Visitors",
+      value: todayVisitors.length.toString(),
+      icon: Users,
+      trend: `${currentlyOnCampus} currently on campus`
     },
-    { 
-      title: 'Pending Appointments', 
-      value: pendingAppointments.toString(), 
-      icon: Calendar, 
-      trend: `${appointments.length} total scheduled today` 
+    {
+      title: 'Pending Appointments',
+      value: pendingAppointments.toString(),
+      icon: Calendar,
+      trend: `${appointments.length} total scheduled today`
     },
-    { 
-      title: 'Enquiries Logged', 
-      value: enquiries.length.toString(), 
-      icon: MessageSquare, 
-      trend: `${pendingEnquiries} pending response` 
+    {
+      title: 'Enquiries Logged',
+      value: enquiries.length.toString(),
+      icon: MessageSquare,
+      trend: `${pendingEnquiries} pending response`
     },
-    { 
-      title: 'Active Notices', 
-      value: notices.length.toString(), 
-      icon: Bell, 
-      trend: 'Institutional notice board' 
+    {
+      title: 'Active Notices',
+      value: notices.length.toString(),
+      icon: Bell,
+      trend: 'Institutional notice board'
     }
   ];
 
@@ -597,9 +597,9 @@ export default function ReceptionistDashboard() {
 
         {/* Action Buttons: Parent Accounts replaced by Admission button */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button 
-            size="sm" 
-            onClick={() => setAdmissionDialogOpen(true)} 
+          <Button
+            size="sm"
+            onClick={() => setAdmissionDialogOpen(true)}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm"
           >
             <UserPlus className="h-4 w-4 mr-2" />
@@ -707,18 +707,18 @@ export default function ReceptionistDashboard() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge 
+                    <Badge
                       variant={
                         visitor.status === 'checked_in' ? 'default' :
-                        visitor.status === 'waiting' ? 'secondary' :
-                        visitor.status === 'completed' ? 'outline' : 'destructive'
+                          visitor.status === 'waiting' ? 'secondary' :
+                            visitor.status === 'completed' ? 'outline' : 'destructive'
                       }
                       className="capitalize text-xs"
                     >
                       {visitor.status === 'completed' ? 'Checked Out' : visitor.status.replace('_', ' ')}
                     </Badge>
-                    <Button 
-                      size="sm" 
+                    <Button
+                      size="sm"
                       variant="outline"
                       onClick={() => {
                         setSelectedVisitor(visitor);
@@ -774,14 +774,14 @@ export default function ReceptionistDashboard() {
                     <Badge variant="outline" className="capitalize text-xs">
                       {appointment.type}
                     </Badge>
-                    <Badge 
+                    <Badge
                       variant={appointment.status === 'completed' ? 'secondary' : 'default'}
                       className="capitalize text-xs"
                     >
                       {appointment.status.replace('_', ' ')}
                     </Badge>
-                    <Button 
-                      size="sm" 
+                    <Button
+                      size="sm"
                       variant="outline"
                       onClick={() => handleAppointmentNotify(appointment)}
                     >
@@ -818,22 +818,20 @@ export default function ReceptionistDashboard() {
                 <button
                   type="button"
                   onClick={() => setAdmissionFilter('today')}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                    admissionFilter === 'today'
-                      ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-all ${admissionFilter === 'today'
+                    ? 'bg-white text-emerald-700 shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   Today's Admissions ({todayAdmissions.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setAdmissionFilter('all')}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                    admissionFilter === 'all'
-                      ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-all ${admissionFilter === 'all'
+                    ? 'bg-white text-emerald-700 shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   All Records ({admissions.length})
                 </button>
@@ -970,12 +968,11 @@ export default function ReceptionistDashboard() {
                           {admDateFormatted}
                         </td>
                         <td className="py-2.5 px-3">
-                          <Badge 
+                          <Badge
                             variant={isAdmitted ? "default" : isRejected ? "destructive" : "secondary"}
-                            className={`text-[10px] font-semibold capitalize ${
-                              isAdmitted ? "bg-emerald-600 text-white hover:bg-emerald-700" :
+                            className={`text-[10px] font-semibold capitalize ${isAdmitted ? "bg-emerald-600 text-white hover:bg-emerald-700" :
                               isPending ? "bg-amber-100 text-amber-800 border border-amber-200" : ""
-                            }`}
+                              }`}
                           >
                             {adm.status || 'Pending Review'}
                           </Badge>
@@ -1035,10 +1032,10 @@ export default function ReceptionistDashboard() {
                     <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-muted rounded">
                       {enquiry.enquiry_code}
                     </span>
-                    <Badge 
+                    <Badge
                       variant={
                         enquiry.priority === 'high' ? 'destructive' :
-                        enquiry.priority === 'medium' ? 'secondary' : 'outline'
+                          enquiry.priority === 'medium' ? 'secondary' : 'outline'
                       }
                       className="capitalize text-xs"
                     >
@@ -1071,9 +1068,9 @@ export default function ReceptionistDashboard() {
                         <UserPlus className="w-3 h-3 mr-1" />
                         Convert
                       </Button>
-                      <Button 
-                        size="sm" 
-                        variant="ghost" 
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         className="h-7 text-xs"
                         onClick={() => {
                           setSelectedEnquiry(enquiry);
@@ -1178,21 +1175,21 @@ export default function ReceptionistDashboard() {
                 <p className="text-xs text-muted-foreground">In-Time: {selectedVisitor.time} • Current status: <span className="font-medium capitalize text-foreground">{selectedVisitor.status.replace('_', ' ')}</span></p>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-2">
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   disabled={submitting}
                   onClick={() => handleUpdateVisitorStatus('waiting')}
                 >
                   Mark Waiting
                 </Button>
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   disabled={submitting}
                   onClick={() => handleUpdateVisitorStatus('checked_in')}
                 >
                   Mark Checked In
                 </Button>
-                <Button 
+                <Button
                   className="col-span-2 bg-green-600 hover:bg-green-700 text-white font-medium shadow"
                   disabled={submitting}
                   onClick={() => handleUpdateVisitorStatus('completed')}
@@ -1232,8 +1229,8 @@ export default function ReceptionistDashboard() {
             </div>
             <div>
               <Label>Host Staff Member (Active Login Users) *</Label>
-              <Select 
-                value={newAppointment.with_user_id} 
+              <Select
+                value={newAppointment.with_user_id}
                 onValueChange={(userId: string) => {
                   const staff = staffUsers.find(u => u.id === userId);
                   setNewAppointment({
@@ -1250,11 +1247,14 @@ export default function ReceptionistDashboard() {
                   {staffUsers.length === 0 ? (
                     <SelectItem value="none" disabled>Loading active staff...</SelectItem>
                   ) : (
-                    staffUsers.map((staff) => (
-                      <SelectItem key={staff.id} value={staff.id}>
-                        {staff.name} — {staff.role.replace('_', ' ').toUpperCase()} {staff.department ? `(${staff.department})` : ''}
-                      </SelectItem>
-                    ))
+                    staffUsers.map((staff) => {
+                      const empId = (staff as any).employeeId || staff.staff_id || (staff as any).login_id || `EMP-${String(staff.id).slice(0, 6).toUpperCase()}`;
+                      return (
+                        <SelectItem key={staff.id} value={staff.id}>
+                          {empId} — {staff.name} ({staff.role.replace('_', ' ').toUpperCase()}{staff.department ? ` • ${staff.department}` : ''})
+                        </SelectItem>
+                      );
+                    })
                   )}
                 </SelectContent>
               </Select>
@@ -1271,8 +1271,8 @@ export default function ReceptionistDashboard() {
               </div>
               <div>
                 <Label>Appointment Type</Label>
-                <Select 
-                  value={newAppointment.type} 
+                <Select
+                  value={newAppointment.type}
                   onValueChange={(val: any) => setNewAppointment({ ...newAppointment, type: val })}
                 >
                   <SelectTrigger>
@@ -1364,8 +1364,8 @@ export default function ReceptionistDashboard() {
               </div>
               <div>
                 <Label>Enquiry Category</Label>
-                <Select 
-                  value={newEnquiry.type} 
+                <Select
+                  value={newEnquiry.type}
                   onValueChange={(val: string) => setNewEnquiry({ ...newEnquiry, type: val })}
                 >
                   <SelectTrigger>
@@ -1384,8 +1384,8 @@ export default function ReceptionistDashboard() {
             </div>
             <div>
               <Label>Priority</Label>
-              <Select 
-                value={newEnquiry.priority} 
+              <Select
+                value={newEnquiry.priority}
                 onValueChange={(val: any) => setNewEnquiry({ ...newEnquiry, priority: val })}
               >
                 <SelectTrigger>
@@ -1436,14 +1436,14 @@ export default function ReceptionistDashboard() {
                 <p className="text-xs text-muted-foreground mt-1">Current status: <span className="font-medium capitalize text-foreground">{selectedEnquiry.status.replace('_', ' ')}</span></p>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-2">
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   disabled={submitting}
                   onClick={() => handleUpdateEnquiryStatus('in_progress')}
                 >
                   Mark In Progress
                 </Button>
-                <Button 
+                <Button
                   className="bg-green-600 hover:bg-green-700 text-white"
                   disabled={submitting}
                   onClick={() => handleUpdateEnquiryStatus('resolved')}
@@ -1500,11 +1500,10 @@ export default function ReceptionistDashboard() {
                       type="button"
                       key={r.id}
                       onClick={() => toggleTargetRole(r.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
-                        selected 
-                          ? 'bg-primary text-primary-foreground border-primary' 
-                          : 'bg-white text-muted-foreground border-slate-200 hover:border-primary/50'
-                      }`}
+                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${selected
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-white text-muted-foreground border-slate-200 hover:border-primary/50'
+                        }`}
                     >
                       {r.label}
                     </button>
@@ -1527,11 +1526,14 @@ export default function ReceptionistDashboard() {
                   <SelectValue placeholder="Add specific individual staff to notice..." />
                 </SelectTrigger>
                 <SelectContent className="max-h-[180px]">
-                  {staffUsers.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name} — {u.role.replace('_', ' ').toUpperCase()} {u.department ? `(${u.department})` : ''}
-                    </SelectItem>
-                  ))}
+                  {staffUsers.map((u) => {
+                    const empId = (u as any).employeeId || u.staff_id || (u as any).login_id || `EMP-${String(u.id).slice(0, 6).toUpperCase()}`;
+                    return (
+                      <SelectItem key={u.id} value={u.id}>
+                        {empId} — {u.name} ({u.role.replace('_', ' ').toUpperCase()}{u.department ? ` • ${u.department}` : ''})
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
 
@@ -1560,8 +1562,8 @@ export default function ReceptionistDashboard() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label>Notice Category</Label>
-                <Select 
-                  value={newNotice.category} 
+                <Select
+                  value={newNotice.category}
                   onValueChange={(val: any) => setNewNotice({ ...newNotice, category: val })}
                 >
                   <SelectTrigger>
@@ -1578,8 +1580,8 @@ export default function ReceptionistDashboard() {
               </div>
               <div>
                 <Label>Priority</Label>
-                <Select 
-                  value={newNotice.priority} 
+                <Select
+                  value={newNotice.priority}
                   onValueChange={(val: any) => setNewNotice({ ...newNotice, priority: val })}
                 >
                   <SelectTrigger>

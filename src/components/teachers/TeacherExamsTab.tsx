@@ -31,9 +31,32 @@ import {
 import { db } from '@/services/supabase/database';
 import { examService } from '@/services/examService';
 import { useAuth } from '@/context/AuthContext';
-import { Exam, ExamResult, Profile } from '@/types/database.types';
+import { Exam, ExamResult, ExamSchedule, Profile } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+
+function normalizeClassStr(v?: string | null): string {
+  return (v || '')
+    .toLowerCase()
+    .replace(/\bsem(?:ester)?\s*(\d+)/g, 'sem$1')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function classMatches(teacherClass?: string | null, scheduleClass?: string | null): boolean {
+  const a = normalizeClassStr(teacherClass);
+  const b = normalizeClassStr(scheduleClass);
+  if (!a || !b) return !scheduleClass;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  const semA = a.match(/sem\d+/)?.[0];
+  const semB = b.match(/sem\d+/)?.[0];
+  const courseA = a.replace(/year\s*\d+|sem\d+/g, '').trim();
+  const courseB = b.replace(/year\s*\d+|sem\d+/g, '').trim();
+  if (courseA && courseB && (courseA.includes(courseB) || courseB.includes(courseA))) {
+    return !semA || !semB || semA === semB;
+  }
+  return false;
+}
 
 interface StudentMarkRow {
   studentId: string;
@@ -68,6 +91,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
   }, [initialClassName]);
 
   const [exams, setExams] = useState<Exam[]>([]);
+  const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>([]);
   const [examRows, setExamRows] = useState<StudentMarkRow[]>([]);
   const [maxMarks, setMaxMarks] = useState<number>(100);
   const [loadingRows, setLoadingRows] = useState(false);
@@ -106,11 +130,15 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
     loadTeacherAssignments();
   }, [loadTeacherAssignments]);
 
-  // 2. Load Exams
+  // 2. Load Exams & Scheduled Papers
   const loadExams = useCallback(async () => {
     try {
-      const allExams = await db.getExams();
+      const [allExams, allSchedules] = await Promise.all([
+        db.getExams(),
+        db.getExamSchedules(),
+      ]);
       setExams(allExams);
+      setExamSchedules(allSchedules);
       if (allExams.length > 0 && !selectedExamId) {
         setSelectedExamId(allExams[0].id);
       }
@@ -125,7 +153,46 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
 
   // Real-time synchronization
   useRealtimeSubscription({ table: 'exams', onChange: loadExams, onReconnect: loadExams });
+  useRealtimeSubscription({ table: 'exam_schedules', onChange: loadExams, onReconnect: loadExams });
   useRealtimeSubscription({ table: 'timetables', onChange: loadTeacherAssignments, onReconnect: loadTeacherAssignments });
+
+  // Merge assigned classes & subjects with Admin-scheduled exam papers for the selected exam/class
+  const availableClasses = React.useMemo(() => {
+    const set = new Set(assignedClasses);
+    const isAdminLike = ['admin', 'principal', 'coe'].includes(user?.role ?? '');
+    if (isAdminLike || set.size === 0) {
+      examSchedules
+        .filter((p) => (!selectedExamId || p.exam_id === selectedExamId) && p.class_name)
+        .forEach((p) => { if (p.class_name) set.add(p.class_name); });
+    }
+    return Array.from(set);
+  }, [assignedClasses, examSchedules, selectedExamId, user?.role]);
+
+  const availableSubjects = React.useMemo(() => {
+    const set = new Set<string>();
+    const scheduledForSelection = examSchedules.filter((p) => {
+      if (selectedExamId && p.exam_id !== selectedExamId) return false;
+      if (!selectedClass) return true;
+      return classMatches(selectedClass, p.class_name);
+    });
+    scheduledForSelection.forEach((p) => {
+      if (p.subject) set.add(p.subject);
+    });
+    assignedSubjects.forEach((s) => set.add(s));
+    return Array.from(set);
+  }, [assignedSubjects, examSchedules, selectedExamId, selectedClass]);
+
+  useEffect(() => {
+    if (availableClasses.length > 0 && !availableClasses.includes(selectedClass)) {
+      setSelectedClass(availableClasses[0]);
+    }
+  }, [availableClasses, selectedClass]);
+
+  useEffect(() => {
+    if (availableSubjects.length > 0 && !availableSubjects.includes(selectedSubject)) {
+      setSelectedSubject(availableSubjects[0]);
+    }
+  }, [availableSubjects, selectedSubject]);
 
   // 3. Load Student Roster and Published Marks for (selectedExamId, selectedClass, selectedSubject)
   const loadMarksRoster = useCallback(async () => {
@@ -136,14 +203,18 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
 
     setLoadingRows(true);
     try {
-      const [students, allResults] = await Promise.all([
+      const [students, allResults, allSchedules] = await Promise.all([
         db.getStudentsByClass(selectedClass),
         db.getExamResults(),
+        selectedExamId ? db.getExamSchedules({ examId: selectedExamId }) : Promise.resolve([]),
       ]);
 
-      // Maximum marks come from the paper's schedule (exam + class + subject); the server re-checks every mark against it.
-      const papers = selectedExamId ? await db.getExamSchedules({ examId: selectedExamId, className: selectedClass }) : [];
-      const paper = papers.find(p => p.subject === selectedSubject);
+      // Match paper by exam + normalized class/semester + subject
+      const paper = allSchedules.find(
+        (p) =>
+          p.subject?.trim().toLowerCase() === selectedSubject.trim().toLowerCase() &&
+          classMatches(selectedClass, p.class_name)
+      ) || allSchedules.find((p) => p.subject?.trim().toLowerCase() === selectedSubject.trim().toLowerCase());
       setMaxMarks(paper?.max_marks ?? 0);
 
       const rows: StudentMarkRow[] = students.map((s, idx) => {
@@ -267,7 +338,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
                 <SelectValue placeholder="Select class" />
               </SelectTrigger>
               <SelectContent>
-                {assignedClasses.map(c => (
+                {availableClasses.map(c => (
                   <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
               </SelectContent>
@@ -281,7 +352,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
                 <SelectValue placeholder="Select subject" />
               </SelectTrigger>
               <SelectContent>
-                {assignedSubjects.map(s => (
+                {availableSubjects.map(s => (
                   <SelectItem key={s} value={s}>{s}</SelectItem>
                 ))}
               </SelectContent>

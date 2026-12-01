@@ -38,7 +38,10 @@ export function useCollegeCourses(collegeId?: string) {
 
     const handleDataChange = (event: Event) => {
       const customEvent = event as CustomEvent<DataChangeEventPayload>;
-      if (customEvent.detail && customEvent.detail.entity === 'courses') {
+      if (
+        customEvent.detail &&
+        (customEvent.detail.entity === 'courses' || customEvent.detail.entity === 'departments')
+      ) {
         fetchCourses(true);
       }
     };

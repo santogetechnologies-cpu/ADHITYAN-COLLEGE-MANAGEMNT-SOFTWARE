@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertTriangle, Loader2, Lock, Save } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { db } from '@/services/supabase/database';
 import { examService, type ExamItem, type ExamResultItem, type ExamScheduleItem } from '@/services/examService';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
@@ -63,13 +64,15 @@ export const GradingInterface = () => {
     if (!paper || !paper.class_name) { setRoster([]); setExisting(new Map()); setEntries({}); return; }
     setRosterLoading(true);
     try {
-      const [rs, results] = await Promise.all([
-        supabase.from('profiles').select('id, name, student_id, roll_number').eq('role', 'student').eq('class_name', paper.class_name).eq('status', 'active').order('name'),
+      const [byClass, results] = await Promise.all([
+        db.getStudentsByClass(paper.class_name),
         examService.listResults(paper.exam_id),
       ]);
-      if (rs.error) throw new Error(rs.error.message);
+      const studentList: RosterStudent[] = byClass.length > 0
+        ? byClass.map((s) => ({ id: s.id, name: s.name, student_id: s.student_id ?? null, roll_number: s.roll_number ?? null }))
+        : (((await supabase.from('profiles').select('id, name, student_id, roll_number').eq('role', 'student').eq('class_name', paper.class_name).eq('status', 'active').order('name')).data || []) as RosterStudent[]);
       const mine = new Map(results.filter((r) => r.subject === paper.subject).map((r) => [r.student_id, r]));
-      setRoster(((rs.data || []) as any[]) as RosterStudent[]);
+      setRoster(studentList);
       setExisting(mine);
       const e: Record<string, Entry> = {};
       mine.forEach((r, sid) => { e[sid] = { marks: String(r.marks_obtained), absent: r.result_status === 'Absent' }; });

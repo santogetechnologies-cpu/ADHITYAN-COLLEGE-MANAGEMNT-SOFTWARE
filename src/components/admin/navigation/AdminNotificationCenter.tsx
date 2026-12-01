@@ -160,12 +160,12 @@ export function AdminNotificationCenter() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative h-9 w-9 rounded-xl text-white hover:text-white hover:bg-white/10 transition-colors"
+          className="relative h-9 w-9 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 bg-white transition-colors"
           aria-label="View Institutional Notifications"
         >
-          <Bell className="h-4 w-4 text-white" />
+          <Bell className="h-4 w-4 text-slate-700" />
           {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white shadow-xs animate-pulse">
+            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white shadow-xs">
               {unreadCount}
             </span>
           )}
@@ -210,9 +210,8 @@ export function AdminNotificationCenter() {
               <div
                 key={item.id}
                 onClick={() => handleNotificationClick(item)}
-                className={`p-3 transition-colors cursor-pointer flex items-start gap-3 hover:bg-slate-50 dark:hover:bg-slate-900/60 ${
-                  !item.read ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
-                }`}
+                className={`p-3 transition-colors cursor-pointer flex items-start gap-3 hover:bg-slate-50 dark:hover:bg-slate-900/60 ${!item.read ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
+                  }`}
               >
                 <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0 mt-0.5">
                   {getIcon(item.type)}

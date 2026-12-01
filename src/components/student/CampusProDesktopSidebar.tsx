@@ -34,6 +34,7 @@ export function CampusProDesktopSidebar({
     { id: 'dashboard', label: 'Dashboard', icon: Home },
     { id: 'attendance', label: 'Attendance', icon: Clock },
     { id: 'timetable', label: 'Class Timetable', icon: Calendar },
+    { id: 'daily-updates', label: 'Daily Teaching Updates', icon: BookOpen },
     { id: 'learning', label: 'AI Assistant', icon: Sparkles },
     { id: 'assignments', label: 'Assignments & Homework', icon: FileText, badge: pendingAssignmentsCount > 0 ? pendingAssignmentsCount : undefined },
     { id: 'performance', label: 'Performance Analytics', icon: BarChart3 },

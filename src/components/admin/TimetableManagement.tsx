@@ -22,6 +22,9 @@ import {
   Lock,
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { fetchEmployeeDirectory, formatEmployeeLabel, type EmployeeDirectoryEntry } from '@/services/employeeDirectoryService';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
+import { departmentSubjectsService } from '@/services/departmentSubjectsService';
 import { OFFICIAL_COURSES, getCourseSemesters } from '@/constants/courses';
 import {
   CommonClassTiming,
@@ -195,7 +198,11 @@ export default function TimetableManagement() {
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [timetableSlots, setTimetableSlots] = useState<TimeSlot[]>([]);
+  const { courses: dynamicCourses } = useCollegeCourses();
+  const courseOptions = dynamicCourses.length > 0 ? dynamicCourses.map((c) => c.name) : COLLEGE_COURSES;
   const [teachers, setTeachers] = useState<string[]>([]);
+  const [teacherDirectory, setTeacherDirectory] = useState<EmployeeDirectoryEntry[]>([]);
+  const [courseSubjects, setCourseSubjects] = useState<string[]>([]);
 
   const [newSlot, setNewSlot] = useState({
     day: 'Monday',
@@ -226,15 +233,38 @@ export default function TimetableManagement() {
     return () => window.removeEventListener('timetable_timings_updated', handler);
   }, [loadCommonTimings]);
 
-  // Load faculty list
+  // Load Admin-assigned subjects for the selected course
+  useEffect(() => {
+    let active = true;
+    const loadCourseSubjects = () => {
+      if (!selectedCourse) {
+        if (active) setCourseSubjects([]);
+        return;
+      }
+      departmentSubjectsService
+        .getSubjectsForCourse(selectedCourse, selectedYear)
+        .then((list) => {
+          if (active) setCourseSubjects(list);
+        })
+        .catch(() => {
+          if (active) setCourseSubjects([]);
+        });
+    };
+    loadCourseSubjects();
+    window.addEventListener('department_subjects_updated', loadCourseSubjects);
+    return () => {
+      active = false;
+      window.removeEventListener('department_subjects_updated', loadCourseSubjects);
+    };
+  }, [selectedCourse, selectedYear]);
+
+  // Load faculty list with unique Employee IDs
   useEffect(() => {
     async function loadTeachers() {
       try {
-        const profiles = await db.getAllProfiles();
-        const teacherNames = profiles
-          .filter(p => p.role === 'teacher')
-          .map(p => p.name)
-          .filter(Boolean);
+        const directory = await fetchEmployeeDirectory({ roles: ['teacher', 'hod', 'principal'] });
+        setTeacherDirectory(directory);
+        const teacherNames = directory.map(d => d.name).filter(Boolean);
         if (teacherNames.length > 0) {
           setTeachers(teacherNames);
           setNewSlot(prev => ({ ...prev, teacher: prev.teacher || teacherNames[0] }));
@@ -923,7 +953,7 @@ export default function TimetableManagement() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {COLLEGE_COURSES.map(course => (
+                        {courseOptions.map(course => (
                           <SelectItem key={course} value={course} className="text-xs">
                             {course}
                           </SelectItem>
@@ -1004,13 +1034,28 @@ export default function TimetableManagement() {
 
                 <div>
                   <Label className="text-xs font-semibold">Subject *</Label>
-                  <Input
-                    value={newSlot.subject}
-                    onChange={(e) => setNewSlot({ ...newSlot, subject: e.target.value })}
-                    placeholder="e.g. Clinical Pathology / Anatomy"
-                    className="mt-1 text-xs"
-                    required
-                  />
+                  {courseSubjects.length > 0 ? (
+                    <Select value={newSlot.subject} onValueChange={(v) => setNewSlot({ ...newSlot, subject: v })}>
+                      <SelectTrigger className="mt-1 text-xs">
+                        <SelectValue placeholder="Choose Admin-assigned subject" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {courseSubjects.map((subj) => (
+                          <SelectItem key={subj} value={subj} className="text-xs">
+                            {subj}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      value={newSlot.subject}
+                      onChange={(e) => setNewSlot({ ...newSlot, subject: e.target.value })}
+                      placeholder="No subjects assigned yet — enter subject"
+                      className="mt-1 text-xs"
+                      required
+                    />
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1021,13 +1066,15 @@ export default function TimetableManagement() {
                         <SelectValue placeholder="Assign teacher" />
                       </SelectTrigger>
                       <SelectContent>
-                        {teachers.length === 0 ? (
+                        {teacherDirectory.length === 0 ? (
                           <SelectItem value="unassigned" disabled className="text-xs text-muted-foreground">
                             No faculty registered yet in database
                           </SelectItem>
                         ) : (
-                          teachers.map(t => (
-                            <SelectItem key={t} value={t} className="text-xs">{t}</SelectItem>
+                          teacherDirectory.map(t => (
+                            <SelectItem key={t.id} value={t.name} className="text-xs">
+                              {formatEmployeeLabel(t.employeeId, t.name)}
+                            </SelectItem>
                           ))
                         )}
                       </SelectContent>
@@ -1086,7 +1133,7 @@ export default function TimetableManagement() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {COLLEGE_COURSES.map(course => (
+                  {courseOptions.map(course => (
                     <SelectItem key={course} value={course} className="text-sm">
                       {course}
                     </SelectItem>

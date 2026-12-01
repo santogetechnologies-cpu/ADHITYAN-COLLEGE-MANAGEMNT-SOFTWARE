@@ -30,13 +30,16 @@ import { storageService } from '@/services/storageService';
 import { parentLinkingService, LinkedGuardian } from '@/services/parentLinkingService';
 
 export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
-  const { user, updateUserProfile } = useAuth();
+  const { user, updateUserProfile, updatePassword } = useAuth();
   const { toast } = useToast();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
 
   // 5 Real Backend-Connected Notification Settings
   const userPrefs = user?.preferences || {};
@@ -65,12 +68,24 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
 
   useEffect(() => {
     if (user?.id) {
+      setName(user.name || '');
+      setPhone(user.phone || '');
+      setAvatarPreview(user.avatar || null);
+      const prefs = user.preferences || {};
+      setEmailAlerts(prefs.email_notifications ?? true);
+      setSmsAlerts(prefs.sms_notifications ?? true);
+      setWaAlerts(prefs.whatsapp_notifications ?? false);
+      setPushAlerts(prefs.push_notifications ?? true);
+      setFeeReminders(prefs.fee_reminders ?? true);
+      setExamUpdates(prefs.exam_updates ?? true);
+      setBusUpdates(prefs.bus_updates ?? true);
+
       parentLinkingService.getLinkedGuardiansForStudent(user.id)
         .then(setLinkedGuardians)
         .catch(console.warn)
         .finally(() => setLoadingGuardians(false));
     }
-  }, [user?.id]);
+  }, [user]);
 
   const handleAvatarFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -101,7 +116,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
 
     setUploadingAvatar(true);
     try {
-      const uploadResult = await storageService.uploadFile('avatars', file, 'student_avatars');
+      const uploadResult = await storageService.uploadFile('avatars', file, user?.id || 'student_avatars');
       const publicUrl = uploadResult.publicUrl;
 
       const success = await updateUserProfile({ avatar: publicUrl });
@@ -167,6 +182,30 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast({ title: 'Weak Password', description: 'Password must be at least 6 characters.', variant: 'destructive' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ title: 'Passwords Do Not Match', description: 'Please ensure both passwords match.', variant: 'destructive' });
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      const res = await updatePassword(newPassword);
+      if (!res.success) throw new Error(res.error || 'Failed to update password.');
+      toast({ title: 'Password Updated', description: 'Your new password has been saved.' });
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      toast({ title: 'Update Failed', description: err?.message || 'Could not update password.', variant: 'destructive' });
+    } finally {
+      setUpdatingPassword(false);
     }
   };
 
@@ -461,6 +500,35 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
                 )}
               </Button>
             </CardFooter>
+          </Card>
+
+          {/* Change Password Card */}
+          <Card className="bg-white border-slate-200/80 shadow-2xs rounded-2xl">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <CardTitle className="text-base font-bold text-slate-900 flex items-center">
+                <ShieldCheck className="w-4 h-4 mr-2 text-emerald-600" />
+                Change Account Password
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Update your student login password (minimum 6 characters).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 space-y-3 text-xs">
+              <form onSubmit={handlePasswordChange} className="space-y-3 max-w-md">
+                <div className="space-y-1">
+                  <Label htmlFor="st-new-pwd">New Password (minimum 6 characters)</Label>
+                  <Input id="st-new-pwd" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="st-confirm-pwd">Confirm Password</Label>
+                  <Input id="st-confirm-pwd" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                </div>
+                <Button type="submit" size="sm" disabled={updatingPassword}>
+                  {updatingPassword ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : null}
+                  {updatingPassword ? 'Updating...' : 'Update Password'}
+                </Button>
+              </form>
+            </CardContent>
           </Card>
 
           {/* Linked Guardians & Parent Details Card */}
