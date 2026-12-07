@@ -119,7 +119,9 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
     'publish_system_config',
     'rollback_system_config',
     'create_system_backup',
-    'restore_system_backup'
+    'restore_system_backup',
+    'list_storage_images',
+    'replace_storage_image'
   ].includes(action);
 
   if (isSuperAdminConfigAction) {
@@ -3262,6 +3264,66 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           new_values: { restoredFrom: backupName, timestamp: new Date().toISOString() }
         });
         return { status: 200, body: { success: true, message: 'Backup restored successfully.' } };
+      }
+
+      case 'list_storage_images': {
+        const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+        const { data: buckets, error: bucketErr } = await supabaseAdmin.storage.listBuckets();
+        if (bucketErr) return { status: 500, body: { error: bucketErr.message, code: 'STORAGE_LIST_FAILED' } };
+
+        const images: Array<{ bucket: string; path: string; size: number; mimeType: string; signedUrl: string }> = [];
+
+        const walk = async (bucketId: string, prefix: string) => {
+          const { data: entries, error: listErr } = await supabaseAdmin.storage.from(bucketId).list(prefix, { limit: 500 });
+          if (listErr || !entries) return;
+          for (const entry of entries) {
+            if (!entry?.name) continue;
+            const fullPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (!entry.id && !entry.metadata) {
+              await walk(bucketId, fullPath);
+              continue;
+            }
+            const ext = entry.name.split('.').pop()?.toLowerCase() || '';
+            const mime = String(entry.metadata?.mimetype || '');
+            if (!IMAGE_EXTS.has(ext) && !mime.startsWith('image/')) continue;
+            if (mime === 'image/svg+xml' || mime === 'image/gif') continue;
+            const size = Number(entry.metadata?.size || 0);
+            const { data: signed } = await supabaseAdmin.storage.from(bucketId).createSignedUrl(fullPath, 300);
+            if (signed?.signedUrl) {
+              images.push({
+                bucket: bucketId,
+                path: fullPath,
+                size,
+                mimeType: mime || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+                signedUrl: signed.signedUrl,
+              });
+            }
+          }
+        };
+
+        for (const b of buckets || []) {
+          await walk(b.id, '');
+        }
+
+        return { status: 200, body: { success: true, images } };
+      }
+
+      case 'replace_storage_image': {
+        const { bucket, path, base64, contentType } = body;
+        if (!bucket || !path || !base64) {
+          return { status: 400, body: { error: 'bucket, path, and base64 are required.', code: 'VALIDATION_ERROR' } };
+        }
+        const buffer = Buffer.from(String(base64), 'base64');
+        if (buffer.length === 0) {
+          return { status: 400, body: { error: 'Empty image payload.', code: 'VALIDATION_ERROR' } };
+        }
+        const { error: upErr } = await supabaseAdmin.storage.from(String(bucket)).upload(String(path), buffer, {
+          upsert: true,
+          contentType: String(contentType || 'image/jpeg'),
+          cacheControl: '3600',
+        });
+        if (upErr) return { status: 500, body: { error: upErr.message, code: 'STORAGE_REPLACE_FAILED' } };
+        return { status: 200, body: { success: true, bucket, path, newSize: buffer.length } };
       }
 
       default:

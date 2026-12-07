@@ -56,7 +56,6 @@ const ExamManagement = lazy(() => import('@/pages/ExamManagement'));
 const LibraryManagement = lazy(() => import('@/pages/LibraryManagement'));
 const AdmissionManagement = lazy(() => import('@/pages/AdmissionManagement'));
 const AlumniManagement = lazy(() => import('@/pages/AlumniManagement'));
-const StudentPromotion = lazy(() => import('@/pages/StudentPromotion'));
 const StudentLifecycle = lazy(() => import('@/pages/StudentLifecycle'));
 const StudentLeaveDesk = lazy(() => import('@/pages/StudentLeaveDesk'));
 const Announcements = lazy(() => import('@/pages/Announcements'));
@@ -291,14 +290,6 @@ const App = () => (
                   }
                 />
                 <Route
-                  path="/student-promotion"
-                  element={
-                    <ProtectedRoute allowedRoles={['admin', 'principal']}>
-                      <StudentPromotion />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
                   path="/audit-log"
                   element={
                     <ProtectedRoute allowedRoles={['admin', 'principal']}>
@@ -400,7 +391,6 @@ const App = () => (
                   <Route path="admissions" element={<AdmissionManagement />} />
                   <Route path="student-lifecycle" element={<StudentLifecycle />} />
                   <Route path="student-leave" element={<StudentLeaveDesk />} />
-                  <Route path="student-promotion" element={<StudentPromotion />} />
                   <Route path="daily-update" element={<DailyTeachingUpdate />} />
                   <Route path="create-assignment" element={<CreateAssignment />} />
                   <Route path="message-parents" element={<MessageParents />} />

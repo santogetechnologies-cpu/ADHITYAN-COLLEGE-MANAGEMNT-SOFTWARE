@@ -6,6 +6,7 @@ import {
   ADMIN_SIDEBAR_CATEGORIES,
   isRouteActive,
 } from '@/config/adminSidebarNavigation';
+import { prefetchAdminRoute } from '@/lib/routePrefetch';
 import { InstitutionName } from '@/lib/institution';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -218,6 +219,8 @@ export function AdminSidebar() {
                             <NavLink
                               key={item.id}
                               to={item.url}
+                              onMouseEnter={() => prefetchAdminRoute(item.url)}
+                              onFocus={() => prefetchAdminRoute(item.url)}
                               onClick={() => isMobile && setMobileOpen(false)}
                               className={`relative group flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs sm:text-[13px] transition-all duration-150 ${
                                 active

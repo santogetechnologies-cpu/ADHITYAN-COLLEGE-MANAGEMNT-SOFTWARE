@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Session, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { queryClient } from '@/lib/queryClient';
@@ -105,23 +105,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const inFlightProfileRef = useRef<{ uid: string; promise: Promise<User> } | null>(null);
+  const lastLoadedProfileUidRef = useRef<string | null>(null);
 
-  const fetchProfileAndSetUser = async (authUser: SupabaseAuthUser): Promise<User> => {
-    try {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', authUser.id)
-        .maybeSingle();
-
-      const resolved = mapAuthToUser(authUser, profile);
-      setUser(resolved);
-      return resolved;
-    } catch {
-      const fallback = mapAuthToUser(authUser);
-      setUser(fallback);
-      return fallback;
+  const fetchProfileAndSetUser = async (authUser: SupabaseAuthUser, force = false): Promise<User> => {
+    if (!force && inFlightProfileRef.current?.uid === authUser.id) {
+      return inFlightProfileRef.current.promise;
     }
+
+    const promise = (async () => {
+      try {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+        const resolved = mapAuthToUser(authUser, profile);
+        lastLoadedProfileUidRef.current = authUser.id;
+        setUser(resolved);
+        return resolved;
+      } catch {
+        const fallback = mapAuthToUser(authUser);
+        setUser(fallback);
+        return fallback;
+      } finally {
+        if (inFlightProfileRef.current?.uid === authUser.id) {
+          inFlightProfileRef.current = null;
+        }
+      }
+    })();
+
+    inFlightProfileRef.current = { uid: authUser.id, promise };
+    return promise;
   };
 
   useEffect(() => {
@@ -156,6 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (event === 'SIGNED_OUT' || !currentSession?.user) {
           queryClient.clear();
           sessionStorage.clear();
+          lastLoadedProfileUidRef.current = null;
+          inFlightProfileRef.current = null;
           setSession(null);
           setUser(null);
           setIsLoading(false);
@@ -164,7 +182,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setSession(currentSession);
         if (currentSession?.user) {
-          await fetchProfileAndSetUser(currentSession.user);
+          // Avoid duplicate profile fetch when INITIAL_SESSION fires alongside initAuth()
+          if (event === 'INITIAL_SESSION' && lastLoadedProfileUidRef.current === currentSession.user.id) {
+            setIsLoading(false);
+            return;
+          }
+          await fetchProfileAndSetUser(currentSession.user, event === 'USER_UPDATED');
         } else {
           setUser(null);
         }
@@ -311,20 +334,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const contextValue = useMemo<AuthContextType>(
+    () => ({
+      user,
+      session,
+      login,
+      signUp,
+      logout,
+      resetPassword,
+      updatePassword,
+      updateUserProfile,
+      isLoading,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user, session, isLoading]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        session,
-        login,
-        signUp,
-        logout,
-        resetPassword,
-        updatePassword,
-        updateUserProfile,
-        isLoading,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

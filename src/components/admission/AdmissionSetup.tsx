@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertTriangle, Loader2, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { askConfirm } from '@/lib/dialogs';
 import { collegeDataService } from '@/services/collegeDataService';
@@ -151,6 +152,13 @@ export const AdmissionSetup = () => {
     void load();
   }, [load]);
 
+  useRealtimeSubscription({ table: 'app_settings', onChange: load });
+  useRealtimeSubscription({ table: 'admission_routes', onChange: load });
+  useRealtimeSubscription({ table: 'admission_quotas', onChange: load });
+  useRealtimeSubscription({ table: 'admission_seats', onChange: load });
+  useRealtimeSubscription({ table: 'admission_form_fields', onChange: load });
+  useRealtimeSubscription({ table: 'admission_required_documents', onChange: load });
+
   if (loading) {
     return (
       <div className="flex justify-center py-12">
@@ -266,6 +274,16 @@ function AdmissionConfigCard({
       toast({ title: 'Academic year is required', variant: 'destructive' });
       return;
     }
+    const maxMarks = Number(form.entranceTestMaxMarks);
+    const passMarks = Number(form.entranceTestPassMarks);
+    if (!Number.isFinite(maxMarks) || maxMarks <= 0) {
+      toast({ title: 'Invalid Entrance Test Maximum Marks', description: 'Maximum marks must be greater than 0.', variant: 'destructive' });
+      return;
+    }
+    if (!Number.isFinite(passMarks) || passMarks < 0 || passMarks > maxMarks) {
+      toast({ title: 'Invalid Entrance Test Pass Marks', description: `Pass marks must be between 0 and ${maxMarks}.`, variant: 'destructive' });
+      return;
+    }
     setBusy(true);
     try {
       await admissionConfigService.saveConfig({
@@ -273,6 +291,8 @@ function AdmissionConfigCard({
         general: {
           ...form,
           minEligibilityPercent: Math.min(100, Math.max(0, Number(form.minEligibilityPercent) || 0)),
+          entranceTestMaxMarks: maxMarks,
+          entranceTestPassMarks: passMarks,
           studentIdPrefix: form.studentIdPrefix.trim().toUpperCase() || 'ADH',
         },
       });
@@ -356,6 +376,27 @@ function AdmissionConfigCard({
               max="100"
               value={form.minEligibilityPercent}
               onChange={(e) => setForm({ ...form, minEligibilityPercent: Number(e.target.value) })}
+              className="font-mono"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Entrance Test Max Marks *</Label>
+            <Input
+              type="number"
+              min="1"
+              value={form.entranceTestMaxMarks}
+              onChange={(e) => setForm({ ...form, entranceTestMaxMarks: Number(e.target.value) })}
+              className="font-mono"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Entrance Test Pass Marks *</Label>
+            <Input
+              type="number"
+              min="0"
+              max={form.entranceTestMaxMarks || 100}
+              value={form.entranceTestPassMarks}
+              onChange={(e) => setForm({ ...form, entranceTestPassMarks: Number(e.target.value) })}
               className="font-mono"
             />
           </div>
@@ -883,7 +924,7 @@ function FeeConfigCard({
       <CardHeader className="pb-3">
         <CardTitle className="text-lg">Fee Configuration</CardTitle>
         <CardDescription>
-          Define Application, Tuition, Admission, and Lab fees per course. Syncs directly with Admission Fees &amp; Enrolment.
+          Define Application, Semester, Admission, and Lab fees per course. Syncs directly with Admission Fees &amp; Enrolment.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -904,7 +945,7 @@ function FeeConfigCard({
             <Input type="number" min="0" value={form.applicationFee} onChange={(e) => setForm({ ...form, applicationFee: e.target.value })} className="font-mono" />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Tuition (₹)</Label>
+            <Label className="text-xs font-semibold">Semester Fee (₹)</Label>
             <Input type="number" min="0" value={form.tuitionFee} onChange={(e) => setForm({ ...form, tuitionFee: e.target.value })} placeholder="45000" className="font-mono" />
           </div>
           <div className="space-y-1.5">
@@ -928,7 +969,7 @@ function FeeConfigCard({
               <TableHead>Course</TableHead>
               <TableHead>Year</TableHead>
               <TableHead className="text-right">Application</TableHead>
-              <TableHead className="text-right">Tuition</TableHead>
+              <TableHead className="text-right">Semester Fee</TableHead>
               <TableHead className="text-right">Admission</TableHead>
               <TableHead className="text-right">Lab</TableHead>
               <TableHead className="text-right">Total</TableHead>
@@ -973,11 +1014,38 @@ function FeeConfigCard({
 /* ------------------------------------------------------------------ form fields */
 function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; courses: string[]; onChange: () => Promise<void>; toast: Toast }) {
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const empty = { label: '', field_type: 'text', required: false, options: '', help_text: '', section: 'other', course: ALL };
   const [f, setF] = useState(empty);
   const [busy, setBusy] = useState(false);
 
-  const add = async () => {
+  const notifySetupSync = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('admission_setup_updated'));
+    }
+  };
+
+  const openAdd = () => {
+    setEditingId(null);
+    setF(empty);
+    setOpen(true);
+  };
+
+  const openEdit = (field: Field) => {
+    setEditingId(field.id);
+    setF({
+      label: field.label,
+      field_type: field.field_type,
+      required: field.required,
+      options: (field.options ?? []).join(', '),
+      help_text: field.help_text ?? '',
+      section: field.section,
+      course: field.course_name ?? ALL,
+    });
+    setOpen(true);
+  };
+
+  const save = async () => {
     const key = keyFrom(f.label);
     const options = f.field_type === 'select' ? f.options.split(',').map((x) => x.trim()).filter(Boolean) : null;
     if (f.label.trim().length < 2 || key.length < 2) {
@@ -989,8 +1057,7 @@ function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; cou
       return;
     }
     setBusy(true);
-    const { error } = await sb.from('admission_form_fields').insert({
-      field_key: key,
+    const payload = {
       label: f.label.trim(),
       field_type: f.field_type,
       required: f.required,
@@ -998,25 +1065,37 @@ function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; cou
       help_text: f.help_text.trim() || null,
       section: f.section,
       course_name: f.course === ALL ? null : f.course,
-      sort_order: fields.length + 1,
-    });
+    };
+    const { error } = editingId
+      ? await sb.from('admission_form_fields').update(payload).eq('id', editingId)
+      : await sb.from('admission_form_fields').insert({
+          ...payload,
+          field_key: key,
+          sort_order: fields.length + 1,
+        });
     setBusy(false);
-    if (error) return failToast(toast, 'Field not added', error);
+    if (error) return failToast(toast, editingId ? 'Field not updated' : 'Field not added', error);
+    toast({ title: editingId ? 'Form field updated' : 'Form field added', description: 'Synced with the Admission Application Form.' });
     setOpen(false);
+    setEditingId(null);
     setF(empty);
+    notifySetupSync();
     await onChange();
   };
 
   const patch = async (id: string, values: Partial<Field>) => {
     const { error } = await sb.from('admission_form_fields').update(values).eq('id', id);
-    if (error) failToast(toast, 'Not updated', error);
+    if (error) return failToast(toast, 'Not updated', error);
+    notifySetupSync();
     await onChange();
   };
 
   const remove = async (id: string) => {
     if (!(await askConfirm('Delete this field? Answers already saved on applications are kept.', { title: 'Delete field', confirmLabel: 'Delete', destructive: true }))) return;
     const { error } = await sb.from('admission_form_fields').delete().eq('id', id);
-    if (error) failToast(toast, 'Not removed', error);
+    if (error) return failToast(toast, 'Not removed', error);
+    toast({ title: 'Form field deleted', description: 'Removed from the Admission Application Form.' });
+    notifySetupSync();
     await onChange();
   };
 
@@ -1027,7 +1106,7 @@ function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; cou
           <CardTitle className="text-lg">Application form fields</CardTitle>
           <CardDescription>Extra questions on the admission form, for every course or just one.</CardDescription>
         </div>
-        <Button size="sm" onClick={() => setOpen(true)}>
+        <Button size="sm" onClick={openAdd}>
           <Plus className="h-4 w-4 mr-1" /> Add field
         </Button>
       </CardHeader>
@@ -1066,9 +1145,14 @@ function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; cou
                   <TableCell><Switch checked={x.required} onCheckedChange={(v) => patch(x.id, { required: v })} aria-label="Required" /></TableCell>
                   <TableCell><Switch checked={x.active} onCheckedChange={(v) => patch(x.id, { active: v })} aria-label="Shown" /></TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => remove(x.id)} aria-label="Delete">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="inline-flex items-center gap-1">
+                      <Button size="sm" variant="ghost" className="h-7" onClick={() => openEdit(x)} aria-label="Edit">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => remove(x.id)} aria-label="Delete">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
@@ -1079,8 +1163,10 @@ function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; cou
       <Dialog open={open} onOpenChange={(o) => { if (!busy) setOpen(o); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add form field</DialogTitle>
-            <DialogDescription>The question is added to the admission form.</DialogDescription>
+            <DialogTitle>{editingId ? 'Edit form field' : 'Add form field'}</DialogTitle>
+            <DialogDescription>
+              {editingId ? 'Changes sync automatically to the admission form.' : 'The question is added to the admission form.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -1137,7 +1223,10 @@ function FieldsCard({ fields, courses, onChange, toast }: { fields: Field[]; cou
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={add} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}Add</Button>
+            <Button onClick={save} disabled={busy}>
+              {busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+              {editingId ? 'Save changes' : 'Add'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

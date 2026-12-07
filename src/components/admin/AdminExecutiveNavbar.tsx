@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { AdminCommandPalette } from './navigation/AdminCommandPalette';
 import { AdminNotificationCenter } from './navigation/AdminNotificationCenter';
+import { prefetchAdminRoute, prefetchAdminRoutes } from '@/lib/routePrefetch';
 
 export function AdminExecutiveNavbar() {
   const { user, logout } = useAuth();
@@ -111,10 +112,10 @@ export function AdminExecutiveNavbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full pt-4 px-6">
+      <header className="sticky top-0 z-40 w-full pt-3 sm:pt-4 px-3 sm:px-6">
         <div className="max-w-screen-2xl mx-auto rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.05)]">
           {/* Top Bar */}
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 border-b border-slate-200/50">
+          <div className="flex h-16 items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 border-b border-slate-200/50">
             {/* Left: Logo & Admin Overview Title */}
             <NavLink to="/admin" className="flex items-center gap-3 shrink-0 group">
               <div className="relative">
@@ -132,7 +133,7 @@ export function AdminExecutiveNavbar() {
             </NavLink>
 
             {/* Center: Command Palette Search Bar */}
-            <div className="flex-1 max-w-xl mx-2">
+            <div className="flex-1 max-w-xl mx-auto">
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -239,12 +240,13 @@ export function AdminExecutiveNavbar() {
             </div>
           </div>
 
-          {/* Below Top Nav: Horizontal Scrollable Module Strip */}
+          {/* Below Top Nav: Centered Responsive Module Strip */}
           <nav
             aria-label="Admin Top Module Navigation"
-            className="flex items-center gap-1.5 px-4 sm:px-6 py-2.5 overflow-x-auto no-scrollbar"
+            className="w-full px-4 sm:px-6 py-2.5 overflow-x-auto no-scrollbar"
           >
-            {accessibleCategories.map((cat) => {
+            <div className="mx-auto flex w-fit items-center gap-1.5 sm:gap-2.5">
+              {accessibleCategories.map((cat) => {
               const CatIcon = cat.icon;
               const hasActiveChild = cat.items.some((item) => isRouteActive(location.pathname, item.url));
               const isOpen = openCatId === cat.id;
@@ -253,9 +255,12 @@ export function AdminExecutiveNavbar() {
                 <Popover
                   key={cat.id}
                   open={isOpen}
-                  onOpenChange={(open) =>
-                    setOpenCatId((prev) => (open ? cat.id : prev === cat.id ? null : prev))
-                  }
+                  onOpenChange={(open) => {
+                    if (open) {
+                      prefetchAdminRoutes(cat.items.map((item) => item.url));
+                    }
+                    setOpenCatId((prev) => (open ? cat.id : prev === cat.id ? null : prev));
+                  }}
                 >
                   <PopoverTrigger asChild>
                     <button
@@ -295,6 +300,8 @@ export function AdminExecutiveNavbar() {
                           <NavLink
                             key={item.id}
                             to={item.url}
+                            onMouseEnter={() => prefetchAdminRoute(item.url)}
+                            onFocus={() => prefetchAdminRoute(item.url)}
                             onClick={(e) => {
                               if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
                                 e.preventDefault();
@@ -338,6 +345,7 @@ export function AdminExecutiveNavbar() {
                 </Popover>
               );
             })}
+            </div>
           </nav>
         </div>
       </header>

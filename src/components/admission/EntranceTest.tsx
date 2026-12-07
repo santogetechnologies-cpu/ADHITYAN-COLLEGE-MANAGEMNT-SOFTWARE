@@ -11,6 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertTriangle, CalendarPlus, ClipboardCheck, Loader2, PenTool } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { useToast } from '@/hooks/use-toast';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { admissionConfigService, DEFAULT_ADMISSION_CONFIG, type AdmissionSetupConfigPayload } from '@/services/admissionConfigService';
+import { evaluateEntranceTestResult } from '@/lib/admissionConfigHelpers';
 
 /** Applicants who can still sit a test (open, not enrolled). */
 const TESTABLE = ['Submitted', 'Under Review', 'Waitlisted', 'Approved', 'Offered'];
@@ -38,6 +41,7 @@ export const EntranceTest = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tests, setTests] = useState<TestRow[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
+  const [admConfig, setAdmConfig] = useState<AdmissionSetupConfigPayload>(DEFAULT_ADMISSION_CONFIG);
 
   // schedule dialog
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -55,9 +59,14 @@ export const EntranceTest = () => {
 
   const load = useCallback(async () => {
     try {
-      const [t, a] = await Promise.all([db.getAdmissionEntranceTests(), db.getAdmissionApplications()]);
+      const [t, a, cfg] = await Promise.all([
+        db.getAdmissionEntranceTests(),
+        db.getAdmissionApplications(),
+        admissionConfigService.getConfig(),
+      ]);
       setTests(t as TestRow[]);
       setApplications(a as any[]);
+      setAdmConfig(cfg);
       setLoadError(null);
     } catch (err: any) {
       setLoadError(err?.message || 'Could not load entrance tests.');
@@ -66,7 +75,15 @@ export const EntranceTest = () => {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const onUpdated = () => { void load(); };
+    window.addEventListener('admission_setup_updated', onUpdated);
+    return () => window.removeEventListener('admission_setup_updated', onUpdated);
+  }, [load]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: load });
+  useRealtimeSubscription({ table: 'admission_entrance_tests', onChange: load });
 
   const testedIds = useMemo(() => new Set(tests.map((t) => t.application_id)), [tests]);
   const courses = useMemo(
@@ -81,14 +98,25 @@ export const EntranceTest = () => {
 
   const stats = useMemo(() => {
     const done = tests.filter((t) => t.status === 'Completed' && t.score != null);
+    const passed = done.filter(
+      (t) =>
+        evaluateEntranceTestResult(
+          t.score,
+          t.max_score,
+          admConfig.general.entranceTestMaxMarks,
+          admConfig.general.entranceTestPassMarks
+        ).status === 'Pass'
+    ).length;
     const avg = done.length ? Math.round(done.reduce((s, t) => s + (Number(t.score) / Number(t.max_score)) * 100, 0) / done.length) : null;
     return {
       scheduled: tests.filter((t) => t.status === 'Scheduled').length,
       completed: done.length,
+      passed,
+      failed: done.length - passed,
       absent: tests.filter((t) => t.status === 'Absent').length,
       avg,
     };
-  }, [tests]);
+  }, [tests, admConfig.general.entranceTestMaxMarks, admConfig.general.entranceTestPassMarks]);
 
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -134,7 +162,7 @@ export const EntranceTest = () => {
     setResultFor(t);
     setResultMode('Completed');
     setScore('');
-    setMaxScore(String(t.max_score ?? 100));
+    setMaxScore(String(admConfig.general.entranceTestMaxMarks || t.max_score || 100));
   };
 
   const submitResult = async () => {
@@ -166,10 +194,17 @@ export const EntranceTest = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h2 className="text-2xl font-semibold">Entrance Tests</h2>
-          <p className="text-muted-foreground">Schedule tests for applicants and record their scores. Scores feed the merit list.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-2xl font-semibold">Entrance Tests</h2>
+            <Badge variant="outline" className="text-xs font-mono">
+              Max: {admConfig.general.entranceTestMaxMarks} • Pass: {admConfig.general.entranceTestPassMarks}
+            </Badge>
+          </div>
+          <p className="text-muted-foreground">
+            Schedule tests and record scores. Candidates are automatically marked Pass/Fail; only passed candidates enter the Merit List.
+          </p>
         </div>
         <Button onClick={openSchedule} className="flex items-center gap-2">
           <CalendarPlus className="h-4 w-4" />
@@ -177,9 +212,10 @@ export const EntranceTest = () => {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <Card><CardContent className="p-5 text-center"><PenTool className="h-6 w-6 mx-auto text-sky-600 mb-1" /><p className="text-2xl font-bold">{stats.scheduled}</p><p className="text-sm text-muted-foreground">Awaiting test</p></CardContent></Card>
-        <Card><CardContent className="p-5 text-center"><ClipboardCheck className="h-6 w-6 mx-auto text-emerald-600 mb-1" /><p className="text-2xl font-bold">{stats.completed}</p><p className="text-sm text-muted-foreground">Results recorded</p></CardContent></Card>
+        <Card><CardContent className="p-5 text-center"><ClipboardCheck className="h-6 w-6 mx-auto text-emerald-600 mb-1" /><p className="text-2xl font-bold text-emerald-700">{stats.passed}</p><p className="text-sm text-muted-foreground">Passed</p></CardContent></Card>
+        <Card><CardContent className="p-5 text-center"><p className="text-2xl font-bold text-rose-600">{stats.failed}</p><p className="text-sm text-muted-foreground">Failed</p></CardContent></Card>
         <Card><CardContent className="p-5 text-center"><p className="text-2xl font-bold">{stats.absent}</p><p className="text-sm text-muted-foreground">Absent</p></CardContent></Card>
         <Card><CardContent className="p-5 text-center"><p className="text-2xl font-bold">{stats.avg == null ? '—' : `${stats.avg}%`}</p><p className="text-sm text-muted-foreground">Average score</p></CardContent></Card>
       </div>
@@ -195,36 +231,58 @@ export const EntranceTest = () => {
                 <TableHead>Test date</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Score</TableHead>
+                <TableHead>Result</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-6"><Loader2 className="w-5 h-5 animate-spin mx-auto text-muted-foreground" /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center py-6"><Loader2 className="w-5 h-5 animate-spin mx-auto text-muted-foreground" /></TableCell></TableRow>
               ) : loadError ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8">
+                  <TableCell colSpan={7} className="text-center py-8">
                     <p className="text-sm text-destructive flex items-center justify-center gap-1.5"><AlertTriangle className="h-4 w-4" /> {loadError}</p>
                     <Button size="sm" variant="outline" className="mt-3" onClick={() => { setLoading(true); void load(); }}>Retry</Button>
                   </TableCell>
                 </TableRow>
               ) : tests.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No tests scheduled yet. Use “Schedule tests” to pick applicants.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No tests scheduled yet. Use “Schedule tests” to pick applicants.</TableCell></TableRow>
               ) : (
-                tests.map((t) => (
-                  <TableRow key={t.id}>
-                    <TableCell className="font-medium text-sm">{t.applicant_name}</TableCell>
-                    <TableCell className="font-mono text-xs">{t.roll_no}</TableCell>
-                    <TableCell className="text-sm">{t.test_date}</TableCell>
-                    <TableCell><Badge variant="outline" className={statusStyle[t.status]}>{t.status}</Badge></TableCell>
-                    <TableCell className="text-sm font-mono">{t.status === 'Completed' && t.score != null ? `${t.score} / ${t.max_score}` : '—'}</TableCell>
-                    <TableCell className="text-right">
-                      {t.status === 'Scheduled' && (
-                        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => openResult(t)}>Record result</Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))
+                tests.map((t) => {
+                  const evalRes = t.status === 'Completed'
+                    ? evaluateEntranceTestResult(
+                        t.score,
+                        t.max_score,
+                        admConfig.general.entranceTestMaxMarks,
+                        admConfig.general.entranceTestPassMarks
+                      )
+                    : null;
+                  return (
+                    <TableRow key={t.id}>
+                      <TableCell className="font-medium text-sm">{t.applicant_name}</TableCell>
+                      <TableCell className="font-mono text-xs">{t.roll_no}</TableCell>
+                      <TableCell className="text-sm">{t.test_date}</TableCell>
+                      <TableCell><Badge variant="outline" className={statusStyle[t.status]}>{t.status}</Badge></TableCell>
+                      <TableCell className="text-sm font-mono">{t.status === 'Completed' && t.score != null ? `${t.score} / ${t.max_score}` : '—'}</TableCell>
+                      <TableCell>
+                        {t.status === 'Absent' ? (
+                          <Badge variant="outline" className="bg-zinc-100 text-zinc-700 border-zinc-300">Fail (Absent)</Badge>
+                        ) : evalRes?.status === 'Pass' ? (
+                          <Badge className="bg-emerald-600 text-white">Pass</Badge>
+                        ) : evalRes?.status === 'Fail' ? (
+                          <Badge variant="destructive">Fail</Badge>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {t.status === 'Scheduled' && (
+                          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => openResult(t)}>Record result</Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
@@ -297,15 +355,33 @@ export const EntranceTest = () => {
               <Button type="button" size="sm" variant={resultMode === 'Absent' ? 'default' : 'outline'} className="flex-1" onClick={() => setResultMode('Absent')}>Absent</Button>
             </div>
             {resultMode === 'Completed' && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Score *</Label>
-                  <Input type="number" min="0" step="0.01" value={score} onChange={(e) => setScore(e.target.value)} className="font-mono" autoFocus />
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Score *</Label>
+                    <Input type="number" min="0" step="0.01" value={score} onChange={(e) => setScore(e.target.value)} className="font-mono" autoFocus />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Out of</Label>
+                    <Input type="number" min="1" step="0.01" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} className="font-mono" />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Out of</Label>
-                  <Input type="number" min="1" step="0.01" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} className="font-mono" />
-                </div>
+                {score.trim() !== '' && Number.isFinite(Number(score)) && Number(maxScore) > 0 && (() => {
+                  const preview = evaluateEntranceTestResult(
+                    Number(score),
+                    Number(maxScore),
+                    admConfig.general.entranceTestMaxMarks,
+                    admConfig.general.entranceTestPassMarks
+                  );
+                  return (
+                    <div className="flex items-center justify-between text-xs rounded-lg border px-3 py-2 bg-muted/40">
+                      <span>Pass Marks: {preview.passThresholdForTest} / {maxScore}</span>
+                      <Badge variant={preview.status === 'Pass' ? 'default' : 'destructive'} className={preview.status === 'Pass' ? 'bg-emerald-600' : ''}>
+                        {preview.status}
+                      </Badge>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

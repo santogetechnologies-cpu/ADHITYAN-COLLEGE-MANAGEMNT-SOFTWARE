@@ -26,6 +26,21 @@ import { fetchEmployeeDirectory, formatEmployeeLabel, type EmployeeDirectoryEntr
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { departmentSubjectsService } from '@/services/departmentSubjectsService';
 import { OFFICIAL_COURSES, getCourseSemesters } from '@/constants/courses';
+import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
+import { findMissingRequiredColumns } from '@/lib/importValidation';
+
+const TIMETABLE_IMPORT_COLUMNS: ImportColumnSpec[] = [
+  { name: 'Period', format: 'e.g. Period 1', required: true },
+  { name: 'Time', format: 'e.g. 09:00 AM - 09:50 AM', required: true },
+  { name: 'Monday', format: 'Subject | Classroom | Teacher', required: true },
+  { name: 'Tuesday', format: 'Subject | Classroom | Teacher', required: true },
+  { name: 'Wednesday', format: 'Subject | Classroom | Teacher', required: true },
+  { name: 'Thursday', format: 'Subject | Classroom | Teacher', required: true },
+  { name: 'Friday', format: 'Subject | Classroom | Teacher', required: true },
+  { name: 'Saturday', format: 'Subject | Classroom | Teacher', required: true },
+  { name: 'Classroom', format: 'Room/Lab (row-list format)', required: false },
+  { name: 'Teacher', format: 'Faculty Name (row-list format)', required: false },
+];
 import {
   CommonClassTiming,
   DAYS_OF_WEEK,
@@ -192,6 +207,8 @@ export default function TimetableManagement() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [importedRows, setImportedRows] = useState<ParsedImportSession[]>([]);
+  const [importMissingColumns, setImportMissingColumns] = useState<string[]>([]);
+  const [importDuplicateWarnings, setImportDuplicateWarnings] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
@@ -706,36 +723,6 @@ export default function TimetableManagement() {
     });
   };
 
-  const handleDownloadImportTemplate = () => {
-    const headers = ['Period', 'Time', ...DAYS_OF_WEEK];
-    const rows = commonTimings.map((row) => {
-      const timeRange = formatTimeRange12h(row.startTime, row.endTime);
-      if (row.kind === 'break' || row.kind === 'lunch') {
-        return [
-          escapeCSVCell(row.label),
-          escapeCSVCell(timeRange),
-          ...DAYS_OF_WEEK.map(() => escapeCSVCell(row.label)),
-        ].join(',');
-      }
-      const sampleCell = row.id === 'p1' ? 'Anatomy | Lecture Hall 101 | Dr. Kumar' : '';
-      return [
-        escapeCSVCell(row.label),
-        escapeCSVCell(timeRange),
-        escapeCSVCell(sampleCell),
-        ...DAYS_OF_WEEK.slice(1).map(() => escapeCSVCell('')),
-      ].join(',');
-    });
-    const csv = [headers.map(escapeCSVCell).join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'timetable_import_template.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-    toast({ title: 'Template Downloaded', description: 'Fill Subject | Classroom | Teacher in each cell and import.' });
-  };
-
   const matchPeriodTiming = (labelOrTime: string): CommonClassTiming | undefined => {
     const clean = labelOrTime.trim().toLowerCase();
     if (!clean) return undefined;
@@ -767,10 +754,28 @@ export default function TimetableManagement() {
 
       const headers = matrix[0].map((h) => h.toLowerCase().trim());
       const parsed: ParsedImportSession[] = [];
+      const seenSlots = new Set<string>();
+      const dupWarnings: string[] = [];
 
       // Format A: Weekly Grid Table (Period, Time, Monday, Tuesday, ...)
       const mondayIdx = headers.findIndex((h) => h === 'monday');
       if (mondayIdx !== -1) {
+        const missing = findMissingRequiredColumns(matrix[0], [
+          { label: 'Period', aliases: ['period'] },
+          { label: 'Time', aliases: ['time'] },
+          ...DAYS_OF_WEEK.map((d) => ({ label: d, aliases: [d.toLowerCase()] })),
+        ]);
+        setImportMissingColumns(missing);
+        if (missing.length > 0) {
+          setImportedRows([]);
+          setImportDuplicateWarnings([]);
+          toast({
+            title: 'Missing Mandatory Columns',
+            description: `Missing column(s): ${missing.join(', ')}`,
+            variant: 'destructive',
+          });
+          return;
+        }
         const dayColumns = DAYS_OF_WEEK.map((d) => ({
           day: d,
           idx: headers.findIndex((h) => h === d.toLowerCase()),
@@ -804,6 +809,22 @@ export default function TimetableManagement() {
         }
       } else {
         // Format B: Row-wise CSV (Day, Time/Period, Subject, Classroom, Teacher)
+        const missing = findMissingRequiredColumns(matrix[0], [
+          { label: 'Day', aliases: ['day', 'day of week'] },
+          { label: 'Time', aliases: ['time', 'period'] },
+          { label: 'Subject', aliases: ['subject'] },
+        ]);
+        setImportMissingColumns(missing);
+        if (missing.length > 0) {
+          setImportedRows([]);
+          setImportDuplicateWarnings([]);
+          toast({
+            title: 'Missing Mandatory Columns',
+            description: `Missing column(s): ${missing.join(', ')}`,
+            variant: 'destructive',
+          });
+          return;
+        }
         const dayIdx = headers.findIndex((h) => h === 'day' || h === 'day of week');
         const timeIdx = headers.findIndex((h) => h === 'time' || h === 'period');
         const subjectIdx = headers.findIndex((h) => h === 'subject');
@@ -826,6 +847,16 @@ export default function TimetableManagement() {
           parsed.push({ day: matchedDay, timing, subject, classroom, teacher, isUpdate: exists });
         }
       }
+
+      parsed.forEach((p) => {
+        const key = `${p.day.toLowerCase()}__${p.timing.startTime}`;
+        if (seenSlots.has(key)) {
+          dupWarnings.push(`Duplicate slot for ${p.day} at ${p.timing.label} (${p.subject}).`);
+        } else {
+          seenSlots.add(key);
+        }
+      });
+      setImportDuplicateWarnings(dupWarnings);
 
       if (parsed.length === 0) {
         toast({
@@ -1476,15 +1507,11 @@ export default function TimetableManagement() {
           </DialogHeader>
 
           <div className="space-y-4 py-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-muted-foreground">
-                Each cell in the weekly table uses: <strong className="text-foreground">Subject | Classroom | Teacher</strong>
+                Each weekday cell uses <strong className="text-foreground">Subject | Classroom | Teacher</strong> (or upload a row-wise CSV with Day, Time, Subject).
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={handleDownloadImportTemplate} className="h-8 text-xs">
-                  <Download className="w-3.5 h-3.5 mr-1.5" />
-                  Download Template
-                </Button>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1498,6 +1525,23 @@ export default function TimetableManagement() {
                 </Button>
               </div>
             </div>
+
+            <ImportSchemaGuide
+              title="Timetable Import — Required CSV Columns"
+              columns={TIMETABLE_IMPORT_COLUMNS}
+              missingColumns={importMissingColumns}
+            />
+
+            {importDuplicateWarnings.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
+                <div className="font-semibold">Duplicate Slot Warnings ({importDuplicateWarnings.length})</div>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  {importDuplicateWarnings.slice(0, 4).map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {importedRows.length > 0 && (
               <div className="space-y-3">

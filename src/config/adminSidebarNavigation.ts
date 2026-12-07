@@ -148,15 +148,6 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         icon: Calendar,
         description: 'Medical and personal absence approvals with faculty workflow',
         roles: ['admin', 'principal', 'hod', 'teacher']
-      },
-      {
-        id: 'student-promotion',
-        title: 'Year-End Batch Promotion',
-        shortTitle: 'Batch Promotion',
-        url: '/admin/student-promotion',
-        icon: GraduationCap,
-        description: 'Semester advancement, roll-over processing and batch graduation',
-        roles: ['admin', 'principal']
       }
     ]
   },

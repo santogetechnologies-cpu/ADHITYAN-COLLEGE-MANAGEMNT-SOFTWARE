@@ -1,35 +1,273 @@
 {
-  "generatedAt": "2026-12-01T07:25:27.421Z",
+  "generatedAt": "2026-12-07T04:56:16.318Z",
   "environment": {
     "isolationMode": "Isolated Test Accounts & Mocked Backend (Zero Production Writes)"
   },
   "summary": {
-    "runId": "run-1796109927422",
-    "timestamp": "2026-12-01T07:25:27.421Z",
+    "runId": "run-1796619376318",
+    "timestamp": "2026-12-07T04:56:16.318Z",
     "source": "automated-cli",
-    "total": 45,
-    "passed": 39,
+    "total": 72,
+    "passed": 66,
     "failed": 0,
     "blocked": 0,
     "untested": 6,
-    "durationMs": 83991,
+    "durationMs": 75612,
     "suites": {
       "vitest": {
-        "passed": 15,
+        "passed": 42,
         "failed": 0,
-        "total": 15,
-        "durationMs": 12486
+        "total": 42,
+        "durationMs": 13660
       },
       "playwright": {
         "passed": 24,
         "failed": 0,
         "blocked": 0,
         "total": 24,
-        "durationMs": 71494
+        "durationMs": 61944
       }
     }
   },
   "tests": [
+    {
+      "id": "vitest-src-test-admissionConfigHelpers-test-ts-evaluates-admission-cycle-window-",
+      "name": "admissionConfigHelpers evaluates admission cycle window accurately",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 4,
+      "affectedFiles": [
+        "src/test/admissionConfigHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-admissionConfigHelpers-test-ts-resolves-course-fee-rule-by-cours",
+      "name": "admissionConfigHelpers resolves course fee rule by course and academic year with course fallback",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/admissionConfigHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-admissionConfigHelpers-test-ts-validates-qualifying-aggregate-pe",
+      "name": "admissionConfigHelpers validates qualifying aggregate percentage against Admin cutoff",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/admissionConfigHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-admissionConfigHelpers-test-ts-builds-Student-ID-using-configure",
+      "name": "admissionConfigHelpers builds Student ID using configured prefix and academic year",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/admissionConfigHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-admissionConfigHelpers-test-ts-auto-calculates-exact-Admin-confi",
+      "name": "admissionConfigHelpers auto-calculates exact Admin-configured fees without user-entered amounts",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/admissionConfigHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-admissionConfigHelpers-test-ts-evaluates-Entrance-Test-Pass-Fail",
+      "name": "admissionConfigHelpers evaluates Entrance Test Pass/Fail status using configured max and pass marks",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/admissionConfigHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-controlCenterEnforcement-test-ts-blocks-non-admin-routes-when-ma",
+      "name": "Control Centre Enforcement blocks non-admin routes when maintenanceMode is enabled",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 7,
+      "affectedFiles": [
+        "src/test/controlCenterEnforcement.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-controlCenterEnforcement-test-ts-blocks-disabled-modules-and-all",
+      "name": "Control Centre Enforcement blocks disabled modules and allows active modules",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 4,
+      "affectedFiles": [
+        "src/test/controlCenterEnforcement.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-controlCenterEnforcement-test-ts-blocks-restricted-roles-and-dis",
+      "name": "Control Centre Enforcement blocks restricted roles and disabled role pages",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/controlCenterEnforcement.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-controlCenterEnforcement-test-ts-enforces-CRUD-permissions-from-",
+      "name": "Control Centre Enforcement enforces CRUD permissions from role matrix",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/controlCenterEnforcement.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-controlCenterEnforcement-test-ts-validates-mandatory-core-module",
+      "name": "Control Centre Enforcement validates mandatory core modules and module dependency integrity",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 14,
+      "affectedFiles": [
+        "src/test/controlCenterEnforcement.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-imageCompression-test-ts-identifies-compressible-raster-image-ty",
+      "name": "imageCompression identifies compressible raster image types and skips non-raster files",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 3,
+      "affectedFiles": [
+        "src/test/imageCompression.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-imageCompression-test-ts-returns-non-image-and-small-files-uncha",
+      "name": "imageCompression returns non-image and small files unchanged without throwing",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 3,
+      "affectedFiles": [
+        "src/test/imageCompression.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-importValidation-test-ts-normalizes-headers-consistently",
+      "name": "importValidation normalizes headers consistently",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/importValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-importValidation-test-ts-detects-missing-mandatory-columns-using",
+      "name": "importValidation detects missing mandatory columns using aliases",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/importValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-importValidation-test-ts-returns-empty-array-when-all-mandatory-",
+      "name": "importValidation returns empty array when all mandatory columns are present",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 0,
+      "affectedFiles": [
+        "src/test/importValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-importValidation-test-ts-detects-duplicate-field-values-across-r",
+      "name": "importValidation detects duplicate field values across rows",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/importValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
     {
       "id": "vitest-src-test-naacValidation-test-ts-returns-zero-issues-when-metric-has-acade",
       "name": "NAAC Data Validation Engine returns zero issues when metric has academic year, data, Completed status, and linked evidence",
@@ -38,11 +276,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 4,
+      "durationMs": 3,
       "affectedFiles": [
         "src/test/naacValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-naacValidation-test-ts-flags-missing-academic-year-missing-evide",
@@ -56,7 +294,7 @@
       "affectedFiles": [
         "src/test/naacValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-naacValidation-test-ts-detects-duplicate-evidence-files-and-orph",
@@ -70,7 +308,7 @@
       "affectedFiles": [
         "src/test/naacValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-numericInputs-test-tsx-starts-empty-no-default-0-allows-free-typ",
@@ -80,11 +318,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 119,
+      "durationMs": 60,
       "affectedFiles": [
         "src/test/numericInputs.test.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-numericInputs-test-tsx-applies-spinner-hiding-classes-and-blurs-",
@@ -94,11 +332,151 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 38,
+      "durationMs": 9,
       "affectedFiles": [
         "src/test/numericInputs.test.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-validates-statutory-payroll-rules-stri",
+      "name": "payrollValidation validates statutory payroll rules strictly",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 3,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-validates-staff-service-record-salary-",
+      "name": "payrollValidation validates staff service record salary, deductions, PAN, and IFSC",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-prevents-duplicate-or-short-bank-disbu",
+      "name": "payrollValidation prevents duplicate or short bank disbursement references",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-detects-unbalanced-totals-duplicate-em",
+      "name": "payrollValidation detects unbalanced totals, duplicate employees, and negative net pay during reconciliation",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-computes-HR-fund-balances-and-enforces",
+      "name": "payrollValidation computes HR fund balances and enforces insufficient-funds guard",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 1,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-groups-payroll-items-by-identical-sala",
+      "name": "payrollValidation groups payroll items by identical salary structures and builds monthly breakdown",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 125,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-payrollValidation-test-ts-prevents-duplicate-corporate-payouts-a",
+      "name": "payrollValidation prevents duplicate corporate payouts and allows retry only on failed transfers",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 17,
+      "affectedFiles": [
+        "src/test/payrollValidation.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-promotionHelpers-test-ts-promotes-non-final-semester-students-wi",
+      "name": "promotionHelpers promotes non-final semester students without Pass/Fail conditions",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 2,
+      "affectedFiles": [
+        "src/test/promotionHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-promotionHelpers-test-ts-allows-graduation-ONLY-at-the-final-sem",
+      "name": "promotionHelpers allows graduation ONLY at the final semester and blocks further promotion",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 0,
+      "affectedFiles": [
+        "src/test/promotionHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
+    },
+    {
+      "id": "vitest-src-test-promotionHelpers-test-ts-supports-4-semester-and-8-semester-cour",
+      "name": "promotionHelpers supports 4-semester and 8-semester course durations dynamically",
+      "module": "QA Testing Centre",
+      "role": "admin",
+      "discipline": "Functional",
+      "executionType": "Automated (Vitest/RTL)",
+      "status": "Passed",
+      "durationMs": 0,
+      "affectedFiles": [
+        "src/test/promotionHelpers.test.ts"
+      ],
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-qaCenterComponent-test-tsx-renders-live-QA-Dashboard-KPIs-and-ne",
@@ -108,11 +486,11 @@
       "discipline": "UI",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 288,
+      "durationMs": 279,
       "affectedFiles": [
         "src/test/qaCenterComponent.test.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-qaRolesAndRoutes-test-ts-defines-all-20-canonical-ERP-roles-with",
@@ -122,11 +500,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 8,
+      "durationMs": 6,
       "affectedFiles": [
         "src/test/qaRolesAndRoutes.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-qaRolesAndRoutes-test-ts-includes-QA-Testing-Centre-in-the-Admin",
@@ -136,11 +514,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 3,
+      "durationMs": 1,
       "affectedFiles": [
         "src/test/qaRolesAndRoutes.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-qaRolesAndRoutes-test-ts-covers-every-major-ERP-module-and-never",
@@ -154,7 +532,7 @@
       "affectedFiles": [
         "src/test/qaRolesAndRoutes.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-studentLeaveCard-test-tsx-hides-the-leave-form-by-default-opens-",
@@ -164,11 +542,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 458,
+      "durationMs": 459,
       "affectedFiles": [
         "src/test/studentLeaveCard.test.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-teacherExamSubjectMapping-test-tsx-displays-Admin-scheduled-exam",
@@ -178,11 +556,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 675,
+      "durationMs": 883,
       "affectedFiles": [
         "src/test/teacherExamSubjectMapping.test.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-parses-department-year-and-semest",
@@ -192,11 +570,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 6,
+      "durationMs": 3,
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-formats-cohort-labels-with-semest",
@@ -210,7 +588,7 @@
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-matches-students-strictly-by-depa",
@@ -224,7 +602,7 @@
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-matches-relevant-updates-for-teac",
@@ -238,7 +616,7 @@
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-01T07:24:15.918Z"
+      "lastRunAt": "2026-12-07T04:55:14.367Z"
     },
     {
       "id": "pw-sec-anon-qa",
@@ -248,12 +626,12 @@
       "discipline": "Security",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1403,
+      "durationMs": 1208,
       "affectedFiles": [
         "src/App.tsx",
         "src/components/guards/ProtectedRoute.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-sec-student-qa",
@@ -263,11 +641,11 @@
       "discipline": "Security",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2065,
+      "durationMs": 1769,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-admin",
@@ -277,11 +655,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1884,
+      "durationMs": 1891,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-principal",
@@ -291,11 +669,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1920,
+      "durationMs": 1724,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-naac_coordinator",
@@ -305,11 +683,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1519,
+      "durationMs": 1414,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-hod",
@@ -319,11 +697,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1623,
+      "durationMs": 1452,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-teacher",
@@ -333,11 +711,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1777,
+      "durationMs": 1504,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-coe",
@@ -347,11 +725,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1622,
+      "durationMs": 1550,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-student",
@@ -361,11 +739,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2209,
+      "durationMs": 1755,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-parent",
@@ -375,11 +753,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1726,
+      "durationMs": 1583,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-finance_manager",
@@ -389,11 +767,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1621,
+      "durationMs": 1490,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-accountant",
@@ -403,11 +781,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1789,
+      "durationMs": 1441,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-financier",
@@ -417,11 +795,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1558,
+      "durationMs": 1595,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-store_manager",
@@ -431,11 +809,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1286,
+      "durationMs": 1359,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-storekeeper",
@@ -445,11 +823,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1344,
+      "durationMs": 1375,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-transport_driver",
@@ -459,11 +837,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1341,
+      "durationMs": 1383,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-driver",
@@ -473,11 +851,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1365,
+      "durationMs": 1384,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-receptionist",
@@ -487,11 +865,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1377,
+      "durationMs": 1487,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-hr_manager",
@@ -501,11 +879,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1474,
+      "durationMs": 1826,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-librarian",
@@ -515,11 +893,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1377,
+      "durationMs": 1394,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-hostel_warden",
@@ -529,11 +907,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1295,
+      "durationMs": 2592,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-placement_officer",
@@ -543,11 +921,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1429,
+      "durationMs": 1846,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-func-qa-centre",
@@ -557,11 +935,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 4580,
+      "durationMs": 2238,
       "affectedFiles": [
         "src/pages/admin/QATestingCenter.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-ui-numeric-inputs",
@@ -571,12 +949,12 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2819,
+      "durationMs": 1688,
       "affectedFiles": [
         "src/index.css",
         "src/components/ui/input.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     }
   ]
 }

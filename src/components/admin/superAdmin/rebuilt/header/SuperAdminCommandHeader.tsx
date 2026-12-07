@@ -22,6 +22,7 @@ interface SuperAdminCommandHeaderProps {
   activeCollege: College;
   activeVersion: string;
   hasUnsavedChanges: boolean;
+  hasPendingDraft?: boolean;
   isSaving: boolean;
   onSaveDraft: () => void;
   onPublishLive: () => void;
@@ -32,6 +33,7 @@ export function SuperAdminCommandHeader({
   activeCollege,
   activeVersion,
   hasUnsavedChanges,
+  hasPendingDraft = false,
   isSaving,
   onSaveDraft,
   onPublishLive,
@@ -88,6 +90,11 @@ export function SuperAdminCommandHeader({
               <AlertCircle className="w-3 h-3 text-amber-600" />
               <span>Unsaved Draft Edits</span>
             </div>
+          ) : hasPendingDraft ? (
+            <div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-medium text-indigo-800">
+              <AlertCircle className="w-3 h-3 text-indigo-600" />
+              <span>Draft Saved — Ready to Publish</span>
+            </div>
           ) : (
             <div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
               <CheckCircle2 className="w-3 h-3 text-slate-500" />
@@ -127,7 +134,7 @@ export function SuperAdminCommandHeader({
             className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs font-medium"
           >
             <Send className="w-3.5 h-3.5 mr-1" />
-            <span>Publish Live</span>
+            <span>{isSaving ? 'Publishing...' : 'Publish Changes'}</span>
           </Button>
         </div>
 

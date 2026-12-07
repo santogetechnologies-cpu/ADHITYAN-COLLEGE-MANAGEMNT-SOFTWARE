@@ -343,27 +343,30 @@ export function StudentDashboard() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
           {/* 1. Dashboard Overview */}
           {currentView === 'dashboard' && (
-            <CampusProDashboardView
-              studentName={studentName}
-              studentRoll={studentRoll}
-              studentDepartment={studentDepartment}
-              studentClass={studentClass}
-              avatarUrl={avatarUrl}
-              overallGrade={overallGrade}
-              attendanceRate={attendanceRate}
-              pendingAssignmentsCount={pendingAssignmentsCount}
-              upcomingExams={upcomingExams}
-              pendingFees={pendingFees}
-              timeInfo={timeInfo}
-              sessionCheckedIn={sessionCheckedIn}
-              sessionCheckInTime={sessionCheckInTime}
-              submittedMood={submittedMood}
-              subjectScores={subjectScores}
-              recentAnnouncements={recentAnnouncements}
-              busInfo={busInfo}
-              onNavigate={setCurrentView}
-              onSubmitSessionMood={handleQuickSessionCheckin}
-            />
+            <div className="space-y-6">
+              <CampusProDashboardView
+                studentName={studentName}
+                studentRoll={studentRoll}
+                studentDepartment={studentDepartment}
+                studentClass={studentClass}
+                avatarUrl={avatarUrl}
+                overallGrade={overallGrade}
+                attendanceRate={attendanceRate}
+                pendingAssignmentsCount={pendingAssignmentsCount}
+                upcomingExams={upcomingExams}
+                pendingFees={pendingFees}
+                timeInfo={timeInfo}
+                sessionCheckedIn={sessionCheckedIn}
+                sessionCheckInTime={sessionCheckInTime}
+                submittedMood={submittedMood}
+                subjectScores={subjectScores}
+                recentAnnouncements={recentAnnouncements}
+                busInfo={busInfo}
+                onNavigate={setCurrentView}
+                onSubmitSessionMood={handleQuickSessionCheckin}
+              />
+              <StudentDailyUpdatesTab />
+            </div>
           )}
 
           {/* 2. Unified Read-Only Academic Attendance */}

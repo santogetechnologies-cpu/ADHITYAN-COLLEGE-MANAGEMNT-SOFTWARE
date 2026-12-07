@@ -98,7 +98,21 @@ export default function Integrations() {
         {error ? <div className="text-sm text-red-600">{error} <Button variant="link" onClick={load}>Retry</Button></div>
           : !data ? <div className="py-10 flex justify-center text-slate-400"><Loader2 className="w-5 h-5 animate-spin" /></div> : <>
           {!data.encryption_ready && <div className="rounded-md border border-amber-300 bg-amber-50 text-amber-900 text-sm p-3">One-time server setup needed before you can save keys: set the <code>INTEGRATION_ENC_KEY</code> secret (24 or more random characters) on the Supabase project, e.g. <code>supabase secrets set INTEGRATION_ENC_KEY=…</code>. It is only used to encrypt the keys you enter here.</div>}
-          {ORDER.filter(k => data.catalog[k]).map(k => <Panel key={k} kind={k} catalog={data.catalog[k]} item={data.items.find(i => i.kind === k)} onChanged={load} />)}
+          {!data.catalog ? (
+            <div className="rounded-md border bg-white p-4 text-sm text-slate-600">
+              Integration catalog is not available yet. Please verify server RPC configuration.
+            </div>
+          ) : (
+            ORDER.filter(k => data.catalog?.[k]).map(k => (
+              <Panel
+                key={k}
+                kind={k}
+                catalog={data.catalog[k]}
+                item={(Array.isArray(data.items) ? data.items : []).find(i => i.kind === k)}
+                onChanged={load}
+              />
+            ))
+          )}
         </>}
       </main>
     </div>

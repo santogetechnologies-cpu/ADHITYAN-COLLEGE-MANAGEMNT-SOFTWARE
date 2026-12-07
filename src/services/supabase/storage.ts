@@ -1,20 +1,26 @@
 import { supabase } from './client';
+import { compressImageFile } from '@/lib/imageCompression';
 
 export type StorageBucket = 'documents' | 'attachments' | 'avatars';
 
 export const storageService = {
   /**
-   * Upload a file to a Supabase storage bucket
+   * Upload a file to a Supabase storage bucket (auto-compressing raster images)
    */
   async uploadFile(bucket: StorageBucket, path: string, file: File): Promise<{ url: string | null; error: Error | null }> {
     try {
-      const fileExt = file.name.split('.').pop();
+      const uploadTarget = await compressImageFile(file, {
+        maxDimension: bucket === 'avatars' ? 512 : 1920,
+        quality: bucket === 'avatars' ? 0.85 : 0.86,
+      });
+      const fileExt = uploadTarget.name.split('.').pop();
       const sanitizedName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
       const filePath = path ? `${path}/${sanitizedName}` : sanitizedName;
 
-      const { data, error } = await supabase.storage.from(bucket).upload(filePath, file, {
+      const { data, error } = await supabase.storage.from(bucket).upload(filePath, uploadTarget, {
         cacheControl: '3600',
         upsert: false,
+        contentType: uploadTarget.type || undefined,
       });
 
       if (error) throw error;

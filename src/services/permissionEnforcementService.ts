@@ -20,17 +20,17 @@ class PermissionEnforcementService {
   constructor() {
     this.refreshConfig();
     if (typeof window !== 'undefined') {
-      window.addEventListener('system_config_published', () => this.refreshConfig());
-      window.addEventListener('role_config_updated', () => this.refreshConfig());
+      window.addEventListener('system_config_published', () => void this.refreshConfig(true));
+      window.addEventListener('role_config_updated', () => void this.refreshConfig(true));
       // A change published by an administrator on another device reaches everyone else: re-read the live
       // configuration when the tab becomes visible again and once a minute while it is open.
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.refreshConfig(); });
-      window.setInterval(() => { if (document.visibilityState === 'visible') void this.refreshConfig(); }, 60_000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.refreshConfig(true); });
+      window.setInterval(() => { if (document.visibilityState === 'visible') void this.refreshConfig(true); }, 60_000);
     }
   }
 
-  async refreshConfig(): Promise<MasterSystemConfigState> {
-    this.activeConfig = await superAdminService.getMasterConfiguration();
+  async refreshConfig(force = false): Promise<MasterSystemConfigState> {
+    this.activeConfig = await superAdminService.getMasterConfiguration({ force });
     return this.activeConfig;
   }
 
@@ -42,29 +42,57 @@ class PermissionEnforcementService {
   checkRouteAccess(role: UserRole, pathname: string): RouteAuthorizationResult {
     // 1. Platform Super Admin and College Admin have baseline master access to their zones
     if (!this.activeConfig) {
-      // Fallback: If config hasn't loaded yet, allow standard navigation but require Auth
       return { allowed: true };
+    }
+
+    if (this.activeConfig.globalSettings?.maintenanceMode && role !== 'admin') {
+      return {
+        allowed: false,
+        reason: 'The institution portal is currently in Maintenance Mode. Only System Administrators may access it.',
+        redirectTo: '/',
+      };
     }
 
     // 2. Identify target module from pathname
     const moduleMap: Record<string, string> = {
       '/exam-management': 'examinations',
+      '/admin/exams': 'examinations',
       '/library-management': 'library',
+      '/admin/library': 'library',
       '/admission-management': 'admissions',
+      '/admin/admissions': 'admissions',
       '/alumni-management': 'alumni',
+      '/admin/alumni': 'alumni',
       '/medical-management': 'medical',
+      '/admin/medical': 'medical',
       '/certificate-generation': 'certificates',
+      '/admin/certificates': 'certificates',
       '/sports-management': 'sports',
+      '/admin/sports': 'sports',
       '/disciplinary-management': 'disciplinary',
+      '/admin/disciplinary': 'disciplinary',
       '/store': 'store',
+      '/admin/store': 'store',
+      '/admin/campus-store': 'store',
+      '/admin/finance': 'finance',
+      '/finance': 'finance',
       '/teachers/create-assignment': 'academics',
-      '/teachers/message-parents': 'broadcasts',
+      '/teachers/message-parents': 'communication',
       '/teachers/generate-report': 'academics',
       '/teachers/daily-update': 'academics',
+      '/admin/daily-update': 'academics',
+      '/admin/create-assignment': 'academics',
+      '/admin/message-parents': 'communication',
       '/admin/timetable': 'timetable',
       '/admin/naac': 'naac',
       '/admin/departments': 'academics',
-      '/track-bus': 'transport'
+      '/admin/student-lifecycle': 'students',
+      '/admin/student-leave': 'students',
+      '/admin/events': 'events',
+      '/admin/announcements': 'communication',
+      '/track-bus': 'transport',
+      '/admin/transport': 'transport',
+      '/admin/track-bus': 'transport',
     };
 
     const matchedPrefix = Object.keys(moduleMap).find(prefix => pathname.startsWith(prefix));
@@ -73,8 +101,6 @@ class PermissionEnforcementService {
     // 3. Module Status Check
     if (moduleId && this.activeConfig.modules) {
       const mod = this.activeConfig.modules.find(m => m.id === moduleId);
-      // ModuleDefinition has `enabled` (there is no `status` field), so the old `mod.status === 'disabled'` test
-      // was never true and disabling a module in the Control Center never blocked its pages.
       if (mod && mod.enabled === false) {
         return {
           allowed: false,
@@ -88,13 +114,25 @@ class PermissionEnforcementService {
     // 4. Role-Specific Page Access Check
     const roleCfg = this.activeConfig.roles[role];
     if (roleCfg) {
-      // If role is deactivated / restricted
-      if (roleCfg.status === 'restricted' && role !== 'admin') {
+      if (roleCfg.status !== 'active' && role !== 'admin') {
         return {
           allowed: false,
-          reason: `Your institutional role (${role}) has been restricted by Super Admin.`,
+          reason: `Your institutional role (${role}) is currently restricted by Super Admin.`,
           redirectTo: '/'
         };
+      }
+
+      // Check explicitly disabled page routes for this role
+      const rolePages = this.activeConfig.pages?.[role]?.pages;
+      if (Array.isArray(rolePages)) {
+        const disabledPage = rolePages.find((p) => p.enabled === false && pathname.startsWith(p.path));
+        if (disabledPage && role !== 'admin') {
+          return {
+            allowed: false,
+            reason: `Page "${disabledPage.label || disabledPage.path}" is disabled for role "${role}".`,
+            redirectTo: roleCfg.home || `/dashboard/${role}`
+          };
+        }
       }
 
       // Check allowedModules for the role

@@ -21,7 +21,9 @@ import {
   ExternalLink,
   RefreshCw,
   Plus,
-  X
+  X,
+  MessageSquare,
+  Settings
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { matchesStudentClass } from '@/config/academicClassRegistry';
@@ -56,6 +58,8 @@ import { PeriodAttendanceDesk } from '@/components/teachers/PeriodAttendanceDesk
 import { TeacherClassTimetableTab } from '@/components/teachers/TeacherClassTimetableTab';
 import { TeacherExamsTab } from '@/components/teachers/TeacherExamsTab';
 import { DailyTeachingUpdate } from '@/components/teachers/DailyTeachingUpdate';
+import MessageParents from '@/pages/teachers/MessageParents';
+import { AccountSettingsPanel } from '@/components/shared/AccountSettingsPanel';
 
 interface ClassRoster {
   className: string;
@@ -76,9 +80,9 @@ export function TeacherDashboard() {
   const [view, setView] = useState<'classes' | 'workspace'>('classes');
   const [selectedClass, setSelectedClass] = useState<string>('');
 
-  // Workspace Tab: students | attendance | timetable | assignments | marks | lesson-updates
+  // Workspace Tab: students | attendance | timetable | assignments | marks | lesson-updates | messages | settings
   const validWorkspaceTabs = useMemo(() => new Set([
-    'students', 'attendance', 'timetable', 'assignments', 'marks', 'lesson-updates'
+    'students', 'attendance', 'timetable', 'assignments', 'marks', 'lesson-updates', 'messages', 'settings'
   ]), []);
 
   const rawTab = searchParams.get('tab') || 'students';
@@ -540,6 +544,8 @@ export function TeacherDashboard() {
             { id: 'assignments', label: 'Assignments', icon: FileText },
             { id: 'marks', label: 'Marks', icon: Award },
             { id: 'lesson-updates', label: 'Lesson Updates', icon: BookOpen },
+            { id: 'messages', label: 'Message Guardians', icon: MessageSquare },
+            { id: 'settings', label: 'Settings', icon: Settings },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -912,6 +918,16 @@ export function TeacherDashboard() {
       {/* ────────────────────────────────────────────────────────────────── */}
       {workspaceTab === 'lesson-updates' && (
         <DailyTeachingUpdate selectedClass={selectedClass} embedded={true} />
+      )}
+
+      {/* TAB 7: MESSAGE GUARDIANS & PORTAL ROLES */}
+      {workspaceTab === 'messages' && (
+        <MessageParents embedded={true} />
+      )}
+
+      {/* TAB 8: TEACHER ACCOUNT & PROFILE SETTINGS */}
+      {workspaceTab === 'settings' && (
+        <AccountSettingsPanel />
       )}
 
       {/* ── Grading Dialog ── */}

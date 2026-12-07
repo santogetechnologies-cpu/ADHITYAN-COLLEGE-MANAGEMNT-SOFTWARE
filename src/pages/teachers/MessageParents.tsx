@@ -45,10 +45,30 @@ interface MessageItem {
   priority: 'low' | 'medium' | 'high';
 }
 
-export default function MessageParents() {
+const ALL_MESSAGING_ROLES = [
+  { id: 'parent', label: 'Parents / Guardians' },
+  { id: 'student', label: 'Students' },
+  { id: 'teacher', label: 'Teachers & Faculty' },
+  { id: 'hod', label: 'Heads of Department (HOD)' },
+  { id: 'admin', label: 'Admins' },
+  { id: 'principal', label: 'Principal & Deans' },
+  { id: 'coe', label: 'Controller of Examinations' },
+  { id: 'finance_manager', label: 'Finance Managers' },
+  { id: 'accountant', label: 'Accountants' },
+  { id: 'hr_manager', label: 'HR Managers' },
+  { id: 'receptionist', label: 'Receptionists' },
+  { id: 'store_manager', label: 'Store Keepers' },
+  { id: 'transport_driver', label: 'Transport Drivers' },
+  { id: 'librarian', label: 'Librarians' },
+  { id: 'hostel_warden', label: 'Hostel Wardens' },
+  { id: 'placement_officer', label: 'Placement Officers' },
+];
+
+export default function MessageParents({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   const { toast } = useToast();
 
+  const [recipientRole, setRecipientRole] = useState<string>('parent');
   const [parents, setParents] = useState<ParentContact[]>([]);
   const [recentMessages, setRecentMessages] = useState<MessageItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -69,28 +89,46 @@ export default function MessageParents() {
     { id: '4', name: 'Celebration', subject: 'Commendation & Academic Achievement', content: 'Dear Parent,\n\nI am thrilled to share that your child has achieved exceptional performance in recent coursework! Thank you for your continued support and partnership in their learning journey.' },
   ];
 
-  const fetchParentsAndMessages = async () => {
+  const fetchParentsAndMessages = async (roleFilter = recipientRole) => {
     if (!user) return;
     try {
       setIsLoading(true);
-      const [parentData, msgData] = await Promise.all([
-        db.getParentsForTeacher(user.id),
-        db.getTeacherMessages(user.id),
-      ]);
+      const msgData = await db.getTeacherMessages(user.id);
 
-      if (parentData && parentData.length > 0) {
-        setParents(parentData.map(p => ({
-          id: p.id,
-          name: p.name || 'Parent',
-          email: p.email || 'N/A',
-          phone: p.phone || 'N/A',
-          student: p.student_name || 'Enrolled Student',
-          class: p.student_class || 'Class',
-          lastContact: 'Recent',
-        })));
-      } else {
-        setParents([]);
+      let loadedContacts: ParentContact[] = [];
+      if (roleFilter === 'parent') {
+        const parentData = await db.getParentsForTeacher(user.id);
+        if (parentData && parentData.length > 0) {
+          loadedContacts = parentData.map(p => ({
+            id: p.id,
+            name: p.name || 'Parent',
+            email: p.email || 'N/A',
+            phone: p.phone || 'N/A',
+            student: p.student_name || 'Enrolled Student',
+            class: p.student_class || 'Class',
+            lastContact: 'Recent',
+          }));
+        }
       }
+
+      if (loadedContacts.length === 0) {
+        const { data: roleRows } = await (supabase as any)
+          .from('profiles')
+          .select('id, name, email, phone, department, class_name')
+          .eq('role', roleFilter)
+          .neq('id', user.id)
+          .order('name');
+        loadedContacts = (roleRows || []).map((r: any) => ({
+          id: r.id,
+          name: r.name || r.email || 'User',
+          email: r.email || 'N/A',
+          phone: r.phone || 'N/A',
+          student: r.department || ALL_MESSAGING_ROLES.find(x => x.id === roleFilter)?.label || roleFilter,
+          class: r.class_name || roleFilter.replace(/_/g, ' ').toUpperCase(),
+          lastContact: 'Active',
+        }));
+      }
+      setParents(loadedContacts);
 
       if (msgData && msgData.length > 0) {
         setRecentMessages(msgData.map(m => ({
@@ -130,7 +168,7 @@ export default function MessageParents() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, recipientRole]);
 
   const filteredParents = parents.filter(parent =>
     parent.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -270,13 +308,15 @@ export default function MessageParents() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
-      <main className="container max-w-6xl mx-auto p-6 space-y-6">
-        <div className="flex items-center space-x-2 mb-6">
-          <MessageCircle className="w-6 h-6 text-primary" />
-          <h1 className="text-2xl font-bold">Message Parents</h1>
-        </div>
+    <div className={embedded ? 'space-y-6' : 'min-h-screen bg-background'}>
+      {!embedded && <Navigation />}
+      <main className={embedded ? 'space-y-6' : 'container max-w-6xl mx-auto p-6 space-y-6'}>
+        {!embedded && (
+          <div className="flex items-center space-x-2 mb-6">
+            <MessageCircle className="w-6 h-6 text-primary" />
+            <h1 className="text-2xl font-bold">Message Guardians &amp; Portal Roles</h1>
+          </div>
+        )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-3">
@@ -390,7 +430,7 @@ export default function MessageParents() {
                     <div className="flex items-center justify-between">
                       <CardTitle className="flex items-center space-x-2">
                         <Users className="w-4 h-4" />
-                        <span>Select Parents</span>
+                        <span>Select Recipients</span>
                       </CardTitle>
                       <Badge variant="secondary">
                         {selectedParents.length} selected
@@ -398,15 +438,53 @@ export default function MessageParents() {
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-4">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                        <Input
-                          placeholder="Search parents..."
-                          value={searchTerm}
-                          onChange={(e) => setSearchTerm(e.target.value)}
-                          className="pl-10"
-                        />
+                    <div className="space-y-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold">Recipient Role</Label>
+                        <Select
+                          value={recipientRole}
+                          onValueChange={(val) => {
+                            setRecipientRole(val);
+                            setSelectedParents([]);
+                          }}
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Select recipient role" />
+                          </SelectTrigger>
+                          <SelectContent className="max-h-[240px]">
+                            {ALL_MESSAGING_ROLES.map((r) => (
+                              <SelectItem key={r.id} value={r.id}>
+                                {r.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                          <Input
+                            placeholder="Search recipients..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="pl-10 h-9 text-xs"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 text-xs"
+                          onClick={() => {
+                            if (selectedParents.length === filteredParents.length) {
+                              setSelectedParents([]);
+                            } else {
+                              setSelectedParents(filteredParents.map((p) => p.id));
+                            }
+                          }}
+                        >
+                          {selectedParents.length === filteredParents.length && filteredParents.length > 0 ? 'Clear' : 'All'}
+                        </Button>
                       </div>
 
                       <ScrollArea className="h-80">

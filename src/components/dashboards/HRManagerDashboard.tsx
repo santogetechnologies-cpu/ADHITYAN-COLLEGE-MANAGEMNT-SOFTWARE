@@ -26,7 +26,9 @@ import { db } from '@/services/supabase/database';
 import { supabase } from '@/lib/supabase';
 import { StaffServiceRecord } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
-import { StaffPayrollEngine } from '../hr/StaffPayrollEngine';
+import { CorporatePayrollConsole } from '../hr/CorporatePayrollConsole';
+import { corporatePayoutService } from '@/services/corporatePayoutService';
+import { validateServiceRecordInput } from '@/lib/payrollValidation';
 import { StaffLeaveManager } from '../hr/StaffLeaveManager';
 import { toast } from 'sonner';
 import { InstitutionName } from '@/lib/institution';
@@ -112,8 +114,37 @@ export default function HRManagerDashboard() {
         return;
       }
 
+      const validationErr = validateServiceRecordInput({
+        employee_code: newStaff.employee_code,
+        basic_pay: newStaff.basic_pay,
+        da_pct: newStaff.da_pct,
+        hra_pct: newStaff.hra_pct,
+        special_allowance: newStaff.special_allowance,
+        monthly_tds: newStaff.monthly_tds,
+        other_deductions: newStaff.other_deductions,
+        bank_ifsc: newStaff.bank_ifsc,
+        pan_number: newStaff.pan_number,
+      });
+      if (validationErr) {
+        toast.error(validationErr);
+        return;
+      }
+
+      const dupCode = staffRecords.find(
+        (r) =>
+          r.user_id !== targetUserId &&
+          r.employee_code?.trim().toLowerCase() === newStaff.employee_code.trim().toLowerCase()
+      );
+      if (dupCode) {
+        toast.error(`Employee code "${newStaff.employee_code}" is already assigned to another staff member.`);
+        return;
+      }
+
       const res = await db.upsertStaffServiceRecord({
         ...newStaff,
+        employee_code: newStaff.employee_code.trim(),
+        bank_ifsc: newStaff.bank_ifsc ? newStaff.bank_ifsc.trim().toUpperCase() : '',
+        pan_number: newStaff.pan_number ? newStaff.pan_number.trim().toUpperCase() : '',
         basic_pay: Number(newStaff.basic_pay || 0),
         special_allowance: Number(newStaff.special_allowance || 0),
         monthly_tds: Math.max(0, Number(newStaff.monthly_tds || 0)),
@@ -121,37 +152,80 @@ export default function HRManagerDashboard() {
         user_id: targetUserId
       });
 
-      if (res) {
-        setStaffRecords(prev => [res, ...prev]);
-        toast.success(`Service record created for ${newStaff.employee_code}`);
-        setNewStaff({
-          employee_code: '',
-          department: '',
-          designation: '',
-          qualification: '',
-          date_of_joining: new Date().toISOString().split('T')[0],
-          pan_number: '',
-          pf_uan_number: '',
-          bank_name: '',
-          bank_account_no: '',
-          bank_ifsc: '',
-          basic_pay: '',
-          da_pct: 0,
-          hra_pct: 0,
-          special_allowance: '',
-          monthly_tds: '',
-          other_deductions: '',
-          epf_opt_out: false,
-          status: 'Active' as const
-        });
-      }
-      if (!res) { toast.error('The service record could not be saved. Check the details and your permissions.'); return; }
+      setStaffRecords(prev => [res, ...prev.filter(r => r.user_id !== res.user_id)]);
+      toast.success(`Service record saved for ${res.employee_code}`);
+      setNewStaff({
+        employee_code: '',
+        department: '',
+        designation: '',
+        qualification: '',
+        date_of_joining: new Date().toISOString().split('T')[0],
+        pan_number: '',
+        pf_uan_number: '',
+        bank_name: '',
+        bank_account_no: '',
+        bank_ifsc: '',
+        basic_pay: '',
+        da_pct: 0,
+        hra_pct: 0,
+        special_allowance: '',
+        monthly_tds: '',
+        other_deductions: '',
+        epf_opt_out: false,
+        status: 'Active' as const
+      });
       setAddStaffOpen(false);
     } catch (err: any) {
       console.error('Error creating staff service record:', err);
       toast.error(err?.message || 'Failed to create staff service record');
     } finally {
       setSavingStaff(false);
+    }
+  };
+
+  const openEditStaff = (r: StaffServiceRecord) => {
+    setSelectedUserId(r.user_id || '');
+    setNewStaff({
+      employee_code: r.employee_code || '',
+      designation: r.designation || '',
+      department: r.department || 'Human Resources & Admin',
+      qualification: r.qualification || '',
+      date_of_joining: r.date_of_joining || new Date().toISOString().split('T')[0],
+      pan_number: r.pan_number || '',
+      pf_uan_number: r.pf_uan_number || '',
+      bank_name: r.bank_name || '',
+      bank_account_no: r.bank_account_no || '',
+      bank_ifsc: r.bank_ifsc || '',
+      basic_pay: String(r.basic_pay ?? ''),
+      da_pct: Number(r.da_pct ?? 0),
+      hra_pct: Number(r.hra_pct ?? 0),
+      special_allowance: String(r.special_allowance ?? ''),
+      monthly_tds: String(r.monthly_tds ?? ''),
+      other_deductions: String(r.other_deductions ?? ''),
+      epf_opt_out: Boolean(r.epf_opt_out),
+      status: (r.status as any) || 'Active',
+    });
+    setAddStaffOpen(true);
+  };
+
+  const handleVerifyBeneficiary = async (r: StaffServiceRecord) => {
+    if (!r.bank_account_no || !r.bank_ifsc) {
+      toast.error('Add bank account number and IFSC before verifying beneficiary.');
+      return;
+    }
+    try {
+      const profile = availableStaffProfiles.find((p) => p.id === r.user_id);
+      const res = await corporatePayoutService.verifyBeneficiaryBank({
+        serviceRecordId: r.id,
+        employeeName: profile?.name || r.designation || r.employee_code,
+        employeeCode: r.employee_code,
+        bankAccountNumber: r.bank_account_no,
+        bankIfsc: r.bank_ifsc,
+      });
+      toast.success(`Beneficiary verification ${res.accountStatus || res.status}${res.registeredName ? ` (${res.registeredName})` : ''}`);
+      await loadHRData();
+    } catch (err: any) {
+      toast.error(err?.message || 'Beneficiary bank verification failed.');
     }
   };
 
@@ -255,7 +329,7 @@ export default function HRManagerDashboard() {
         <TabsList className="bg-white border border-slate-200/80 p-1 rounded-xl mb-4 shadow-2xs">
           <TabsTrigger value="payroll" className="text-xs font-semibold px-4 py-2">
             <DollarSign className="w-3.5 h-3.5 mr-1.5" />
-            Payroll Engine & Payslips
+            Corporate Salary Disbursement
           </TabsTrigger>
           <TabsTrigger value="leaves" className="text-xs font-semibold px-4 py-2">
             <Calendar className="w-3.5 h-3.5 mr-1.5" />
@@ -267,9 +341,9 @@ export default function HRManagerDashboard() {
           </TabsTrigger>
         </TabsList>
 
-        {/* TAB 1: PAYROLL ENGINE */}
+        {/* TAB 1: CORPORATE PAYROLL CONSOLE */}
         <TabsContent value="payroll">
-          <StaffPayrollEngine />
+          <CorporatePayrollConsole />
         </TabsContent>
 
         {/* TAB 2: LEAVE DESK */}
@@ -297,14 +371,9 @@ export default function HRManagerDashboard() {
                   className="h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
                 >
                   <option value="All">All Departments</option>
-                  <option value="Medical Laboratory Technology">Medical Laboratory Technology</option>
-                  <option value="Dialysis Technology">Dialysis Technology</option>
-                  <option value="Radiology & Imaging Technology">Radiology & Imaging Technology</option>
-                  <option value="Operation Theatre & Anaesthesia">Operation Theatre & Anaesthesia</option>
-                  <option value="Cardiac Care Technology">Cardiac Care Technology</option>
-                  <option value="Physician Assistant">Physician Assistant</option>
-                  <option value="Human Resources & Admin">Human Resources & Admin</option>
-                  <option value="Campus Finance & Accounts">Campus Finance & Accounts</option>
+                  {Array.from(new Set(staffRecords.map((r) => r.department).filter(Boolean))).map((dept) => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
                 </select>
 
                 <div className="relative w-56">
@@ -332,6 +401,7 @@ export default function HRManagerDashboard() {
                       <th className="p-3">Bank Details</th>
                       <th className="p-3 text-right">Basic Pay</th>
                       <th className="p-3 text-center">Status</th>
+                      <th className="p-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -345,18 +415,31 @@ export default function HRManagerDashboard() {
                           <div className="text-[11px] text-slate-500">{r.department}</div>
                         </td>
                         <td className="p-3 text-slate-700 font-medium">
-                          {r.qualification || 'M.Tech'}
+                          {r.qualification || '—'}
                         </td>
                         <td className="p-3 text-slate-600 font-mono text-[11px]">
                           {r.date_of_joining}
                         </td>
                         <td className="p-3 text-slate-600 font-mono text-[10px]">
-                          <div>PAN: {r.pan_number || 'N/A'}</div>
-                          <div>UAN: {r.pf_uan_number || 'N/A'}</div>
+                          <div>PAN: {r.pan_number || 'Not Set'}</div>
+                          <div>UAN: {r.pf_uan_number || 'Not Set'}</div>
                         </td>
                         <td className="p-3 text-slate-600 text-[11px]">
-                          <div className="font-semibold text-slate-800">{r.bank_name || 'SBI'}</div>
-                          <div className="text-[10px] font-mono">{r.bank_account_no || '**** 4819'}</div>
+                          {r.bank_account_no ? (
+                            <>
+                              <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                                {r.bank_name || 'Bank'}
+                                {(r as any).bank_verified ? (
+                                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[9px] px-1.5 py-0">Verified</Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 text-amber-700 border-amber-300">Unverified</Badge>
+                                )}
+                              </div>
+                              <div className="text-[10px] font-mono">•••• {r.bank_account_no.slice(-4)} ({r.bank_ifsc || 'No IFSC'})</div>
+                            </>
+                          ) : (
+                            <span className="text-rose-600 font-semibold">Missing Bank A/C</span>
+                          )}
                         </td>
                         <td className="p-3 text-right font-mono font-bold text-slate-900">
                           ₹ {(r.basic_pay || 0).toLocaleString('en-IN')}
@@ -371,6 +454,16 @@ export default function HRManagerDashboard() {
                           >
                             {r.status}
                           </Badge>
+                        </td>
+                        <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                          {r.bank_account_no && r.bank_ifsc && !(r as any).bank_verified && (
+                            <Button size="sm" variant="outline" className="h-7 text-[11px] border-emerald-200 text-emerald-700" onClick={() => void handleVerifyBeneficiary(r)}>
+                              Verify Bank A/C
+                            </Button>
+                          )}
+                          <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => openEditStaff(r)}>
+                            Edit Bank &amp; Pay
+                          </Button>
                         </td>
                       </tr>
                     ))}

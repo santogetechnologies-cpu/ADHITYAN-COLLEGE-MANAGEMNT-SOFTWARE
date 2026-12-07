@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { setInstitutionName as cacheInstitutionName } from '@/lib/institution';
 import { AccountSettingsPanel } from '@/components/shared/AccountSettingsPanel';
+import { StorageImageOptimizer } from '@/components/admin/StorageImageOptimizer';
 import { User } from 'lucide-react';
 
 export default function AdminSettings() {
@@ -318,6 +319,10 @@ export default function AdminSettings() {
               </div>
             </CardContent>
           </Card>
+
+          <div className="mt-6">
+            <StorageImageOptimizer />
+          </div>
         </TabsContent>
 
         <TabsContent value="my-profile">

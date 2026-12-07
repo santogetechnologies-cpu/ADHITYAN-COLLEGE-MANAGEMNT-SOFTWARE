@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T07:24:43.244Z",
+  "generatedAt": "2026-12-07T04:55:36.381Z",
   "results": [
     {
       "id": "pw-sec-anon-qa",
@@ -9,12 +9,12 @@
       "discipline": "Security",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1403,
+      "durationMs": 1208,
       "affectedFiles": [
         "src/App.tsx",
         "src/components/guards/ProtectedRoute.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-sec-student-qa",
@@ -24,11 +24,11 @@
       "discipline": "Security",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2065,
+      "durationMs": 1769,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-admin",
@@ -38,11 +38,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1884,
+      "durationMs": 1891,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-principal",
@@ -52,11 +52,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1920,
+      "durationMs": 1724,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-naac_coordinator",
@@ -66,11 +66,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1519,
+      "durationMs": 1414,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-hod",
@@ -80,11 +80,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1623,
+      "durationMs": 1452,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-teacher",
@@ -94,11 +94,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1777,
+      "durationMs": 1504,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-coe",
@@ -108,11 +108,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1622,
+      "durationMs": 1550,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-student",
@@ -122,11 +122,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2209,
+      "durationMs": 1755,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-parent",
@@ -136,11 +136,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1726,
+      "durationMs": 1583,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-finance_manager",
@@ -150,11 +150,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1621,
+      "durationMs": 1490,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-accountant",
@@ -164,11 +164,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1789,
+      "durationMs": 1441,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-financier",
@@ -178,11 +178,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1558,
+      "durationMs": 1595,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-store_manager",
@@ -192,11 +192,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1286,
+      "durationMs": 1359,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-storekeeper",
@@ -206,11 +206,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1344,
+      "durationMs": 1375,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-transport_driver",
@@ -220,11 +220,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1341,
+      "durationMs": 1383,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-driver",
@@ -234,11 +234,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1365,
+      "durationMs": 1384,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-receptionist",
@@ -248,11 +248,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1377,
+      "durationMs": 1487,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-hr_manager",
@@ -262,11 +262,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1474,
+      "durationMs": 1826,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-librarian",
@@ -276,11 +276,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1377,
+      "durationMs": 1394,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-hostel_warden",
@@ -290,11 +290,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1295,
+      "durationMs": 2592,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-role-placement_officer",
@@ -304,11 +304,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1429,
+      "durationMs": 1846,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-func-qa-centre",
@@ -318,11 +318,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 4580,
+      "durationMs": 2238,
       "affectedFiles": [
         "src/pages/admin/QATestingCenter.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     },
     {
       "id": "pw-ui-numeric-inputs",
@@ -332,12 +332,12 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2819,
+      "durationMs": 1688,
       "affectedFiles": [
         "src/index.css",
         "src/components/ui/input.tsx"
       ],
-      "lastRunAt": "2026-12-01T07:24:43.244Z"
+      "lastRunAt": "2026-12-07T04:55:36.381Z"
     }
   ]
 }

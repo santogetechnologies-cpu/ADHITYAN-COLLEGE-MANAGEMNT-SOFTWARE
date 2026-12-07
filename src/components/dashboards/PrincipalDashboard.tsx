@@ -3,6 +3,8 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { FrontDeskEnquiriesCard } from '@/components/reception/FrontDeskEnquiriesCard';
+import type { ReceptionEnquiry } from '@/types/database.types';
 import { db } from '@/services/supabase/database';
 import { studentParentAuthService } from '@/services/studentParentAuthService';
 import { 
@@ -93,6 +95,7 @@ export default function PrincipalDashboard() {
   const [timetables, setTimetables] = useState<any[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>([]);
+  const [enquiries, setEnquiries] = useState<ReceptionEnquiry[]>([]);
   const [examResults, setExamResults] = useState<ExamResult[]>([]);
   const [attendanceShortages, setAttendanceShortages] = useState<AttendanceShortageWarning[]>([]);
   const [disciplinaryIncidents, setDisciplinaryIncidents] = useState<DisciplinaryIncident[]>([]);
@@ -128,7 +131,8 @@ export default function PrincipalDashboard() {
         resultsData,
         shortageData,
         discData,
-        attData
+        attData,
+        enquiriesData
       ] = await Promise.all([
         db.getAllProfiles(),
         db.getDepartments(),
@@ -145,7 +149,8 @@ export default function PrincipalDashboard() {
         db.getExamResults(),
         db.getAttendanceShortageWarnings(),
         db.getDisciplinaryIncidents(),
-        db.getInstitutionalAttendanceMetrics()
+        db.getInstitutionalAttendanceMetrics(),
+        db.getReceptionEnquiries().catch(() => [])
       ]);
 
       setProfiles(allProfiles || []);
@@ -164,6 +169,7 @@ export default function PrincipalDashboard() {
       setAttendanceShortages(shortageData || []);
       setDisciplinaryIncidents(discData || []);
       setAttendanceMetrics(attData || { rate: 0, totalRecords: 0, presentRecords: 0 });
+      setEnquiries(enquiriesData || []);
     } catch (err) {
       console.error('Failed to load Principal portal institutional data:', err);
       toast({
@@ -201,6 +207,7 @@ export default function PrincipalDashboard() {
   useRealtimeSubscription({ table: 'daily_teaching_updates', onChange: loadData, onReconnect: loadData });
   useRealtimeSubscription({ table: 'timetables', onChange: loadData, onReconnect: loadData });
   useRealtimeSubscription({ table: 'disciplinary_incidents', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'reception_enquiries', onChange: loadData, onReconnect: loadData });
 
   // Filtered profiles
   const studentProfiles = useMemo(() => profiles.filter(p => p.role === 'student'), [profiles]);
@@ -831,7 +838,12 @@ export default function PrincipalDashboard() {
               </p>
             </div>
           ) : (
-            renderModule()
+            <div className="space-y-6">
+              {renderModule()}
+              {currentView === 'dashboard' && (
+                <FrontDeskEnquiriesCard enquiries={enquiries} onRefresh={loadData} />
+              )}
+            </div>
           )}
         </main>
       </div>

@@ -2,6 +2,7 @@ import { supabase } from './client';
 import * as T from '@/types/database.types';
 import { matchesStudentClass, getAllAcademicClasses } from '@/config/academicClassRegistry';
 import { apiUrl } from '@/lib/apiBase';
+import { cachedRequest, invalidateRequestCache } from '@/lib/requestCache';
 
 async function callAdminBackendAction(action: string, payload: Record<string, any>): Promise<any> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -152,20 +153,23 @@ export const db = {
   // DEPARTMENTS & SECTIONS
   // ---------------------------------------------------------------------------
   async getDepartments(): Promise<T.Department[]> {
-    try {
-      const { data: depts, error } = await supabase
-        .from('departments')
-        .select('*, sections(*)')
-        .order('name');
-      if (error) throw error;
-      return depts || [];
-    } catch (err) {
-      console.warn('getDepartments warning:', err);
-      return [];
-    }
+    return cachedRequest('db:departments', 30_000, async () => {
+      try {
+        const { data: depts, error } = await supabase
+          .from('departments')
+          .select('*, sections(*)')
+          .order('name');
+        if (error) throw error;
+        return depts || [];
+      } catch (err) {
+        console.warn('getDepartments warning:', err);
+        return [];
+      }
+    });
   },
 
   async createDepartment(name: string, duration: number, sectionsCount: number = 1): Promise<T.Department | null> {
+    invalidateRequestCache('db:departments');
     try {
       const { data: dept, error: deptError } = await supabase
         .from('departments')
@@ -656,61 +660,63 @@ export const db = {
   },
 
   async getAllStudents(): Promise<T.Profile[]> {
-    const mapStudentRow = (s: any): T.Profile => ({
-      ...s,
-      id: s.user_id || s.id,
-      student_record_id: s.id,
-      role: 'student',
-      student_id: s.student_id || s.roll_number || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
-      roll_number: s.roll_number || s.student_id || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
-    });
+    return cachedRequest('db:all-students', 20_000, async () => {
+      const mapStudentRow = (s: any): T.Profile => ({
+        ...s,
+        id: s.user_id || s.id,
+        student_record_id: s.id,
+        role: 'student',
+        student_id: s.student_id || s.roll_number || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
+        roll_number: s.roll_number || s.student_id || `STU-${String(s.id).slice(0, 8).toUpperCase()}`,
+      });
 
-    try {
-      let { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('role', 'student')
-        .order('name');
-
-      if (!error && data && data.length > 0) {
-        return data.map(p => ({
-          ...p,
-          student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-          roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        }));
-      }
-
-      // Fallback for roles (e.g. finance_manager, financier, accountant, receptionist) whose RLS reads public.students
-      const { data: studentRows, error: stuErr } = await supabase
-        .from('students')
-        .select('*')
-        .order('name');
-      if (!stuErr && studentRows && studentRows.length > 0) {
-        return studentRows.map(mapStudentRow);
-      }
-
-      const admin = await getAdminClient();
-      if (admin) {
-        const res = await admin
+      try {
+        let { data, error } = await supabase
           .from('profiles')
           .select('*')
           .eq('role', 'student')
           .order('name');
-        if (!res.error && res.data && res.data.length > 0) {
-          return res.data.map(p => ({
+
+        if (!error && data && data.length > 0) {
+          return data.map(p => ({
             ...p,
             student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
             roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
           }));
         }
-      }
 
-      if (error) throw error;
-      return [];
-    } catch (err) {
-      console.warn('getAllStudents warning:', err);
-      return [];
-    }
+        // Fallback for roles (e.g. finance_manager, financier, accountant, receptionist) whose RLS reads public.students
+        const { data: studentRows, error: stuErr } = await supabase
+          .from('students')
+          .select('*')
+          .order('name');
+        if (!stuErr && studentRows && studentRows.length > 0) {
+          return studentRows.map(mapStudentRow);
+        }
+
+        const admin = await getAdminClient();
+        if (admin) {
+          const res = await admin
+            .from('profiles')
+            .select('*')
+            .eq('role', 'student')
+            .order('name');
+          if (!res.error && res.data && res.data.length > 0) {
+            return res.data.map(p => ({
+              ...p,
+              student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+              roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            }));
+          }
+        }
+
+        if (error) throw error;
+        return [];
+      } catch (err) {
+        console.warn('getAllStudents warning:', err);
+        return [];
+      }
+    });
   },
 
   async searchStudents(searchTerm: string): Promise<T.Profile[]> {
@@ -4525,15 +4531,20 @@ export const db = {
     }
   },
 
-  async upsertStaffServiceRecord(record: Partial<T.StaffServiceRecord>): Promise<T.StaffServiceRecord | null> {
-    try {
-      const { data, error } = await supabase.from('staff_service_records').upsert(record).select().single();
-      if (error) throw error;
-      return data;
-    } catch (err) {
-      console.error('upsertStaffServiceRecord error:', err);
-      return null;
+  async upsertStaffServiceRecord(record: Partial<T.StaffServiceRecord>): Promise<T.StaffServiceRecord> {
+    if (!record.user_id || !record.employee_code?.trim()) {
+      throw new Error('Staff user_id and employee_code are required.');
     }
+    const { data, error } = await supabase
+      .from('staff_service_records')
+      .upsert(record, { onConflict: 'user_id' })
+      .select()
+      .single();
+    if (error) {
+      console.error('upsertStaffServiceRecord error:', error);
+      throw new Error(error.message || 'Failed to save staff service record.');
+    }
+    return data;
   },
 
   async getStaffLeaveBalances(userId: string): Promise<T.StaffLeaveBalance | null> {
@@ -5432,24 +5443,21 @@ export const db = {
     try {
       let client: any = supabase;
 
-      // Enforce: Allow attendance submission only ONCE for each class, date, and period.
-      // After submission, disable duplicate attendance marking.
+      // Check if an attendance session already exists for (class_name, session_date, period_number).
+      // Upsert instead of rejecting so teachers can update existing attendance without creating duplicates.
+      let existingSessionId: string | null = null;
+      const admin = await getAdminClient();
+      const checkClient = admin || client;
       if (sessionData.class_name && sessionData.session_date && sessionData.period_number) {
-        const admin = await getAdminClient();
-        const checkClient = admin || client;
         const { data: existing } = await checkClient
           .from('class_attendance_sessions')
-          .select('id, teacher_name')
+          .select('id')
           .eq('class_name', sessionData.class_name)
           .eq('session_date', sessionData.session_date)
           .eq('period_number', sessionData.period_number)
           .maybeSingle();
-
-        if (existing) {
-          return {
-            success: false,
-            error: `Attendance for ${sessionData.class_name} (Period ${sessionData.period_number}) has already been recorded on ${sessionData.session_date}. Duplicate submission is prevented.`
-          };
+        if (existing?.id) {
+          existingSessionId = existing.id;
         }
       }
 
@@ -5464,11 +5472,31 @@ export const db = {
         sessionData.teacher_name = 'Faculty Teacher';
       }
 
-      let { data: session, error: sessErr } = await client.from('class_attendance_sessions').insert(sessionData).select().single();
-
-      if (sessErr) {
-        const admin = await getAdminClient();
-        if (admin) {
+      let session: any = null;
+      let sessErr: any = null;
+      if (existingSessionId) {
+        const updRes = await checkClient
+          .from('class_attendance_sessions')
+          .update({
+            teacher_id: sessionData.teacher_id,
+            teacher_name: sessionData.teacher_name,
+            subject_code: sessionData.subject_code,
+            subject_title: sessionData.subject_title,
+            total_enrolled: sessionData.total_enrolled,
+            total_present: sessionData.total_present,
+            total_absent: sessionData.total_absent,
+            status: sessionData.status || 'Completed',
+          })
+          .eq('id', existingSessionId)
+          .select()
+          .single();
+        session = updRes.data;
+        sessErr = updRes.error;
+      } else {
+        const insRes = await client.from('class_attendance_sessions').insert(sessionData).select().single();
+        session = insRes.data;
+        sessErr = insRes.error;
+        if (sessErr && admin) {
           const res = await admin.from('class_attendance_sessions').insert(sessionData).select().single();
           if (!res.error && res.data) {
             session = res.data;
@@ -5480,21 +5508,21 @@ export const db = {
         }
       }
 
-      if (sessErr || !session) throw sessErr || new Error('Session creation failed');
+      if (sessErr || !session) throw sessErr || new Error('Session save failed');
 
       if (records.length > 0) {
-        const enriched = records.map(r => ({ ...r, session_id: session.id }));
-        let { error: recErr } = await client.from('student_attendance_records').insert(enriched);
-        if (recErr) {
-          const admin = await getAdminClient();
-          if (admin) {
-            const res = await admin.from('student_attendance_records').insert(enriched);
-            recErr = res.error;
-          }
+        if (existingSessionId) {
+          await checkClient.from('student_attendance_records').delete().eq('session_id', session.id);
         }
-        if (recErr) console.warn('student_attendance_records insert warning:', recErr);
+        const enriched = records.map(r => ({ ...r, session_id: session.id }));
+        let { error: recErr } = await checkClient.from('student_attendance_records').insert(enriched);
+        if (recErr && admin) {
+          const res = await admin.from('student_attendance_records').insert(enriched);
+          recErr = res.error;
+        }
+        if (recErr) console.warn('student_attendance_records upsert warning:', recErr);
 
-        // Auto-sync into central student_attendance table so Student and Parent Portals immediately see it
+        // Auto-sync into central student_attendance table (upsert by student_id + date + subject + periodTag)
         const targetDate = sessionData.session_date || new Date().toISOString().split('T')[0];
         const targetSubject = sessionData.subject_title || sessionData.subject_code || 'Lecture Session';
         const periodTag = `Period ${sessionData.period_number || 1}`;
@@ -5520,33 +5548,36 @@ export const db = {
           };
         });
 
-        // Prevent duplicate student_attendance rows for the same student + date + subject + period
-        let rowsToInsert = attSync;
-        try {
-          const studentIds = attSync.map(a => a.student_id);
-          const { data: existingAtt } = await client
-            .from('student_attendance')
-            .select('student_id, remarks')
-            .in('student_id', studentIds)
-            .eq('date', targetDate)
-            .eq('subject', targetSubject);
-          if (existingAtt && existingAtt.length > 0) {
-            const existingSet = new Set(
-              existingAtt
-                .filter((e: any) => !e.remarks || String(e.remarks).toLowerCase().includes(periodTag.toLowerCase()))
-                .map((e: any) => e.student_id)
-            );
-            rowsToInsert = attSync.filter(a => !existingSet.has(a.student_id));
+        const studentIds = attSync.map(a => a.student_id);
+        const { data: existingAtt } = await checkClient
+          .from('student_attendance')
+          .select('id, student_id, remarks')
+          .in('student_id', studentIds)
+          .eq('date', targetDate)
+          .eq('subject', targetSubject);
+
+        const existingByStudent = new Map<string, string>();
+        for (const e of existingAtt || []) {
+          if (!e.remarks || String(e.remarks).toLowerCase().includes(periodTag.toLowerCase())) {
+            existingByStudent.set(e.student_id, e.id);
           }
-        } catch { }
+        }
+
+        const rowsToInsert = attSync.filter(a => !existingByStudent.has(a.student_id));
+        const rowsToUpdate = attSync.filter(a => existingByStudent.has(a.student_id));
+
+        for (const upd of rowsToUpdate) {
+          const rowId = existingByStudent.get(upd.student_id)!;
+          await checkClient
+            .from('student_attendance')
+            .update({ status: upd.status, remarks: upd.remarks, recorded_by: upd.recorded_by })
+            .eq('id', rowId);
+        }
 
         if (rowsToInsert.length > 0) {
           let { error: attSyncErr } = await client.from('student_attendance').insert(rowsToInsert);
-          if (attSyncErr) {
-            const admin = await getAdminClient();
-            if (admin) {
-              await admin.from('student_attendance').insert(rowsToInsert);
-            }
+          if (attSyncErr && admin) {
+            await admin.from('student_attendance').insert(rowsToInsert);
           }
         }
 
@@ -6268,17 +6299,21 @@ export const db = {
   // OFFICIAL COURSES MANAGEMENT
   // ===========================================================================
   async getCourses(): Promise<T.Course[]> {
-    try {
-      const { data, error } = await supabase.from('courses').select('*').order('name');
-      if (error) throw error;
-      return data || [];
-    } catch (err) {
-      console.warn('getCourses warning:', err);
-      return [];
-    }
+    return cachedRequest('db:courses', 30_000, async () => {
+      try {
+        const { data, error } = await supabase.from('courses').select('*').order('name');
+        if (error) throw error;
+        return data || [];
+      } catch (err) {
+        console.warn('getCourses warning:', err);
+        return [];
+      }
+    });
   },
 
   async createCourse(course: Partial<T.Course>): Promise<T.Course | null> {
+    invalidateRequestCache('db:courses');
+    invalidateRequestCache('db:departments');
     try {
       const { data, error } = await supabase.from('courses').insert(course).select().single();
       if (error) throw error;

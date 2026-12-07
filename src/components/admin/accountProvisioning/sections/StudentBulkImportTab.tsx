@@ -22,7 +22,19 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
+import { findMissingRequiredColumns } from '@/lib/importValidation';
 import { toast } from 'sonner';
+
+const STUDENT_IMPORT_COLUMNS: ImportColumnSpec[] = [
+  { name: 'Student Name', format: 'Full Name', required: true },
+  { name: 'Student ID', format: 'Institutional ID e.g. STU-YYYY-NNN', required: true },
+  { name: 'Student Email', format: 'Valid Email Address', required: true },
+  { name: 'Initial Password', format: 'Min 8 chars (auto-generated if blank)', required: false },
+  { name: 'Department', format: 'Course / Department Name', required: false },
+  { name: 'Class Name', format: 'Semester / Class Label', required: false },
+  { name: 'Phone', format: '10-digit Mobile Number', required: false },
+];
 
 interface StudentBulkImportTabProps {
   onSuccess: () => void;
@@ -33,44 +45,11 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
 
   const [rawRows, setRawRows] = useState<StudentBulkImportRow[]>([]);
   const [validationResults, setValidationResults] = useState<RowValidationResult<StudentBulkImportRow>[]>([]);
+  const [missingColumns, setMissingColumns] = useState<string[]>([]);
   const [isValidating, setIsValidating] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [executionResult, setExecutionResult] = useState<BulkImportExecutionResult | null>(null);
   const [searchPreview, setSearchPreview] = useState('');
-
-  // Sample CSV Download Template
-  const handleDownloadTemplate = () => {
-    const headers = ['Student Name', 'Student ID', 'Student Email', 'Initial Password', 'Department', 'Class Name'];
-    const sampleRows = [
-      {
-        student_name: 'Ananya Sharma',
-        student_id: 'STU-2026-001',
-        student_email: 'ananya.sharma@adithyan.edu.in',
-        initial_password: 'Edu@Ananya2026',
-        department: 'Cardiac Technology',
-        class_name: 'Semester 1'
-      },
-      {
-        student_name: 'Manoj Kumar',
-        student_id: 'STU-2026-002',
-        student_email: 'manoj.kumar@adithyan.edu.in',
-        initial_password: 'Edu@Manoj2026',
-        department: 'Dialysis Technology',
-        class_name: 'Semester 1'
-      }
-    ];
-
-    const csv = bulkAccountProvisioningService.generateCSV(headers, sampleRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'student_login_import_template.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Downloaded student login CSV template');
-  };
 
   // Handle File Upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -81,6 +60,20 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
     reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
+        const firstLine = (text.split(/\r?\n/)[0] || '').split(',').map((h) => h.replace(/^"|"$/g, '').trim());
+        const missing = findMissingRequiredColumns(firstLine, [
+          { label: 'Student Name', aliases: ['student_name', 'name', 'full_name'] },
+          { label: 'Student ID', aliases: ['student_id', 'studentid', 'roll_number', 'roll_no', 'id'] },
+          { label: 'Student Email', aliases: ['student_email', 'email', 'institutional_email'] },
+        ]);
+        setMissingColumns(missing);
+        if (missing.length > 0) {
+          setRawRows([]);
+          setValidationResults([]);
+          toast.error(`Missing mandatory column(s): ${missing.join(', ')}`);
+          return;
+        }
+
         const parsed = bulkAccountProvisioningService.parseCSV(text);
 
         if (parsed.length === 0) {
@@ -208,15 +201,6 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
           </div>
 
           <div className="flex items-center space-x-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadTemplate}
-              className="text-xs h-8 text-slate-700 hover:bg-slate-50 border-slate-300"
-            >
-              <Download className="w-3.5 h-3.5 mr-1 text-slate-500" /> Download Template
-            </Button>
-
             <input
               type="file"
               ref={fileInputRef}
@@ -233,6 +217,14 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
               <Upload className="w-3.5 h-3.5 mr-1" /> Upload CSV File
             </Button>
           </div>
+        </div>
+
+        <div className="mt-4">
+          <ImportSchemaGuide
+            title="Student Login Import — Required CSV Columns"
+            columns={STUDENT_IMPORT_COLUMNS}
+            missingColumns={missingColumns}
+          />
         </div>
       </div>
 

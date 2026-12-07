@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { X, Upload, File, Image, Video, FileText, Loader2, CheckCircle2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { storageService, StorageBucket, BUCKET_CONFIGS } from '@/services/storageService';
+import { compressImageFile } from '@/lib/imageCompression';
 
 export interface UploadedFileItem {
   id: string;
@@ -118,7 +119,11 @@ export function FileUpload({
 
     const validItems: UploadedFileItem[] = [];
     
-    for (const file of fileArray) {
+    for (const rawFile of fileArray) {
+      const file = await compressImageFile(rawFile, {
+        maxDimension: bucket === 'avatars' ? 512 : 1920,
+        quality: bucket === 'avatars' ? 0.85 : 0.86,
+      });
       if (validateFile(file)) {
         const fileItem: UploadedFileItem = {
           id: Date.now().toString() + Math.random().toString().slice(2, 6),

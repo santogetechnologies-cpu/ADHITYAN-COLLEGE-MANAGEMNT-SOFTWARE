@@ -2,7 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCollege } from '@/context/CollegeContext';
 import { superAdminService } from '@/services/superAdminService';
-import { MasterSystemConfigState, RoleCustomConfig, WidgetPlacement, NavItemConfig as RoleNavItem, RolePageConfig, ModuleDefinition } from '@/types/superAdmin.types';
+import { permissionEnforcementService } from '@/services/permissionEnforcementService';
+import { supabase } from '@/lib/supabase';
+import { askConfirm } from '@/lib/dialogs';
+import { MasterSystemConfigState, RoleCustomConfig, WidgetPlacement, NavItemConfig as RoleNavItem, RolePageConfig, ModuleDefinition, FeatureDefinition } from '@/types/superAdmin.types';
 import { SuperAdminCommandHeader } from './header/SuperAdminCommandHeader';
 import { RoleControlCenterView } from './views/RoleControlCenterView';
 import { ModuleManagementView } from './views/ModuleManagementView';
@@ -36,7 +39,7 @@ export type SuperAdminDomainTab =
 
 export function RebuiltSuperAdminControlCenter() {
   const { user } = useAuth();
-  const { currentCollege } = useCollege();
+  const { currentCollege, reloadCollegeData } = useCollege();
 
   const [activeTab, setActiveTab] = useState<SuperAdminDomainTab>('roles');
   const activeCollege = currentCollege;
@@ -44,6 +47,8 @@ export function RebuiltSuperAdminControlCenter() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [hasPendingDraft, setHasPendingDraft] = useState(false);
+  const [roleUserStats, setRoleUserStats] = useState<Record<string, { total: number; active: number; inactive: number }>>({});
   const [isRollbackOpen, setIsRollbackOpen] = useState(false);
 
   useEffect(() => {
@@ -53,9 +58,23 @@ export function RebuiltSuperAdminControlCenter() {
   const initializeControlCenter = async () => {
     setIsLoading(true);
     try {
-      // 2. Load master system configuration
-      const config = await superAdminService.getMasterConfiguration({ includeDrafts: true });
+      const [config, pendingDraft, profilesRes] = await Promise.all([
+        superAdminService.getMasterConfiguration({ includeDrafts: true, force: true }),
+        superAdminService.hasPendingDraft(),
+        (supabase as any).from('profiles').select('role, status').limit(2000),
+      ]);
       setMasterConfig(config);
+      setHasPendingDraft(pendingDraft);
+
+      const stats: Record<string, { total: number; active: number; inactive: number }> = {};
+      for (const row of profilesRes?.data || []) {
+        const r = String(row.role || 'student');
+        if (!stats[r]) stats[r] = { total: 0, active: 0, inactive: 0 };
+        stats[r].total += 1;
+        if (String(row.status || 'active').toLowerCase() === 'inactive') stats[r].inactive += 1;
+        else stats[r].active += 1;
+      }
+      setRoleUserStats(stats);
     } catch (err: any) {
       toast.error('Failed to initialize Super Admin Control Center');
     } finally {
@@ -132,6 +151,15 @@ export function RebuiltSuperAdminControlCenter() {
     setHasUnsavedChanges(true);
   };
 
+  const handleUpdateFeatures = (features: FeatureDefinition[]) => {
+    if (!masterConfig) return;
+    setMasterConfig({
+      ...masterConfig,
+      features
+    });
+    setHasUnsavedChanges(true);
+  };
+
   // Save Draft (Step 10: Persist after refresh)
   const handleSaveDraft = async () => {
     if (!masterConfig) return;
@@ -143,7 +171,8 @@ export function RebuiltSuperAdminControlCenter() {
         return;
       }
       setHasUnsavedChanges(false);
-      toast.success('Configuration draft saved successfully');
+      setHasPendingDraft(true);
+      toast.success('Configuration draft saved to Supabase. Click "Publish Changes" to enforce live across all portals.');
     } catch (err: any) {
       toast.error(`Failed to save draft: ${err.message || 'Error'}`);
     } finally {
@@ -154,6 +183,12 @@ export function RebuiltSuperAdminControlCenter() {
   // Publish Live (Step 10: Versioning, snapshot to audit_logs, event broadcast)
   const handlePublishLive = async () => {
     if (!masterConfig) return;
+    const confirmed = await askConfirm(
+      'Publishing will immediately enforce all role, module, feature, and permission rules across every portal and Supabase RLS policy.',
+      { title: 'Publish Access Changes Live?', confirmLabel: 'Publish Changes' }
+    );
+    if (!confirmed) return;
+
     setIsSaving(true);
     try {
       if (hasUnsavedChanges) {
@@ -164,20 +199,24 @@ export function RebuiltSuperAdminControlCenter() {
         }
       }
 
-      const currentVerNum = parseFloat((masterConfig.activeReleaseVersion || 'v1.0.0').replace('v', '')) || 1.0;
-      const nextVer = `v${(currentVerNum + 0.1).toFixed(1)}.0`;
-
       const result = await superAdminService.publishRelease(
-        `Institutional Release ${nextVer}`,
-        `Comprehensive configuration publish for ${activeCollege.name}. Changes: ${Object.keys(masterConfig.roles).length} roles configured, ${masterConfig.modules?.length || 0} modules.`,
-        user?.email || 'admin@gmail.com'
+        'Institutional Access Release',
+        `Published by ${user?.email || 'admin'}: ${Object.keys(masterConfig.roles).length} roles, ${masterConfig.modules?.length || 0} modules, ${masterConfig.features?.length || 0} features.`,
+        user?.email || 'admin@adhityan.edu.in'
       );
 
       if (result.success) {
-        setMasterConfig(prev => prev ? { ...prev, activeReleaseVersion: nextVer } : prev);
+        const liveVersion = result.release?.release_version || masterConfig.activeReleaseVersion || 'v1.1.0';
+        const verifiedLive = await superAdminService.getMasterConfiguration({ includeDrafts: false, force: true });
+        setMasterConfig({ ...verifiedLive, activeReleaseVersion: liveVersion });
         setHasUnsavedChanges(false);
-        window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: nextVer } }));
-        toast.success(`Configuration published live as ${nextVer}! Immediately effective across all portals.`);
+        setHasPendingDraft(false);
+        await Promise.all([
+          reloadCollegeData(),
+          permissionEnforcementService.refreshConfig(true),
+        ]);
+        window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: liveVersion } }));
+        toast.success(`Published live as ${liveVersion}! All portals and RLS rules updated immediately.`);
       } else {
         toast.error(`Publish failed: ${result.error || 'Unknown error'}`);
       }
@@ -203,10 +242,19 @@ export function RebuiltSuperAdminControlCenter() {
         toast.error('Rollback failed: could not persist restored configuration.');
         return;
       }
-      setMasterConfig(merged);
+      const pub = await superAdminService.publishRelease(
+        `Rollback to ${versionTag}`,
+        `Restored and published configuration from ${versionTag}.`,
+        user?.email || 'admin@adhityan.edu.in'
+      );
+      if (!pub.success) {
+        toast.error(`Rollback saved as draft, but live publish failed: ${pub.error || 'Error'}`);
+        return;
+      }
+      setMasterConfig({ ...merged, activeReleaseVersion: pub.release?.release_version || versionTag });
       setHasUnsavedChanges(false);
-      window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: versionTag } }));
-      toast.success(`Rolled back configuration to ${versionTag}.`);
+      window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: pub.release?.release_version || versionTag } }));
+      toast.success(`Rolled back and published configuration live from ${versionTag}.`);
     } finally {
       setIsSaving(false);
     }
@@ -241,6 +289,7 @@ export function RebuiltSuperAdminControlCenter() {
         activeCollege={activeCollege}
         activeVersion={masterConfig.activeReleaseVersion || 'v1.0.0'}
         hasUnsavedChanges={hasUnsavedChanges}
+        hasPendingDraft={hasPendingDraft}
         isSaving={isSaving}
         onSaveDraft={handleSaveDraft}
         onPublishLive={handlePublishLive}
@@ -292,6 +341,7 @@ export function RebuiltSuperAdminControlCenter() {
             {activeTab === 'roles' && (
               <RoleControlCenterView
                 masterConfig={masterConfig}
+                roleUserStats={roleUserStats}
                 onUpdateRoleConfig={handleUpdateRoleConfig}
                 onUpdateRoleNav={handleUpdateRoleNav}
                 onUpdateRoleDashboard={handleUpdateRoleDashboard}
@@ -302,7 +352,9 @@ export function RebuiltSuperAdminControlCenter() {
             {activeTab === 'modules' && (
               <ModuleManagementView
                 masterConfig={masterConfig}
+                actorEmail={user?.email}
                 onUpdateModules={handleUpdateModules}
+                onUpdateFeatures={handleUpdateFeatures}
               />
             )}
 

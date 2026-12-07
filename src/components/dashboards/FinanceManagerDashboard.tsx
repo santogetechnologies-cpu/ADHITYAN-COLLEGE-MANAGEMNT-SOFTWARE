@@ -1,5 +1,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { hrPayrollFundService, type HRFundLedger } from '@/services/hrPayrollFundService';
+import { corporatePayoutService, type CorporateTransferRecord, type PayoutGatewayStatus } from '@/services/corporatePayoutService';
+import { CorporateTreasuryPanel } from '@/components/finance/CorporateTreasuryPanel';
+import type { StaffPayrollRun } from '@/types/database.types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +31,8 @@ import {
   DollarSign, 
   TrendingUp, 
   TrendingDown, 
-  Users, 
+  Users,
+  Wallet, 
   PiggyBank,
   FileText,
   AlertCircle,
@@ -65,7 +70,7 @@ export default function FinanceManagerDashboard() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [activeFinanceTab, setActiveFinanceTab] = useState<
-    'overview' | 'student_fees' | 'structures' | 'expenses' | 'scholarships' | 'receipts' | 'reports'
+    'overview' | 'student_fees' | 'structures' | 'expenses' | 'scholarships' | 'receipts' | 'reports' | 'hr_payroll'
   >('overview');
 
   // Core Data State
@@ -73,6 +78,12 @@ export default function FinanceManagerDashboard() {
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [students, setStudents] = useState<Profile[]>([]);
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
+  const [hrFundLedger, setHrFundLedger] = useState<HRFundLedger | null>(null);
+  const [payrollRuns, setPayrollRuns] = useState<StaffPayrollRun[]>([]);
+  const [corporateTransfers, setCorporateTransfers] = useState<CorporateTransferRecord[]>([]);
+  const [gatewayStatus, setGatewayStatus] = useState<PayoutGatewayStatus>({ configured: false, provider: null, accountMasked: null });
+  const [allocateFundsOpen, setAllocateFundsOpen] = useState(false);
+  const [allocForm, setAllocForm] = useState({ amount: '', reference: '', remarks: '' });
 
   // Dialog States
   const [collectPaymentOpen, setCollectPaymentOpen] = useState(false);
@@ -135,16 +146,24 @@ export default function FinanceManagerDashboard() {
 
   const loadFinanceData = useCallback(async () => {
     try {
-      const [fees, txs, studentList, rcpts] = await Promise.all([
+      const [fees, txs, studentList, rcpts, ledger, runs, transfers, gw] = await Promise.all([
         db.getStudentFees(),
         db.getFinanceTransactions(),
         db.getAllStudents(),
-        db.getFeeReceipts()
+        db.getFeeReceipts(),
+        hrPayrollFundService.getLedger().catch(() => null),
+        db.getStaffPayrollRuns().catch(() => []),
+        corporatePayoutService.getTransferRecords().catch(() => []),
+        corporatePayoutService.checkGatewayStatus(),
       ]);
       setStudentFees(fees || []);
       setTransactions(txs || []);
       setStudents(studentList || []);
       setReceipts(rcpts || []);
+      setHrFundLedger(ledger);
+      setPayrollRuns(runs || []);
+      setCorporateTransfers(transfers || []);
+      setGatewayStatus(gw);
     } catch (err) {
       console.error('Failed to load finance data:', err);
     } finally {
@@ -160,6 +179,8 @@ export default function FinanceManagerDashboard() {
   useRealtimeSubscription({ table: 'student_fees', onChange: loadFinanceData, onReconnect: loadFinanceData });
   useRealtimeSubscription({ table: 'finance_transactions', onChange: loadFinanceData, onReconnect: loadFinanceData });
   useRealtimeSubscription({ table: 'fee_receipts', onChange: loadFinanceData, onReconnect: loadFinanceData });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadFinanceData, onReconnect: loadFinanceData });
+  useRealtimeSubscription({ table: 'staff_payroll_runs', onChange: loadFinanceData, onReconnect: loadFinanceData });
 
   // Real financial calculations (exclude cancelled/waived fees from active outstanding dues)
   const activeFees = studentFees.filter(f => f.status !== 'cancelled' && f.status !== 'waived');
@@ -420,6 +441,30 @@ export default function FinanceManagerDashboard() {
   };
 
   // Handle Disburse Payroll
+  const handleAllocateHRFunds = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const updated = await hrPayrollFundService.allocateFunds({
+        amount: Number(allocForm.amount || 0),
+        reference: allocForm.reference,
+        remarks: allocForm.remarks,
+        actorId: currentUser?.id,
+        actorEmail: currentUser?.email,
+        actorRole: currentUser?.role,
+      });
+      setHrFundLedger(updated);
+      toast.success(`Allocated ₹${Number(allocForm.amount || 0).toLocaleString('en-IN')} to HR Payroll Operations A/C`);
+      setAllocateFundsOpen(false);
+      setAllocForm({ amount: '', reference: '', remarks: '' });
+      await loadFinanceData();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to allocate HR payroll funds');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDisbursePayroll = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -490,6 +535,10 @@ export default function FinanceManagerDashboard() {
           <Button variant="outline" size="sm" onClick={handleExportCSV} className="h-8 text-xs">
             <Download className="h-3.5 w-3.5 mr-1.5" />
             CSV Ledger
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setAllocateFundsOpen(true)} className="h-8 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50">
+            <Wallet className="h-3.5 w-3.5 mr-1.5 text-indigo-600" />
+            Allocate HR Funds
           </Button>
           <Button variant="outline" size="sm" onClick={() => setPayrollDialogOpen(true)} className="h-8 text-xs">
             <Users className="h-3.5 w-3.5 mr-1.5 text-blue-600" />
@@ -565,6 +614,14 @@ export default function FinanceManagerDashboard() {
           className="text-xs font-bold"
         >
           Financial Reports
+        </Button>
+        <Button
+          size="sm"
+          variant={activeFinanceTab === 'hr_payroll' ? 'default' : 'outline'}
+          onClick={() => setActiveFinanceTab('hr_payroll')}
+          className="text-xs font-bold"
+        >
+          Corporate Payroll Treasury
         </Button>
       </div>
 
@@ -1123,6 +1180,17 @@ export default function FinanceManagerDashboard() {
         </div>
       )}
 
+      {activeFinanceTab === 'hr_payroll' && (
+        <CorporateTreasuryPanel
+          ledger={hrFundLedger}
+          payrollRuns={payrollRuns}
+          transfers={corporateTransfers}
+          gatewayStatus={gatewayStatus}
+          onOpenAllocate={() => setAllocateFundsOpen(true)}
+          onRefresh={() => void loadFinanceData()}
+        />
+      )}
+
       {/* Collect Fee Payment Dialog */}
       <Dialog open={collectPaymentOpen} onOpenChange={setCollectPaymentOpen}>
         <DialogContent className="max-w-md">
@@ -1460,6 +1528,65 @@ export default function FinanceManagerDashboard() {
               <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs font-bold bg-[#1D61E7] text-white">
                 {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
                 Authorize & Disburse
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Allocate HR Payroll Funds Dialog */}
+      <Dialog open={allocateFundsOpen} onOpenChange={setAllocateFundsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Wallet className="w-5 h-5 text-indigo-600" />
+              Allocate Funds to HR Payroll A/C
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Transfer budget from Institution Finance to {hrFundLedger?.accountName || 'HR Payroll Operations A/C'} ({hrFundLedger?.accountNumber || 'HR-PAY-001'}).
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAllocateHRFunds} className="space-y-3 text-xs">
+            <div className="space-y-1">
+              <Label>Allocation Amount (₹) *</Label>
+              <Input
+                type="number"
+                min="1"
+                step="0.01"
+                required
+                placeholder="e.g. 500000"
+                value={allocForm.amount}
+                onChange={(e) => setAllocForm({ ...allocForm, amount: e.target.value })}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Bank Transfer / Sanction Reference *</Label>
+              <Input
+                required
+                minLength={3}
+                placeholder="e.g. FIN-HR-2026-12"
+                value={allocForm.reference}
+                onChange={(e) => setAllocForm({ ...allocForm, reference: e.target.value })}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Remarks</Label>
+              <Input
+                placeholder="Monthly payroll allocation"
+                value={allocForm.remarks}
+                onChange={(e) => setAllocForm({ ...allocForm, remarks: e.target.value })}
+                className="h-8 text-xs"
+              />
+            </div>
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setAllocateFundsOpen(false)} className="h-8 text-xs">
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
+                {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+                Confirm Fund Allocation
               </Button>
             </DialogFooter>
           </form>

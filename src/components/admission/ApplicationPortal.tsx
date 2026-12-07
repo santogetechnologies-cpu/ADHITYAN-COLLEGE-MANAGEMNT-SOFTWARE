@@ -10,6 +10,14 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '@/services/supabase/database';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { admissionConfigService, DEFAULT_ADMISSION_CONFIG, type AdmissionSetupConfigPayload } from '@/services/admissionConfigService';
+import {
+  evaluateAdmissionCycleWindow,
+  resolveCourseFeeRule,
+  calculateAdmissionPayable,
+  type AdmissionFeePlan,
+} from '@/lib/admissionConfigHelpers';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { actionsFor, PENDING_STATUSES, AWAITING_ENROLMENT, STATUS_STYLE, type AdmissionAction, type AdmissionStatus } from '@/lib/admissionWorkflow';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,12 +44,19 @@ export const ApplicationPortal = () => {
   const [reasonFor, setReasonFor] = useState<{ app: any; action: AdmissionAction } | null>(null);
   const [reasonText, setReasonText] = useState('');
   // admission deposit (counter payment) for an application
+  const { collegeCourses } = useCollegeCourses();
   const [depositFor, setDepositFor] = useState<any>(null);
-  const [deposit, setDeposit] = useState({ amount: '', mode: 'Cash', reference: '' });
+  const [deposit, setDeposit] = useState<{ feePlan: AdmissionFeePlan; mode: string }>({ feePlan: 'application_only', mode: 'UPI' });
   const [depositBusy, setDepositBusy] = useState(false);
   const depositKeyRef = useRef<string>(crypto.randomUUID());
   const [receipt, setReceipt] = useState<any>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [admConfig, setAdmConfig] = useState<AdmissionSetupConfigPayload>(DEFAULT_ADMISSION_CONFIG);
+
+  const loadAdmConfig = useCallback(async () => {
+    const cfg = await admissionConfigService.getConfig();
+    setAdmConfig(cfg);
+  }, []);
 
   const loadApplications = useCallback(async () => {
     try {
@@ -77,13 +92,21 @@ export const ApplicationPortal = () => {
 
   useEffect(() => {
     loadApplications();
-  }, [loadApplications]);
+    void loadAdmConfig();
+    const onUpdated = () => { void loadAdmConfig(); };
+    window.addEventListener('admission_setup_updated', onUpdated);
+    return () => window.removeEventListener('admission_setup_updated', onUpdated);
+  }, [loadApplications, loadAdmConfig]);
 
-  // Real-time synchronization for admission applications across roles
+  // Real-time synchronization for admission applications & setup config across roles
   useRealtimeSubscription({
     table: 'admission_applications',
     onChange: loadApplications,
     onReconnect: loadApplications,
+  });
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: loadAdmConfig,
   });
 
   /** Runs one pipeline action. Resolves true only when the server accepted it. */
@@ -123,31 +146,40 @@ export const ApplicationPortal = () => {
     }
   };
 
+  const depositBreakdown = useMemo(() => {
+    if (!depositFor) return null;
+    const rule = resolveCourseFeeRule(admConfig.feeRules, depositFor.class || '', admConfig.general.academicYear);
+    const courseMatch = collegeCourses.find((c) => c.name.toLowerCase() === (depositFor.class || '').toLowerCase());
+    return calculateAdmissionPayable(rule, courseMatch?.tuitionFee ?? 0, deposit.feePlan);
+  }, [depositFor, admConfig.feeRules, admConfig.general.academicYear, collegeCourses, deposit.feePlan]);
+
   const openDeposit = (app: any) => {
     depositKeyRef.current = crypto.randomUUID();
-    setDeposit({ amount: '', mode: 'Cash', reference: '' });
+    setDeposit({ feePlan: 'application_only', mode: 'UPI' });
     setDepositFor(app);
   };
 
   const submitDeposit = async () => {
-    if (!depositFor || depositBusy) return;
-    const amount = Number(deposit.amount);
+    if (!depositFor || depositBusy || !depositBreakdown) return;
+    const amount = depositBreakdown.selectedPayable;
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast({ title: 'Check the deposit', description: 'Enter an amount greater than zero.', variant: 'destructive' });
-      return;
-    }
-    if (deposit.mode !== 'Cash' && deposit.reference.trim().length < 4) {
-      toast({ title: 'Reference required', description: 'Enter the transaction reference for a non-cash payment.', variant: 'destructive' });
+      toast({
+        title: 'No configured fee found',
+        description: 'Ask Admin to configure fees for this course in Admission Setup before collecting payment.',
+        variant: 'destructive',
+      });
       return;
     }
     setDepositBusy(true);
     try {
       const r = await db.recordAdmissionDeposit({
-        applicationId: String(depositFor.id), amount, paymentMode: deposit.mode,
-        reference: deposit.reference.trim() || undefined, idempotencyKey: depositKeyRef.current,
+        applicationId: String(depositFor.id),
+        amount,
+        paymentMode: deposit.mode,
+        idempotencyKey: depositKeyRef.current,
       });
       toast({
-        title: r.duplicate ? 'Deposit already recorded' : 'Deposit recorded',
+        title: r.duplicate ? 'Deposit already recorded' : 'Payment verified & recorded',
         description: r.duplicate ? 'This payment was saved earlier; nothing was charged twice.' : `₹${amount.toLocaleString('en-IN')} received from ${depositFor.name}.`,
       });
       setDepositFor(null);
@@ -206,13 +238,24 @@ export const ApplicationPortal = () => {
   );
 
   const count = (pred: (a: any) => boolean) => applications.filter(pred).length;
+  const cycleWindow = useMemo(() => evaluateAdmissionCycleWindow(admConfig.general), [admConfig.general]);
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h2 className="text-2xl font-semibold">Application Management</h2>
-          <p className="text-muted-foreground">Manage and track student admission applications</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-2xl font-semibold">Application Management</h2>
+            <Badge variant={cycleWindow.isOpen ? 'default' : 'destructive'} className="text-xs">
+              {admConfig.general.academicYear} • {admConfig.general.cycleStatus}
+            </Badge>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            Manage and track student admission applications
+            {admConfig.general.applicationStartDate && admConfig.general.applicationEndDate
+              ? ` • Window: ${admConfig.general.applicationStartDate} to ${admConfig.general.applicationEndDate}`
+              : ''}
+          </p>
         </div>
         <Button onClick={() => setAdmissionDialogOpen(true)} className="flex items-center gap-2">
           <UserPlus className="h-4 w-4" />
@@ -455,26 +498,41 @@ export const ApplicationPortal = () => {
             <DialogDescription>{depositFor?.name} · {depositFor?.plannedStudentId}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
+            {depositBreakdown && depositBreakdown.applicationFee > 0 && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Configured Fee Option</Label>
+                <Select value={deposit.feePlan} onValueChange={(v) => setDeposit({ ...deposit, feePlan: v as AdmissionFeePlan })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="application_only">
+                      Application Fee (₹{depositBreakdown.applicationFee.toLocaleString('en-IN')})
+                    </SelectItem>
+                    <SelectItem value="full_program">
+                      Full Admission &amp; Semester Fee (₹{depositBreakdown.fullTotal.toLocaleString('en-IN')})
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Amount (₹) *</Label>
-              <Input type="number" min="1" step="0.01" value={deposit.amount} onChange={(e) => setDeposit({ ...deposit, amount: e.target.value })} className="font-mono" />
+              <Label className="text-xs font-semibold">Auto-Calculated Admin Fee (₹)</Label>
+              <div className="h-9 px-3 rounded-md border bg-muted flex items-center justify-between font-mono font-bold text-emerald-700">
+                <span>₹{(depositBreakdown?.selectedPayable ?? 0).toLocaleString('en-IN')}</span>
+                <Badge variant="outline" className="text-[10px] font-sans">Exact Configured Fee</Badge>
+              </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Payment mode</Label>
+              <Label className="text-xs font-semibold">Payment option</Label>
               <Select value={deposit.mode} onValueChange={(v) => setDeposit({ ...deposit, mode: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="UPI">UPI / QR Payment</SelectItem>
+                  <SelectItem value="Card">Debit / Credit Card</SelectItem>
+                  <SelectItem value="Bank_Transfer">NetBanking / Bank Transfer</SelectItem>
                   <SelectItem value="Cash">Cash at counter</SelectItem>
-                  <SelectItem value="UPI">UPI</SelectItem>
-                  <SelectItem value="Card">Card</SelectItem>
-                  <SelectItem value="Bank_Transfer">Bank transfer</SelectItem>
                   <SelectItem value="Cheque">Cheque / demand draft</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Transaction reference{deposit.mode !== 'Cash' ? ' *' : ' (optional)'}</Label>
-              <Input value={deposit.reference} onChange={(e) => setDeposit({ ...deposit, reference: e.target.value })} maxLength={64} placeholder="UPI ref, UTR, cheque no." />
             </div>
           </div>
           <DialogFooter>

@@ -9,6 +9,8 @@ export interface AdmissionGeneralConfig {
   applicationStartDate: string;
   applicationEndDate: string;
   minEligibilityPercent: number;
+  entranceTestMaxMarks: number;
+  entranceTestPassMarks: number;
   studentIdPrefix: string;
   requireDocVerificationBeforeApproval: boolean;
   requireFeePaymentBeforeEnrollment: boolean;
@@ -40,6 +42,8 @@ export const DEFAULT_ADMISSION_CONFIG: AdmissionSetupConfigPayload = {
     applicationStartDate: '2026-04-01',
     applicationEndDate: '2026-09-30',
     minEligibilityPercent: 50,
+    entranceTestMaxMarks: 100,
+    entranceTestPassMarks: 40,
     studentIdPrefix: 'ADH',
     requireDocVerificationBeforeApproval: true,
     requireFeePaymentBeforeEnrollment: false,

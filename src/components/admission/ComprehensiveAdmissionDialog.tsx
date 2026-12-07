@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -36,11 +36,33 @@ import {
   Trash2,
   Receipt,
   FileCheck2,
-  Clock
+  Clock,
+  Calendar,
+  Sparkles,
+  ShieldCheck,
+  Info
 } from 'lucide-react';
 import { OFFICIAL_COURSES } from '@/constants/courses';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { adminUserService } from '@/services/adminUserService';
+import {
+  admissionConfigService,
+  DEFAULT_ADMISSION_CONFIG,
+  type AdmissionSetupConfigPayload,
+} from '@/services/admissionConfigService';
+import {
+  evaluateAdmissionCycleWindow,
+  resolveCourseFeeRule,
+  checkEligibilityPercent,
+  buildPrefixedStudentId,
+  calculateAdmissionPayable,
+  type AdmissionFeePlan,
+} from '@/lib/admissionConfigHelpers';
+import {
+  AdmissionPaymentConfirmationModal,
+  type SubmittedAdmissionSummary,
+} from '@/components/admission/AdmissionPaymentConfirmationModal';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { FeeReceiptModal } from '@/components/shared/FeeReceiptModal';
 import { FeeReceipt } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
@@ -93,9 +115,12 @@ export function ComprehensiveAdmissionDialog({
   // Preview Dialog State
   const [previewDoc, setPreviewDoc] = useState<{ name: string; url: string; type: string } | null>(null);
 
-  // Optional Counter Receipt Modal State
+  // Optional Counter Receipt & Post-Payment Summary Modal State
   const [receiptData, setReceiptData] = useState<FeeReceipt | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [confirmedSummary, setConfirmedSummary] = useState<SubmittedAdmissionSummary | null>(null);
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const createdAppIdRef = useRef<string | null>(null);
 
   // 1. Student Personal Details State
   const [studentData, setStudentData] = useState({
@@ -114,10 +139,12 @@ export function ComprehensiveAdmissionDialog({
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // configuration from Admission setup (shared by all staff, validated by the server)
+  const [admConfig, setAdmConfig] = useState<AdmissionSetupConfigPayload>(DEFAULT_ADMISSION_CONFIG);
   const [cfgFields, setCfgFields] = useState<FormFieldDef[]>([]);
   const [cfgRoutes, setCfgRoutes] = useState<{ code: string; name: string }[]>([]);
   const [cfgQuotas, setCfgQuotas] = useState<{ code: string; name: string }[]>([]);
   const [cfgDocs, setCfgDocs] = useState<{ doc_type: string; course_name: string | null; required: boolean }[]>([]);
+  const [cfgSeats, setCfgSeats] = useState<{ course_name: string; academic_year: string; quota_code: string; seats: number }[]>([]);
 
   // Student ID Uniqueness Validation State
   const [studentIdCheck, setStudentIdCheck] = useState<{
@@ -138,9 +165,9 @@ export function ComprehensiveAdmissionDialog({
 
   // 3. Academic & Paramedical Course State
   const [academicData, setAcademicData] = useState({
-    courseName: OFFICIAL_COURSES[0].name,
-    academicYear: '2026-2027',
-    admissionBatch: '2026 Regular Paramedical Batch',
+    courseName: coursesList[0]?.name || OFFICIAL_COURSES[0].name,
+    academicYear: DEFAULT_ADMISSION_CONFIG.general.academicYear,
+    admissionBatch: `${DEFAULT_ADMISSION_CONFIG.general.academicYear} Regular Batch`,
     qualifyingBoard: 'State Board (HSC)',
     passingYear: new Date().getFullYear().toString(),
     qualifyingScore: '',
@@ -151,13 +178,15 @@ export function ComprehensiveAdmissionDialog({
     eligibilityVerified: true,
   });
 
-  // 4. Initial Fee / Counter Deposit State (Optional Reception Receipt)
-  const [feeData, setFeeData] = useState({
-    depositAmount: '',
-    paymentMethod: 'Cash',
-    transactionReference: '',
+  // 4. Configured Fee Payment State (exact Admin-configured amount, no manual reference)
+  const [feeData, setFeeData] = useState<{
+    feePlan: AdmissionFeePlan;
+    paymentMethod: 'UPI' | 'Card' | 'Bank_Transfer' | 'Cash' | 'Cheque';
+    remarks: string;
+  }>({
+    feePlan: 'application_only',
+    paymentMethod: 'UPI',
     remarks: '',
-    generateReceipt: true,
   });
 
   // 5. Individual Document Uploads State
@@ -186,23 +215,93 @@ export function ComprehensiveAdmissionDialog({
       ?? { id: `cfg_${i}`, type: d.doc_type, required: d.required, file_name: '', file_url: '', status: 'Pending' }));
   }, [cfgDocs, academicData.courseName]);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    (async () => {
-      const q = (t: string, extra?: (b: any) => any) => { const b: any = supabase.from(t as any).select('*'); return (extra ? extra(b) : b).order('sort_order'); };
-      const [f, r, qu, d] = await Promise.all([
-        q('admission_form_fields', (b) => b.eq('active', true)), q('admission_routes', (b) => b.eq('active', true)),
-        q('admission_quotas', (b) => b.eq('active', true)), q('admission_required_documents', (b) => b.eq('active', true)),
+  // Dynamic configuration loading & real-time synchronization from Supabase
+  const loadAdmissionSetup = useCallback(async () => {
+    try {
+      const q = (t: string, extra?: (b: any) => any) => {
+        const b: any = supabase.from(t as any).select('*');
+        return (extra ? extra(b) : b).order('sort_order');
+      };
+      const [f, r, qu, d, seatsRes, cfg] = await Promise.all([
+        q('admission_form_fields', (b) => b.eq('active', true)),
+        q('admission_routes', (b) => b.eq('active', true)),
+        q('admission_quotas', (b) => b.eq('active', true)),
+        q('admission_required_documents', (b) => b.eq('active', true)),
+        supabase.from('admission_seats' as any).select('course_name, academic_year, quota_code, seats'),
+        admissionConfigService.getConfig(),
       ]);
-      if (cancelled) return;
       setCfgFields(((f as any).data || []) as FormFieldDef[]);
       setCfgRoutes(((r as any).data || []) as any[]);
       setCfgQuotas(((qu as any).data || []) as any[]);
       setCfgDocs(((d as any).data || []) as any[]);
-    })();
-    return () => { cancelled = true; };
-  }, [open]);
+      setCfgSeats(((seatsRes as any).data || []) as any[]);
+      setAdmConfig(cfg);
+      setAcademicData((prev) => ({
+        ...prev,
+        academicYear: cfg.general.academicYear,
+        admissionBatch: `${cfg.general.academicYear} Regular Batch`,
+      }));
+      if (cfg.general.autoGenerateStudentId) {
+        setStudentData((prev) =>
+          prev.studentId.trim()
+            ? prev
+            : { ...prev, studentId: buildPrefixedStudentId(cfg.general.studentIdPrefix, cfg.general.academicYear) }
+        );
+      }
+    } catch (err) {
+      console.error('Failed to load admission setup:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    createdAppIdRef.current = null;
+    depositKeyRef.current = crypto.randomUUID();
+    void loadAdmissionSetup();
+    const onUpdated = () => { void loadAdmissionSetup(); };
+    window.addEventListener('admission_setup_updated', onUpdated);
+    return () => window.removeEventListener('admission_setup_updated', onUpdated);
+  }, [open, loadAdmissionSetup]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadAdmissionSetup, enabled: open });
+  useRealtimeSubscription({ table: 'admission_form_fields', onChange: loadAdmissionSetup, enabled: open });
+  useRealtimeSubscription({ table: 'admission_routes', onChange: loadAdmissionSetup, enabled: open });
+  useRealtimeSubscription({ table: 'admission_quotas', onChange: loadAdmissionSetup, enabled: open });
+  useRealtimeSubscription({ table: 'admission_required_documents', onChange: loadAdmissionSetup, enabled: open });
+  useRealtimeSubscription({ table: 'admission_seats', onChange: loadAdmissionSetup, enabled: open });
+
+  useEffect(() => {
+    if (coursesList.length > 0 && !coursesList.some((c) => c.name === academicData.courseName)) {
+      setAcademicData((prev) => ({ ...prev, courseName: coursesList[0].name }));
+    }
+  }, [coursesList, academicData.courseName]);
+
+  const cycleWindow = useMemo(() => evaluateAdmissionCycleWindow(admConfig.general), [admConfig.general]);
+  const matchedFeeRule = useMemo(
+    () => resolveCourseFeeRule(admConfig.feeRules, academicData.courseName, academicData.academicYear),
+    [admConfig.feeRules, academicData.courseName, academicData.academicYear]
+  );
+  const eligibilityResult = useMemo(
+    () => checkEligibilityPercent(academicData.qualifyingScore, admConfig.general.minEligibilityPercent),
+    [academicData.qualifyingScore, admConfig.general.minEligibilityPercent]
+  );
+  const courseSeats = useMemo(
+    () =>
+      cfgSeats.filter(
+        (s) =>
+          s.course_name === academicData.courseName &&
+          (!s.academic_year || s.academic_year === academicData.academicYear)
+      ),
+    [cfgSeats, academicData.courseName, academicData.academicYear]
+  );
+  const selectedCourseObj = useMemo(
+    () => coursesList.find((c) => c.name === academicData.courseName) || coursesList[0] || OFFICIAL_COURSES[0],
+    [coursesList, academicData.courseName]
+  );
+  const payableBreakdown = useMemo(
+    () => calculateAdmissionPayable(matchedFeeRule, selectedCourseObj.tuitionFee, feeData.feePlan),
+    [matchedFeeRule, selectedCourseObj.tuitionFee, feeData.feePlan]
+  );
 
   useEffect(() => {
     if (open && initialData) {
@@ -331,13 +430,24 @@ export function ComprehensiveAdmissionDialog({
 
   // Submit Admission Application (Saves as Pending - NEVER creates login accounts)
   const handleSubmitAdmission = async () => {
+    if (!cycleWindow.isOpen) {
+      toast({
+        title: `Admission Cycle ${admConfig.general.cycleStatus}`,
+        description: cycleWindow.reason || 'Submissions are not currently open.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     const cleanStudentId = studentData.studentId.trim();
 
-    // 1. Mandatory Student ID Validation
+    // 1. Student ID Validation
     if (!cleanStudentId) {
       toast({
         title: "Validation Error",
-        description: "Student ID must be entered manually by authorized staff. Auto-generation is not permitted.",
+        description: admConfig.general.autoGenerateStudentId
+          ? `Click Auto-Generate or enter a Student ID using prefix ${admConfig.general.studentIdPrefix}.`
+          : "Student ID must be entered manually by authorized staff.",
         variant: "destructive"
       });
       setActiveTab('student');
@@ -394,6 +504,16 @@ export function ComprehensiveAdmissionDialog({
       return;
     }
 
+    if (!eligibilityResult.valid) {
+      toast({
+        title: "Below Minimum Eligibility Cutoff",
+        description: eligibilityResult.message || `Minimum ${admConfig.general.minEligibilityPercent}% required.`,
+        variant: "destructive",
+      });
+      setActiveTab('academic');
+      return;
+    }
+
     // route / quota are required once they are configured; configured required fields must be answered
     if ((cfgRoutes.length > 0 && !academicData.admissionType) || (cfgQuotas.length > 0 && !academicData.quota)) {
       toast({ title: 'Choose the admission route and quota', description: 'Both are required. They decide how this candidate is processed.', variant: 'destructive' });
@@ -414,25 +534,14 @@ export function ComprehensiveAdmissionDialog({
       return;
     }
 
-    const depositCheck = Number(feeData.depositAmount) || 0;
-    if (depositCheck < 0 || (feeData.depositAmount.trim() !== '' && !Number.isFinite(Number(feeData.depositAmount)))) {
-      toast({ title: 'Check the deposit', description: 'Enter a valid deposit amount or leave it blank.', variant: 'destructive' });
-      setActiveTab('fee');
-      return;
-    }
-    if (depositCheck > 0 && feeData.paymentMethod !== 'Cash' && feeData.transactionReference.trim().length < 4) {
-      toast({ title: 'Reference required', description: 'Enter the transaction reference for a non-cash deposit.', variant: 'destructive' });
-      setActiveTab('fee');
-      return;
-    }
+    const payableAmount = payableBreakdown.selectedPayable;
 
     setSubmitting(true);
 
     try {
-      const depositAmount = depositCheck;
-      const selectedCourse = coursesList.find(c => c.name === academicData.courseName) || coursesList[0] || OFFICIAL_COURSES[0];
+      const selectedCourse = selectedCourseObj;
 
-      // Payload strictly submitted as "Pending"
+      // Payload strictly submitted as "Pending" until verified payment completes
       const applicationPayload = {
         student_id: cleanStudentId,
         studentId: cleanStudentId,
@@ -482,54 +591,67 @@ export function ComprehensiveAdmissionDialog({
             uploaded_at: new Date().toISOString()
           })),
 
-        // Initial Fee Details
+        // Exact Admin-configured Fee Details (no manual amount or reference)
         fee_payment: {
-          total_tuition: selectedCourse.tuitionFee,
-          deposit_amount: depositAmount,
+          total_tuition: payableBreakdown.fullTotal,
+          application_fee: payableBreakdown.applicationFee,
+          deposit_amount: payableAmount,
           payment_method: feeData.paymentMethod,
-          transaction_reference: feeData.transactionReference.trim() || `TXN-REC-${Date.now().toString().slice(-6)}`,
           remarks: feeData.remarks
         },
 
         status: 'Submitted',
-        remarks: `Manual Student ID: ${cleanStudentId}. Registered via Admission Form.`,
+        remarks: `Student ID: ${cleanStudentId}. Registered via Admission Form.`,
         custom_fields: customFields
       };
 
-      const application: any = await db.createAdmissionApplication(applicationPayload);
+      const appId = createdAppIdRef.current
+        ? createdAppIdRef.current
+        : ((await db.createAdmissionApplication(applicationPayload)) as any).id;
+      createdAppIdRef.current = appId;
 
-      // Optional counter deposit: saved by the server together with its receipt (never fabricated in the browser)
+      // Verify & record exact configured fee payment on the server before confirming admission
       let depositReceipt: any = null;
-      let depositError: string | null = null;
-      if (depositAmount > 0) {
-        try {
-          const dep = await db.recordAdmissionDeposit({
-            applicationId: application.id,
-            amount: depositAmount,
-            paymentMode: feeData.paymentMethod,
-            reference: feeData.transactionReference.trim() || undefined,
-            idempotencyKey: depositKeyRef.current,
-          });
-          depositReceipt = dep.receipt ?? null;
-          depositKeyRef.current = crypto.randomUUID();
-        } catch (depErr: any) {
-          depositError = depErr?.message || 'The deposit could not be recorded.';
+      if (payableAmount > 0) {
+        const dep = await db.recordAdmissionDeposit({
+          applicationId: appId,
+          amount: payableAmount,
+          paymentMode: feeData.paymentMethod,
+          idempotencyKey: depositKeyRef.current,
+        });
+        if (!dep?.receipt && !dep?.duplicate) {
+          throw new Error('Payment could not be verified by the server. Admission is not confirmed.');
         }
+        depositReceipt = dep.receipt ?? null;
       }
+
+      const customFieldEntries = cfgFields
+        .filter((f) => !f.course_name || f.course_name === academicData.courseName)
+        .filter((f) => customFields[f.field_key] !== undefined && String(customFields[f.field_key]).trim() !== '')
+        .map((f) => ({ label: f.label, value: String(customFields[f.field_key]) }));
+
+      const summary: SubmittedAdmissionSummary = {
+        student: { ...studentData, studentId: cleanStudentId },
+        parent: { ...parentData },
+        academic: { ...academicData, courseName: selectedCourse.name },
+        customFieldEntries,
+        uploadedDocNames: documents.filter((d) => d.status === 'Uploaded').map((d) => d.type),
+        receipt: depositReceipt as FeeReceipt | null,
+        amountPaid: payableAmount,
+        paymentMode: feeData.paymentMethod,
+      };
+
+      setReceiptData(depositReceipt as any);
+      setConfirmedSummary(summary);
+      setConfirmationOpen(true);
 
       toast({
-        title: depositError ? 'Application saved, deposit NOT recorded' : 'Application submitted for review',
-        description: depositError
-          ? `Student ID "${cleanStudentId}" is registered, but the ₹${depositAmount.toLocaleString('en-IN')} deposit was not saved (${depositError}). Use "Collect deposit" on the application to record it.`
-          : `Student ID "${cleanStudentId}" is registered and awaiting review.${depositReceipt ? ' Deposit receipt ' + depositReceipt.receipt_number + ' issued.' : ''}`,
-        variant: depositError ? 'destructive' : 'default',
+        title: 'Payment Verified & Admission Confirmed',
+        description: `Student ID "${cleanStudentId}" confirmed.${depositReceipt ? ' Receipt ' + depositReceipt.receipt_number + ' generated.' : ''}`,
       });
 
-      if (depositReceipt && feeData.generateReceipt) {
-        setReceiptData(depositReceipt as any);
-        setReceiptModalOpen(true);
-      }
-
+      createdAppIdRef.current = null;
+      depositKeyRef.current = crypto.randomUUID();
       onOpenChange(false);
       if (onSuccess) onSuccess();
     } catch (err: any) {
@@ -569,6 +691,43 @@ export function ComprehensiveAdmissionDialog({
             </div>
           </DialogHeader>
 
+          {/* LIVE ADMISSION CYCLE & SETUP BANNER */}
+          <div className={`rounded-xl border px-4 py-2.5 text-xs space-y-1 ${
+            cycleWindow.isOpen
+              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 dark:bg-emerald-950/30 dark:border-emerald-900 dark:text-emerald-200'
+              : 'bg-rose-50/80 border-rose-200 text-rose-900 dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-200'
+          }`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 font-semibold">
+                <Calendar className="h-3.5 w-3.5 shrink-0" />
+                <span>Academic Year: {admConfig.general.academicYear}</span>
+                <Badge variant={cycleWindow.isOpen ? 'default' : 'destructive'} className="text-[10px] h-5">
+                  Cycle: {admConfig.general.cycleStatus}
+                </Badge>
+                {admConfig.general.applicationStartDate && admConfig.general.applicationEndDate && (
+                  <span className="font-normal opacity-80">
+                    Window: {admConfig.general.applicationStartDate} to {admConfig.general.applicationEndDate}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-medium">
+                Min Eligibility: {admConfig.general.minEligibilityPercent}%
+              </span>
+            </div>
+            {!cycleWindow.isOpen && cycleWindow.reason && (
+              <p className="text-[11px] font-semibold flex items-center gap-1.5 pt-0.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                {cycleWindow.reason}
+              </p>
+            )}
+            {admConfig.general.instructions && (
+              <p className="text-[11px] opacity-85 flex items-start gap-1.5">
+                <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                <span>{admConfig.general.instructions}</span>
+              </p>
+            )}
+          </div>
+
           <form onSubmit={(e) => { e.preventDefault(); handleSubmitAdmission(); }} className="space-y-4 pt-2">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList className="grid grid-cols-5 w-full text-xs h-auto p-1 bg-muted/60 rounded-xl">
@@ -591,22 +750,43 @@ export function ComprehensiveAdmissionDialog({
 
               {/* TAB 1: STUDENT PERSONAL DETAILS */}
               <TabsContent value="student" className="space-y-4 pt-3">
-                {/* PROMINENT MANUAL STUDENT ID ENTRY */}
+                {/* STUDENT ID ENTRY (CONTROLLED BY ADMIN SETUP) */}
                 <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <Label htmlFor="manual-student-id" className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                       <GraduationCap className="h-4 w-4 text-blue-600" />
-                      Permanent Student ID (Manual Staff Entry) *
+                      Permanent Student ID ({admConfig.general.autoGenerateStudentId ? 'Auto-Generated / Editable' : 'Manual Staff Entry'}) *
                     </Label>
-                    <span className="text-[11px] text-muted-foreground font-medium">
-                      Auto-generation is strictly disabled
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="text-[10px] font-mono">
+                        Prefix: {admConfig.general.studentIdPrefix}
+                      </Badge>
+                      {admConfig.general.autoGenerateStudentId && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-6 text-[11px] px-2"
+                          onClick={() =>
+                            setStudentData((prev) => ({
+                              ...prev,
+                              studentId: buildPrefixedStudentId(
+                                admConfig.general.studentIdPrefix,
+                                admConfig.general.academicYear
+                              ),
+                            }))
+                          }
+                        >
+                          <Sparkles className="h-3 w-3 mr-1" /> Auto-Generate
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="relative">
                     <Input
                       id="manual-student-id"
-                      placeholder="e.g. ADM-2026-001 or MLT-2026-042"
+                      placeholder={`e.g. ${admConfig.general.studentIdPrefix}-${(admConfig.general.academicYear.match(/\d{4}/)?.[0] || new Date().getFullYear())}-0001`}
                       value={studentData.studentId}
                       onChange={(e) => setStudentData({ ...studentData, studentId: e.target.value })}
                       className="font-mono text-sm font-semibold tracking-wide pr-10"
@@ -836,10 +1016,10 @@ export function ComprehensiveAdmissionDialog({
 
               {/* TAB 3: ACADEMICS & COURSE SELECTION */}
               <TabsContent value="academic" className="space-y-4 pt-3">
-                {/* 9 OFFICIAL PARAMEDICAL COURSES */}
+                {/* COURSES FROM SUPABASE */}
                 <div className="space-y-1.5">
                   <Label htmlFor="course-select" className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                    Paramedical Program / Course Selection (Strictly 9 Official Courses) *
+                    Program / Course Selection *
                   </Label>
                   <Select
                     value={academicData.courseName}
@@ -849,21 +1029,37 @@ export function ComprehensiveAdmissionDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {coursesList.map(course => (
-                        <SelectItem key={course.id} value={course.name} className="py-2">
-                          <div className="flex flex-col">
-                            <span className="font-semibold">{course.name}</span>
-                            <span className="text-[11px] text-muted-foreground">
-                              {course.type} • {course.durationYears} {course.durationYears === 1 ? 'Year' : 'Years'} • Standard Tuition: ₹{course.tuitionFee.toLocaleString('en-IN')}/year
-                            </span>
-                          </div>
-                        </SelectItem>
-                      ))}
+                      {coursesList.map(course => {
+                        const rule = resolveCourseFeeRule(admConfig.feeRules, course.name, academicData.academicYear);
+                        const displayFee = rule
+                          ? rule.tuitionFee + rule.admissionFee + rule.labFee
+                          : course.tuitionFee;
+                        return (
+                          <SelectItem key={course.id} value={course.name} className="py-2">
+                            <div className="flex flex-col">
+                              <span className="font-semibold">{course.name}</span>
+                              <span className="text-[11px] text-muted-foreground">
+                                {course.type} • {course.durationYears} {course.durationYears === 1 ? 'Year' : 'Years'} • Configured Fee: ₹{displayFee.toLocaleString('en-IN')}/Semester
+                              </span>
+                            </div>
+                          </SelectItem>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
+                  {courseSeats.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+                      <span className="text-muted-foreground font-medium">Seat Matrix ({academicData.academicYear}):</span>
+                      {courseSeats.map((s) => (
+                        <Badge key={`${s.course_name}-${s.quota_code}`} variant="secondary" className="text-[10px]">
+                          {s.quota_code}: {s.seats} seats
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold">Academic Year</Label>
                     <Input
@@ -880,24 +1076,6 @@ export function ComprehensiveAdmissionDialog({
                       onChange={(e) => setAcademicData({ ...academicData, admissionBatch: e.target.value })}
                       className="font-medium text-xs bg-muted/40"
                     />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Merit category</Label>
-                    <Select
-                      value={academicData.meritCategory}
-                      onValueChange={(val) => setAcademicData({ ...academicData, meritCategory: val })}
-                    >
-                      <SelectTrigger className="text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Institutional Merit">Institutional Merit</SelectItem>
-                        <SelectItem value="Government Quota">Government Quota</SelectItem>
-                        <SelectItem value="Management Quota">Management Quota</SelectItem>
-                        <SelectItem value="Sports / Cultural Quota">Sports / Cultural Quota</SelectItem>
-                      </SelectContent>
-                    </Select>
                   </div>
                 </div>
 
@@ -984,19 +1162,32 @@ export function ComprehensiveAdmissionDialog({
                   </div>
 
                   {/* ELIGIBILITY CHECK */}
-                  <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-lg flex items-start gap-2.5 mt-2">
+                  <div className={`p-3 border rounded-lg flex items-start gap-2.5 mt-2 ${
+                    !eligibilityResult.valid
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
+                      : 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900'
+                  }`}>
                     <Checkbox
                       id="eligibility-check"
                       checked={academicData.eligibilityVerified}
                       onCheckedChange={(c) => setAcademicData({ ...academicData, eligibilityVerified: !!c })}
                       className="mt-0.5"
                     />
-                    <div className="text-xs">
-                      <label htmlFor="eligibility-check" className="font-semibold text-blue-900 dark:text-blue-200 cursor-pointer">
-                        Eligibility Criteria Verified (10+2 with Physics, Chemistry, Biology / Mathematics)
-                      </label>
-                      <p className="text-blue-700 dark:text-blue-300 text-[11px] mt-0.5">
-                        Authorized staff confirms that the applicant meets the mandatory regulatory paramedical eligibility conditions.
+                    <div className="text-xs space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label htmlFor="eligibility-check" className="font-semibold text-blue-900 dark:text-blue-200 cursor-pointer">
+                          Eligibility Criteria Verified (Minimum {admConfig.general.minEligibilityPercent}% Aggregate Required)
+                        </label>
+                        {academicData.qualifyingScore.trim() !== '' && (
+                          <Badge variant={eligibilityResult.valid ? 'default' : 'destructive'} className="text-[10px] h-4">
+                            {eligibilityResult.valid ? 'Eligible' : 'Below Cutoff'}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-blue-700 dark:text-blue-300 text-[11px]">
+                        {eligibilityResult.valid
+                          ? `Candidate meets the configured minimum ${admConfig.general.minEligibilityPercent}% eligibility threshold.`
+                          : eligibilityResult.message}
                       </p>
                     </div>
                   </div>
@@ -1115,71 +1306,97 @@ export function ComprehensiveAdmissionDialog({
                 </div>
               </TabsContent>
 
-              {/* TAB 5: COUNTER FEE DEPOSIT & SUBMISSION */}
+              {/* TAB 5: CONFIGURED FEE PAYMENT & VERIFIED CONFIRMATION */}
               <TabsContent value="fee" className="space-y-4 pt-3">
+                <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/60 dark:bg-indigo-950/30 dark:border-indigo-900 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-indigo-600" />
+                      {matchedFeeRule
+                        ? `Admin Fee Schedule: ${matchedFeeRule.courseName} (${matchedFeeRule.academicYear})`
+                        : `Standard Course Fee: ${selectedCourseObj.name}`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {matchedFeeRule?.allowInstallments && <Badge variant="secondary" className="text-[10px]">Installments Allowed</Badge>}
+                      {matchedFeeRule?.scholarshipEligible && <Badge variant="secondary" className="text-[10px]">Scholarship Eligible</Badge>}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+                    <div><span className="text-muted-foreground block text-[10px]">Application Fee</span><strong className="font-mono">₹{payableBreakdown.applicationFee.toLocaleString('en-IN')}</strong></div>
+                    <div><span className="text-muted-foreground block text-[10px]">Admission Fee</span><strong className="font-mono">₹{payableBreakdown.admissionFee.toLocaleString('en-IN')}</strong></div>
+                    <div><span className="text-muted-foreground block text-[10px]">Semester Fee</span><strong className="font-mono">₹{payableBreakdown.tuitionFee.toLocaleString('en-IN')}</strong></div>
+                    <div><span className="text-muted-foreground block text-[10px]">Lab Fee</span><strong className="font-mono">₹{payableBreakdown.labFee.toLocaleString('en-IN')}</strong></div>
+                    <div>
+                      <span className="text-muted-foreground block text-[10px]">Semester Total</span>
+                      <strong className="font-mono text-indigo-700 dark:text-indigo-300">
+                        ₹{payableBreakdown.fullTotal.toLocaleString('en-IN')} / Semester
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="p-4 bg-muted/40 border rounded-xl space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
                         <Receipt className="h-4 w-4 text-emerald-600" />
-                        Optional Counter Registration Fee Deposit
+                        Verified Admission Fee Payment
                       </h4>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Record initial registration or application fee paid directly at the reception / admission counter.
+                        Only exact Admin-configured fees are collected. Admission is confirmed after verified payment.
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                    {payableBreakdown.applicationFee > 0 && (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold">Fee Schedule Option</Label>
+                        <Select
+                          value={feeData.feePlan}
+                          onValueChange={(val) => setFeeData({ ...feeData, feePlan: val as AdmissionFeePlan })}
+                        >
+                          <SelectTrigger className="text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="application_only">
+                              Application Fee (₹{payableBreakdown.applicationFee.toLocaleString('en-IN')})
+                            </SelectItem>
+                            <SelectItem value="full_program">
+                              Full Admission &amp; Semester Fee (₹{payableBreakdown.fullTotal.toLocaleString('en-IN')})
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Deposit Amount (₹)</Label>
-                      <Input
-                        type="number"
-                        placeholder="10000"
-                        value={feeData.depositAmount}
-                        onChange={(e) => setFeeData({ ...feeData, depositAmount: e.target.value })}
-                        className="font-mono text-xs font-semibold"
-                      />
+                      <Label className="text-xs font-semibold">Auto-Calculated Total Payable</Label>
+                      <div className="h-9 px-3 rounded-md border bg-slate-100 dark:bg-slate-900 flex items-center justify-between font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                        <span>₹{payableBreakdown.selectedPayable.toLocaleString('en-IN')}</span>
+                        <Badge variant="outline" className="text-[10px] font-sans">Locked</Badge>
+                      </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Payment Mode</Label>
+                      <Label className="text-xs font-semibold">Payment Option *</Label>
                       <Select
                         value={feeData.paymentMethod}
-                        onValueChange={(val) => setFeeData({ ...feeData, paymentMethod: val })}
+                        onValueChange={(val) => setFeeData({ ...feeData, paymentMethod: val as any })}
                       >
                         <SelectTrigger className="text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Cash">Cash at Counter</SelectItem>
-                          <SelectItem value="UPI">UPI / QR Code</SelectItem>
-                          <SelectItem value="Bank_Transfer">Bank Transfer / NEFT</SelectItem>
-                          <SelectItem value="Card">POS Card</SelectItem>
+                          <SelectItem value="UPI">UPI / QR Payment</SelectItem>
+                          <SelectItem value="Card">Debit / Credit Card (POS)</SelectItem>
+                          <SelectItem value="Bank_Transfer">NetBanking / NEFT / RTGS</SelectItem>
+                          <SelectItem value="Cash">Cash at Admission Counter</SelectItem>
+                          <SelectItem value="Cheque">Cheque / Demand Draft</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Transaction / Reference #</Label>
-                      <Input
-                        placeholder="e.g. UPI-998811 or Cash Scroll #"
-                        value={feeData.transactionReference}
-                        onChange={(e) => setFeeData({ ...feeData, transactionReference: e.target.value })}
-                        className="text-xs"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <Checkbox
-                      id="gen-receipt"
-                      checked={feeData.generateReceipt}
-                      onCheckedChange={(c) => setFeeData({ ...feeData, generateReceipt: !!c })}
-                    />
-                    <label htmlFor="gen-receipt" className="text-xs text-muted-foreground cursor-pointer">
-                      Open the printable deposit receipt after submission
-                    </label>
                   </div>
                 </div>
 
@@ -1201,7 +1418,7 @@ export function ComprehensiveAdmissionDialog({
 
                   <Button
                     type="submit"
-                    disabled={submitting || studentIdCheck.available === false || studentIdCheck.checking}
+                    disabled={submitting || !cycleWindow.isOpen || !eligibilityResult.valid || studentIdCheck.available === false || studentIdCheck.checking}
                     className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-5 shadow-sm"
                   >
                     {submitting ? (
@@ -1257,6 +1474,14 @@ export function ComprehensiveAdmissionDialog({
           </DialogContent>
         </Dialog>
       )}
+
+      {/* POST-PAYMENT ADMISSION CONFIRMATION & STUDENT DETAILS SUMMARY */}
+      <AdmissionPaymentConfirmationModal
+        open={confirmationOpen}
+        onOpenChange={setConfirmationOpen}
+        summary={confirmedSummary}
+        onOpenPrintableReceipt={() => setReceiptModalOpen(true)}
+      />
 
       {/* FEE RECEIPT MODAL */}
       <FeeReceiptModal

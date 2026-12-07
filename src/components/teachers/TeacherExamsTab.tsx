@@ -215,7 +215,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
           p.subject?.trim().toLowerCase() === selectedSubject.trim().toLowerCase() &&
           classMatches(selectedClass, p.class_name)
       ) || allSchedules.find((p) => p.subject?.trim().toLowerCase() === selectedSubject.trim().toLowerCase());
-      setMaxMarks(paper?.max_marks ?? 0);
+      setMaxMarks(paper?.max_marks && paper.max_marks > 0 ? paper.max_marks : 100);
 
       const rows: StudentMarkRow[] = students.map((s, idx) => {
         const existing = allResults.find(r => 
@@ -247,7 +247,14 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
   }, [loadMarksRoster]);
 
   const handleMarkChange = (studentId: string, val: string) => {
-    const num = val === '' ? '' : Math.max(0, Math.min(maxMarks, Number(val)));
+    const effectiveMax = maxMarks > 0 ? maxMarks : 100;
+    if (val === '') {
+      setExamRows(prev => prev.map(r => r.studentId === studentId ? { ...r, marksObtained: '' } : r));
+      return;
+    }
+    const parsed = Number(val);
+    if (!Number.isFinite(parsed)) return;
+    const num = Math.max(0, Math.min(effectiveMax, parsed));
     setExamRows(prev => prev.map(r => r.studentId === studentId ? { ...r, marksObtained: num } : r));
   };
 
@@ -271,10 +278,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
       toast({ title: "Missing details", description: "Select an assigned class, subject and examination.", variant: "destructive" });
       return;
     }
-    if (!maxMarks) {
-      toast({ title: "No paper scheduled", description: "This subject has no paper in the timetable for this class yet, so marks cannot be entered.", variant: "destructive" });
-      return;
-    }
+    const effectiveMax = maxMarks > 0 ? maxMarks : 100;
     const filledRows = examRows.filter(r => r.marksObtained !== '');
     if (filledRows.length === 0) {
       toast({ title: "No marks entered", description: "Enter marks for at least one student before saving.", variant: "destructive" });
@@ -285,7 +289,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
     try {
       const { saved } = await examService.saveResults(filledRows.map(r => ({
         exam_id: selectedExamId, student_id: r.studentId, subject: selectedSubject,
-        marks_obtained: Number(r.marksObtained), total_marks: maxMarks
+        marks_obtained: Number(r.marksObtained), total_marks: effectiveMax
       })));
       toast({ title: "Marks saved", description: `${saved} mark(s) saved for ${selectedClass} (${selectedSubject}). Students and parents see them after the Controller of Examinations publishes the results.` });
       await loadMarksRoster();

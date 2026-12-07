@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { permissionEnforcementService } from '@/services/permissionEnforcementService';
 import { toast } from 'sonner';
 import { ForcePasswordChange } from '@/components/auth/ForcePasswordChange';
+import { useCollege } from '@/context/CollegeContext';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -14,6 +15,7 @@ interface ProtectedRouteProps {
 
 export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const { user, isLoading } = useAuth();
+  useCollege(); // Re-evaluate route enforcement immediately when live CollegeConfig updates
   const location = useLocation();
 
   if (isLoading) {

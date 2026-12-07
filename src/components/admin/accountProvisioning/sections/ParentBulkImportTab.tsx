@@ -22,7 +22,17 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
+import { findMissingRequiredColumns } from '@/lib/importValidation';
 import { toast } from 'sonner';
+
+const PARENT_IMPORT_COLUMNS: ImportColumnSpec[] = [
+  { name: 'Student ID', format: 'Enrolled Student ID e.g. STU-YYYY-NNN', required: true },
+  { name: 'Parent Name', format: 'Full Name', required: true },
+  { name: 'Parent Email', format: 'Valid Email Address', required: true },
+  { name: 'Initial Password', format: 'Min 8 chars (auto-generated if blank)', required: false },
+  { name: 'Relationship', format: 'Father / Mother / Guardian', required: false },
+];
 
 interface ParentBulkImportTabProps {
   onSuccess: () => void;
@@ -33,42 +43,11 @@ export function ParentBulkImportTab({ onSuccess }: ParentBulkImportTabProps) {
 
   const [rawRows, setRawRows] = useState<ParentBulkImportRow[]>([]);
   const [validationResults, setValidationResults] = useState<RowValidationResult<ParentBulkImportRow>[]>([]);
+  const [missingColumns, setMissingColumns] = useState<string[]>([]);
   const [isValidating, setIsValidating] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [executionResult, setExecutionResult] = useState<BulkImportExecutionResult | null>(null);
   const [searchPreview, setSearchPreview] = useState('');
-
-  // Sample CSV Download Template
-  const handleDownloadTemplate = () => {
-    const headers = ['Student ID', 'Parent Name', 'Parent Email', 'Initial Password', 'Relationship'];
-    const sampleRows = [
-      {
-        student_id: 'STU-2026-001',
-        parent_name: 'Rajesh Sharma',
-        parent_email: 'rajesh.sharma@gmail.com',
-        initial_password: 'Par@Pass2026',
-        relationship: 'Father'
-      },
-      {
-        student_id: 'STU-2026-002',
-        parent_name: 'Sunita Kumar',
-        parent_email: 'sunita.kumar@gmail.com',
-        initial_password: 'Par@Pass2026',
-        relationship: 'Mother'
-      }
-    ];
-
-    const csv = bulkAccountProvisioningService.generateCSV(headers, sampleRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'parent_account_import_and_linking_template.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Downloaded parent account CSV template');
-  };
 
   // Handle File Upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -79,6 +58,20 @@ export function ParentBulkImportTab({ onSuccess }: ParentBulkImportTabProps) {
     reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
+        const firstLine = (text.split(/\r?\n/)[0] || '').split(',').map((h) => h.replace(/^"|"$/g, '').trim());
+        const missing = findMissingRequiredColumns(firstLine, [
+          { label: 'Student ID', aliases: ['student_id', 'studentid', 'roll_number', 'roll_no'] },
+          { label: 'Parent Name', aliases: ['parent_name', 'name', 'guardian_name'] },
+          { label: 'Parent Email', aliases: ['parent_email', 'email', 'guardian_email'] },
+        ]);
+        setMissingColumns(missing);
+        if (missing.length > 0) {
+          setRawRows([]);
+          setValidationResults([]);
+          toast.error(`Missing mandatory column(s): ${missing.join(', ')}`);
+          return;
+        }
+
         const parsed = bulkAccountProvisioningService.parseCSV(text);
 
         if (parsed.length === 0) {
@@ -204,15 +197,6 @@ export function ParentBulkImportTab({ onSuccess }: ParentBulkImportTabProps) {
           </div>
 
           <div className="flex items-center space-x-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadTemplate}
-              className="text-xs h-8 text-slate-700 hover:bg-slate-50 border-slate-300"
-            >
-              <Download className="w-3.5 h-3.5 mr-1 text-slate-500" /> Download Template
-            </Button>
-
             <input
               type="file"
               ref={fileInputRef}
@@ -229,6 +213,14 @@ export function ParentBulkImportTab({ onSuccess }: ParentBulkImportTabProps) {
               <Upload className="w-3.5 h-3.5 mr-1" /> Upload Parent CSV
             </Button>
           </div>
+        </div>
+
+        <div className="mt-4">
+          <ImportSchemaGuide
+            title="Parent Account Import — Required CSV Columns"
+            columns={PARENT_IMPORT_COLUMNS}
+            missingColumns={missingColumns}
+          />
         </div>
       </div>
 

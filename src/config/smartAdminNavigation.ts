@@ -510,18 +510,6 @@ export const ALL_SMART_MODULES: SmartNavModule[] = [
     keywords: ['razorpay','payment','gateway','email','resend','sms','whatsapp','twilio','api key']
   },
   {
-    id: 'student-promotion',
-    title: 'Year-End Promotion & Graduation',
-    shortTitle: 'Promotion',
-    url: '/student-promotion',
-    icon: GraduationCap,
-    description: 'Promote classes to the next semester or graduate the final batch, with undo',
-    category: 'governance',
-    department: 'modules',
-    roles: ['admin', 'principal'],
-    keywords: ['promotion', 'promote', 'graduate', 'semester', 'year end', 'rollover']
-  },
-  {
     id: 'audit-log',
     title: 'Audit Log',
     shortTitle: 'Audit Log',

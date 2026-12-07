@@ -5,15 +5,31 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { CollegeCourse, getCourseSemesters } from '@/constants/courses';
 import { examService, type ExamItem, type ExamScheduleItem } from '@/services/examService';
+import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
+import { findMissingRequiredColumns } from '@/lib/importValidation';
 import {
   CheckCircle2,
-  Download,
   FileSpreadsheet,
   Loader2,
   Trash2,
   Upload,
   XCircle,
 } from 'lucide-react';
+
+const EXAM_IMPORT_COLUMNS: ImportColumnSpec[] = [
+  { name: 'Exam Name', format: 'Examination Title', required: true },
+  { name: 'Course', format: 'Course Name or Code', required: true },
+  { name: 'Semester', format: 'e.g. Semester 1', required: true },
+  { name: 'Subject', format: 'Subject / Paper Name', required: true },
+  { name: 'Date', format: 'YYYY-MM-DD or DD/MM/YYYY', required: true },
+  { name: 'Subject Code', format: 'e.g. ANAT-101', required: false },
+  { name: 'Start Time', format: 'HH:MM or 9:00 AM', required: false },
+  { name: 'End Time', format: 'HH:MM or 12:00 PM', required: false },
+  { name: 'Room', format: 'Hall / Classroom', required: false },
+  { name: 'Max Marks', format: 'Integer (default 100)', required: false },
+  { name: 'Passing Marks', format: 'Integer (default 40%)', required: false },
+  { name: 'Credits', format: 'Numeric Credits', required: false },
+];
 
 interface BulkExamImportDialogProps {
   open: boolean;
@@ -142,56 +158,15 @@ export function BulkExamImportDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [rows, setRows] = useState<ParsedExamRow[]>([]);
+  const [missingColumns, setMissingColumns] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [importCompleted, setImportCompleted] = useState(false);
 
   const resetState = () => {
     setRows([]);
+    setMissingColumns([]);
     setImporting(false);
     setImportCompleted(false);
-  };
-
-  const handleDownloadTemplate = () => {
-    const sampleCourse = availableCourses[0]?.name || 'B.Sc Cardiac Technology';
-    const headers = [
-      'Exam Name',
-      'Course',
-      'Semester',
-      'Subject',
-      'Subject Code',
-      'Date',
-      'Start Time',
-      'End Time',
-      'Room',
-      'Max Marks',
-      'Passing Marks',
-      'Credits',
-    ];
-    const sampleRow = [
-      'Semester 1 End Semester Exam',
-      sampleCourse,
-      'Semester 1',
-      'Human Anatomy & Physiology',
-      'ANAT-101',
-      '2026-12-10',
-      '9:00 AM',
-      '12:00 PM',
-      'Hall A',
-      '100',
-      '40',
-      '4',
-    ];
-    const csv = [headers, sampleRow]
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'bulk_exam_import_template.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-    toast({ title: 'Template downloaded', description: 'Fill in exam paper rows and upload the CSV file.' });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -234,6 +209,24 @@ export function BulkExamImportDialog({
       const iMax = colIdx(['max marks', 'max_marks', 'total marks']);
       const iPass = colIdx(['passing marks', 'passing_marks', 'pass marks']);
       const iCred = colIdx(['credits', 'credit']);
+
+      const missing = findMissingRequiredColumns(matrix[0], [
+        { label: 'Exam Name', aliases: ['exam name', 'exam', 'examination', 'exam_name'] },
+        { label: 'Course', aliases: ['course', 'programme', 'program', 'department'] },
+        { label: 'Semester', aliases: ['semester', 'sem'] },
+        { label: 'Subject', aliases: ['subject', 'paper', 'subject name'] },
+        { label: 'Date', aliases: ['date', 'exam date', 'exam_date'] },
+      ]);
+      setMissingColumns(missing);
+      if (missing.length > 0) {
+        setRows([]);
+        toast({
+          title: 'Missing required columns',
+          description: `Missing mandatory column(s): ${missing.join(', ')}`,
+          variant: 'destructive',
+        });
+        return;
+      }
 
       if (iExam === -1 || iCourse === -1 || iSem === -1 || iSubj === -1 || iDate === -1) {
         toast({
@@ -489,15 +482,11 @@ export function BulkExamImportDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl border bg-slate-50/70 dark:bg-slate-900/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-muted-foreground">
-              Required columns: <strong className="text-foreground">Exam Name, Course, Semester, Subject, Date</strong> (plus optional Code, Start/End Time, Room, Marks, Credits).
+              Upload a CSV file matching the required schema below. Validated records will be imported into Supabase.
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleDownloadTemplate} className="h-8 text-xs">
-                <Download className="w-3.5 h-3.5 mr-1.5" />
-                Download CSV Template
-              </Button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -511,6 +500,12 @@ export function BulkExamImportDialog({
               </Button>
             </div>
           </div>
+
+          <ImportSchemaGuide
+            title="Exam Schedule Import — Required CSV Columns"
+            columns={EXAM_IMPORT_COLUMNS}
+            missingColumns={missingColumns}
+          />
 
           {rows.length > 0 && (
             <div className="space-y-3">

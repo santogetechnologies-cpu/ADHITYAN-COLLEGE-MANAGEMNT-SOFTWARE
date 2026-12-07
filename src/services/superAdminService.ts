@@ -21,6 +21,7 @@ import {
 
 const SETTING_KEY = 'control_center';
 const CACHE_TTL_MS = 15_000;
+export const MANDATORY_CORE_MODULE_IDS = ['students', 'faculty', 'academics'] as const;
 type Snapshot = Partial<MasterSystemConfigState>;
 const RUNTIME_FIELDS: (keyof MasterSystemConfigState)[] = ['activeReleaseVersion', 'lastUpdated'];
 
@@ -41,9 +42,40 @@ class SuperAdminService {
   private releaseHistory: ConfigurationRelease[] = [];
 
   private applySnapshot(base: MasterSystemConfigState, snap: Snapshot): MasterSystemConfigState {
+    const snapModulesMap = new Map<string, any>(
+      Array.isArray(snap.modules) ? snap.modules.map((m: any) => [m.id, m]) : []
+    );
+    const mergedModules = base.modules.map((bm) => {
+      const sm = snapModulesMap.get(bm.id);
+      if (!sm) return bm;
+      const normalizedEnabled =
+        typeof sm.enabled === 'boolean'
+          ? sm.enabled
+          : sm.status
+            ? sm.status !== 'disabled'
+            : bm.enabled;
+      return {
+        ...bm,
+        ...sm,
+        enabled: (MANDATORY_CORE_MODULE_IDS as readonly string[]).includes(bm.id)
+          ? true
+          : normalizedEnabled,
+      };
+    });
+
+    const snapFeaturesMap = new Map<string, any>(
+      Array.isArray(snap.features) ? snap.features.map((f: any) => [f.id, f]) : []
+    );
+    const mergedFeatures = base.features.map((bf) => {
+      const sf = snapFeaturesMap.get(bf.id);
+      return sf ? { ...bf, ...sf, enabled: typeof sf.enabled === 'boolean' ? sf.enabled : bf.enabled } : bf;
+    });
+
     return {
       ...base,
       ...snap,
+      modules: mergedModules,
+      features: mergedFeatures,
       roles: { ...base.roles, ...(snap.roles || {}) },
       pages: { ...base.pages, ...(snap.pages || {}) },
       dashboards: { ...base.dashboards, ...(snap.dashboards || {}) },
@@ -123,8 +155,8 @@ class SuperAdminService {
   // ===========================================================================
   // 1. GET CONFIGURATION (LIVE, OR LIVE + SHARED DRAFT FOR ADMINISTRATORS)
   // ===========================================================================
-  async getMasterConfiguration(options?: { includeDrafts?: boolean }): Promise<MasterSystemConfigState> {
-    await this.loadPublished();
+  async getMasterConfiguration(options?: { includeDrafts?: boolean; force?: boolean }): Promise<MasterSystemConfigState> {
+    await this.loadPublished(Boolean(options?.force));
     const live = this.published as MasterSystemConfigState;
     if (!options?.includeDrafts) return live;
     await this.loadDraft();
@@ -171,13 +203,22 @@ class SuperAdminService {
   // ===========================================================================
   // 3. PUBLISH CONFIGURATION (VALIDATE, VERSION & DEPLOY LIVE FOR EVERYONE)
   // ===========================================================================
+  async hasPendingDraft(): Promise<boolean> {
+    try {
+      const { data } = await supabase.from('app_setting_drafts' as any).select('key').eq('key', SETTING_KEY).maybeSingle();
+      return Boolean(data);
+    } catch {
+      return false;
+    }
+  }
+
   async publishConfiguration(
     author: { email: string; id?: string },
     changeSummary: string
   ): Promise<{ success: boolean; release?: ConfigurationRelease; error?: string }> {
     try {
       author = await this.currentAuthor(author);
-      const currentConfig = await this.getMasterConfiguration({ includeDrafts: true });
+      const currentConfig = await this.getMasterConfiguration({ includeDrafts: true, force: true });
 
       const validation = this.validateConfiguration(currentConfig);
       if (!validation.isValid) {
@@ -414,12 +455,28 @@ class SuperAdminService {
       errors.push('Attendance policy threshold must be between 1% and 100%.');
     }
 
-    // Rule 3: Required Core Modules must exist
-    const coreModules = ['students', 'faculty', 'academics'];
-    const activeModuleIds = config.modules.filter(m => m.enabled).map(m => m.id);
-    for (const core of coreModules) {
-      if (!activeModuleIds.includes(core)) {
-        errors.push(`Core system module "${core}" cannot be disabled without breaking system integrity.`);
+    // Rule 3: Required Core Modules must remain active
+    const activeModuleIds = new Set(config.modules.filter(m => m.enabled).map(m => m.id));
+    for (const core of MANDATORY_CORE_MODULE_IDS) {
+      if (!activeModuleIds.has(core)) {
+        const modName = config.modules.find(m => m.id === core)?.name || core;
+        const dependents = config.modules
+          .filter(m => m.enabled && (m.dependencies || []).includes(core))
+          .map(m => m.name);
+        errors.push(
+          `Mandatory core module "${modName}" (${core}) cannot be disabled${dependents.length > 0 ? ` — required by ${dependents.join(', ')}` : ''}.`
+        );
+      }
+    }
+
+    // Rule 4: Enabled modules must have all their dependencies enabled
+    for (const mod of config.modules) {
+      if (!mod.enabled || !mod.dependencies?.length) continue;
+      for (const depId of mod.dependencies) {
+        if (!activeModuleIds.has(depId)) {
+          const depName = config.modules.find(m => m.id === depId)?.name || depId;
+          errors.push(`Module "${mod.name}" requires "${depName}" (${depId}) to be enabled.`);
+        }
       }
     }
 

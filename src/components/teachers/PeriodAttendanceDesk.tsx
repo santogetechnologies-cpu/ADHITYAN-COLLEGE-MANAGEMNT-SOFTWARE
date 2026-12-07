@@ -27,6 +27,7 @@ import { Profile, TimetableSlot } from '@/types/database.types';
 import { matchesStudentClass } from '@/config/academicClassRegistry';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { timetableTimingService, formatTimeRange12h, type CommonClassTiming } from '@/services/timetableTimingService';
 
 interface StudentRosterItem {
   id: string;
@@ -56,6 +57,23 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
   const [subjectTitle, setSubjectTitle] = useState<string>('');
   const [sessionDate, setSessionDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [periodNumber, setPeriodNumber] = useState<number>(1);
+  const [periodTimings, setPeriodTimings] = useState<CommonClassTiming[]>([]);
+
+  const loadPeriodTimings = useCallback(async () => {
+    try {
+      const timings = await timetableTimingService.getCommonTimings();
+      const periods = (timings || []).filter((t) => t.kind === 'period');
+      setPeriodTimings(periods);
+    } catch {
+      setPeriodTimings([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPeriodTimings();
+  }, [loadPeriodTimings]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadPeriodTimings, onReconnect: loadPeriodTimings });
 
   useEffect(() => {
     if (initialClassName) {
@@ -206,17 +224,14 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
 
   // Bulk status update
   const handleMarkAll = (status: 'Present' | 'Absent') => {
-    if (alreadySubmitted) return;
     setRoster(prev => prev.map(s => ({ ...s, status })));
   };
 
   const handleToggleStatus = (id: string, status: 'Present' | 'Absent' | 'Late' | 'On_Duty') => {
-    if (alreadySubmitted) return;
     setRoster(prev => prev.map(s => s.id === id ? { ...s, status } : s));
   };
 
   const handleRemarkChange = (id: string, remarks: string) => {
-    if (alreadySubmitted) return;
     setRoster(prev => prev.map(s => s.id === id ? { ...s, remarks } : s));
   };
 
@@ -224,16 +239,8 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
   const absentCount = roster.filter(s => s.status === 'Absent').length;
   const attendancePct = roster.length > 0 ? Math.round((presentCount / roster.length) * 100) : 0;
 
-  // Submit attendance (strictly single submission)
+  // Submit or update attendance (upserts cleanly without duplicate rows)
   const handleSubmitAttendance = async () => {
-    if (alreadySubmitted) {
-      toast({
-        title: "Duplicate Submission Blocked",
-        description: "Attendance has already been recorded for this period. Duplicate entry is not permitted.",
-        variant: "destructive"
-      });
-      return;
-    }
 
     if (!className || !subjectTitle) {
       toast({
@@ -353,36 +360,30 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
           </div>
 
           <div className="flex items-center space-x-2">
-            {!alreadySubmitted && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleMarkAll('Present')}
-                className="h-8 text-xs font-bold text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Mark All Present
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleMarkAll('Present')}
+              className="h-8 text-xs font-bold text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Mark All Present
+            </Button>
 
             <Button
               size="sm"
               onClick={handleSubmitAttendance}
-              disabled={submitting || alreadySubmitted || roster.length === 0}
-              className={`h-8 text-xs font-bold rounded-xl shadow-xs transition-all ${
-                alreadySubmitted 
-                  ? 'bg-slate-200 text-slate-500 cursor-not-allowed hover:bg-slate-200' 
-                  : 'bg-[#1D61E7] hover:bg-blue-700 text-white'
-              }`}
+              disabled={submitting || roster.length === 0}
+              className="h-8 text-xs font-bold rounded-xl shadow-xs transition-all bg-[#1D61E7] hover:bg-blue-700 text-white"
             >
               {submitting ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                  Recording...
+                  Saving...
                 </>
               ) : alreadySubmitted ? (
                 <>
-                  <Lock className="w-3.5 h-3.5 mr-1" />
-                  Attendance Locked
+                  <Save className="w-3.5 h-3.5 mr-1" />
+                  Update Attendance
                 </>
               ) : (
                 <>
@@ -394,16 +395,16 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
           </div>
         </div>
 
-        {/* Lock Banner if attendance already submitted */}
+        {/* Info Banner if attendance already submitted */}
         {alreadySubmitted && (
-          <Alert className="border-emerald-300 bg-emerald-50/70 text-emerald-950">
-            <ShieldCheck className="h-4 w-4 text-emerald-700" />
-            <AlertTitle className="text-xs font-bold text-emerald-800">
-              Attendance Completed for Period {periodNumber} on {sessionDate}
+          <Alert className="border-blue-200 bg-blue-50/70 text-slate-900">
+            <ShieldCheck className="h-4 w-4 text-blue-700" />
+            <AlertTitle className="text-xs font-bold text-blue-900">
+              Attendance Recorded for Period {periodNumber} on {sessionDate} (Edit Mode)
             </AlertTitle>
-            <AlertDescription className="text-xs text-emerald-700 mt-0.5">
-              Roll call was officially logged by <strong>{submittedSessionInfo?.teacherName || 'Authorized Faculty'}</strong> ({submittedSessionInfo?.totalPresent || presentCount} present, {submittedSessionInfo?.totalAbsent || absentCount} absent).
-              To preserve audit compliance, duplicate submissions and unauthorized re-marking are strictly disabled.
+            <AlertDescription className="text-xs text-blue-800 mt-0.5">
+              Originally logged by <strong>{submittedSessionInfo?.teacherName || 'Authorized Faculty'}</strong> ({submittedSessionInfo?.totalPresent || presentCount} present, {submittedSessionInfo?.totalAbsent || absentCount} absent).
+              You can modify statuses below and click <strong>Update Attendance</strong> — records will be updated in place without duplicates.
             </AlertDescription>
           </Alert>
         )}
@@ -439,16 +440,21 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
           </div>
 
           <div>
-            <Label className="text-[11px] font-bold text-slate-500">Period Slot</Label>
+            <Label className="text-[11px] font-bold text-slate-500">Period Slot (Admin Timetable)</Label>
             <Select value={String(periodNumber)} onValueChange={(val) => setPeriodNumber(Number(val))}>
               <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="1">Period 1 (09:00 - 09:55 AM)</SelectItem>
-                <SelectItem value="2">Period 2 (09:55 - 10:50 AM)</SelectItem>
-                <SelectItem value="3">Period 3 (11:10 - 12:05 PM)</SelectItem>
-                <SelectItem value="4">Period 4 (12:05 - 01:00 PM)</SelectItem>
-                <SelectItem value="5">Period 5 (01:45 - 02:40 PM)</SelectItem>
-                <SelectItem value="6">Period 6 (02:40 - 03:35 PM)</SelectItem>
+                {(periodTimings.length > 0
+                  ? periodTimings.map((pt, idx) => ({
+                      num: idx + 1,
+                      label: `${pt.label} (${formatTimeRange12h(pt.startTime, pt.endTime)})`,
+                    }))
+                  : [1, 2, 3, 4, 5, 6].map((n) => ({ num: n, label: `Period ${n}` }))
+                ).map((opt) => (
+                  <SelectItem key={opt.num} value={String(opt.num)}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -522,13 +528,10 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
                       <div className="flex items-center space-x-1.5">
                         <button
                           type="button"
-                          disabled={alreadySubmitted}
                           onClick={() => handleToggleStatus(student.id, 'Present')}
                           className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
                             student.status === 'Present'
                               ? 'bg-emerald-600 text-white'
-                              : alreadySubmitted
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
@@ -536,13 +539,10 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
                         </button>
                         <button
                           type="button"
-                          disabled={alreadySubmitted}
                           onClick={() => handleToggleStatus(student.id, 'Absent')}
                           className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
                             student.status === 'Absent'
                               ? 'bg-rose-600 text-white'
-                              : alreadySubmitted
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
@@ -550,13 +550,10 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
                         </button>
                         <button
                           type="button"
-                          disabled={alreadySubmitted}
                           onClick={() => handleToggleStatus(student.id, 'Late')}
                           className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
                             student.status === 'Late'
                               ? 'bg-amber-600 text-white'
-                              : alreadySubmitted
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
@@ -564,13 +561,10 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
                         </button>
                         <button
                           type="button"
-                          disabled={alreadySubmitted}
                           onClick={() => handleToggleStatus(student.id, 'On_Duty')}
                           className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
                             student.status === 'On_Duty'
                               ? 'bg-blue-600 text-white'
-                              : alreadySubmitted
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
@@ -581,9 +575,8 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
                     <td className="p-3">
                       <Input
                         type="text"
-                        placeholder={alreadySubmitted ? 'None' : 'Add observation...'}
+                        placeholder="Add observation..."
                         value={student.remarks || ''}
-                        disabled={alreadySubmitted}
                         onChange={(e) => handleRemarkChange(student.id, e.target.value)}
                         className="h-7 text-xs max-w-xs"
                       />

@@ -19,7 +19,22 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
+import { findDuplicateRowErrors, findMissingRequiredColumns } from '@/lib/importValidation';
 import { toast } from 'sonner';
+
+const COMBINED_IMPORT_COLUMNS: ImportColumnSpec[] = [
+  { name: 'Student Name', format: 'Full Name', required: true },
+  { name: 'Student ID', format: 'Institutional ID e.g. STU-YYYY-NNN', required: true },
+  { name: 'Student Email', format: 'Valid Email Address', required: true },
+  { name: 'Student Password', format: 'Min 8 chars (auto-generated if blank)', required: false },
+  { name: 'Parent Name', format: 'Full Name (optional fallback)', required: false },
+  { name: 'Parent Email', format: 'Valid Email Address', required: false },
+  { name: 'Parent Password', format: 'Min 8 chars (auto-generated if blank)', required: false },
+  { name: 'Relationship', format: 'Father / Mother / Guardian', required: false },
+  { name: 'Department', format: 'Course / Department Name', required: false },
+  { name: 'Class Name', format: 'Semester / Class Label', required: false },
+];
 
 interface CombinedBulkImportTabProps {
   onSuccess: () => void;
@@ -29,63 +44,12 @@ export function CombinedBulkImportTab({ onSuccess }: CombinedBulkImportTabProps)
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [rawRows, setRawRows] = useState<CombinedBulkImportRow[]>([]);
+  const [missingColumns, setMissingColumns] = useState<string[]>([]);
+  const [duplicateSummary, setDuplicateSummary] = useState<string[]>([]);
   const [isValidating, setIsValidating] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [executionResult, setExecutionResult] = useState<BulkImportExecutionResult | null>(null);
   const [searchPreview, setSearchPreview] = useState('');
-
-  // Sample CSV Download Template
-  const handleDownloadTemplate = () => {
-    const headers = [
-      'Student Name',
-      'Student ID',
-      'Student Email',
-      'Student Password',
-      'Parent Name',
-      'Parent Email',
-      'Parent Password',
-      'Relationship',
-      'Department',
-      'Class Name'
-    ];
-    const sampleRows = [
-      {
-        student_name: 'Pooja Krishnan',
-        student_id: 'STU-2026-005',
-        student_email: 'pooja.krishnan@adithyan.edu.in',
-        student_password: 'Edu@Pooja2026',
-        parent_name: 'Krishnan V',
-        parent_email: 'krishnan.v@gmail.com',
-        parent_password: 'Par@Krishnan26',
-        relationship: 'Father',
-        department: 'Cardiac Technology',
-        class_name: 'Semester 1'
-      },
-      {
-        student_name: 'Suresh Babu',
-        student_id: 'STU-2026-006',
-        student_email: 'suresh.babu@adithyan.edu.in',
-        student_password: 'Edu@Suresh2026',
-        parent_name: '', // Missing parent info test
-        parent_email: '',
-        parent_password: '',
-        relationship: '',
-        department: 'Radiology',
-        class_name: 'Semester 1'
-      }
-    ];
-
-    const csv = bulkAccountProvisioningService.generateCSV(headers, sampleRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'combined_student_parent_import_template.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Downloaded combined import CSV template');
-  };
 
   // Handle File Upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,6 +60,20 @@ export function CombinedBulkImportTab({ onSuccess }: CombinedBulkImportTabProps)
     reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
+        const firstLine = (text.split(/\r?\n/)[0] || '').split(',').map((h) => h.replace(/^"|"$/g, '').trim());
+        const missing = findMissingRequiredColumns(firstLine, [
+          { label: 'Student Name', aliases: ['student_name', 'name'] },
+          { label: 'Student ID', aliases: ['student_id', 'studentid', 'roll_number'] },
+          { label: 'Student Email', aliases: ['student_email', 'email'] },
+        ]);
+        setMissingColumns(missing);
+        if (missing.length > 0) {
+          setRawRows([]);
+          setDuplicateSummary([]);
+          toast.error(`Missing mandatory column(s): ${missing.join(', ')}`);
+          return;
+        }
+
         const parsed = bulkAccountProvisioningService.parseCSV(text);
 
         if (parsed.length === 0) {
@@ -116,9 +94,23 @@ export function CombinedBulkImportTab({ onSuccess }: CombinedBulkImportTabProps)
           className: p.class_name || 'Semester 1'
         }));
 
+        const dupMap = findDuplicateRowErrors(mapped, [
+          { key: 'studentId', label: 'Student ID' },
+          { key: 'studentEmail', label: 'Student Email' },
+        ]);
+        const dupMsgs: string[] = [];
+        dupMap.forEach((msgs, idx) => {
+          msgs.forEach((m) => dupMsgs.push(`Row ${idx + 1}: ${m}`));
+        });
+        setDuplicateSummary(dupMsgs);
+
         setRawRows(mapped);
         setExecutionResult(null);
-        toast.success(`Loaded ${mapped.length} rows for combined import preview.`);
+        if (dupMsgs.length > 0) {
+          toast.warning(`Loaded ${mapped.length} rows with ${dupMsgs.length} duplicate warning(s).`);
+        } else {
+          toast.success(`Loaded ${mapped.length} rows for combined import preview.`);
+        }
       } catch (err: any) {
         toast.error(`Failed to parse file: ${err.message || 'Unknown error'}`);
       }
@@ -211,15 +203,6 @@ export function CombinedBulkImportTab({ onSuccess }: CombinedBulkImportTabProps)
           </div>
 
           <div className="flex items-center space-x-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadTemplate}
-              className="text-xs h-8 text-slate-700 hover:bg-slate-50 border-slate-300"
-            >
-              <Download className="w-3.5 h-3.5 mr-1 text-slate-500" /> Download Template
-            </Button>
-
             <input
               type="file"
               ref={fileInputRef}
@@ -236,6 +219,30 @@ export function CombinedBulkImportTab({ onSuccess }: CombinedBulkImportTabProps)
               <Upload className="w-3.5 h-3.5 mr-1" /> Upload Combined CSV
             </Button>
           </div>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          <ImportSchemaGuide
+            title="Combined Student & Parent Import — Required CSV Columns"
+            columns={COMBINED_IMPORT_COLUMNS}
+            missingColumns={missingColumns}
+          />
+          {duplicateSummary.length > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
+              <div className="font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                Duplicate Records Detected ({duplicateSummary.length})
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                {duplicateSummary.slice(0, 5).map((msg, i) => (
+                  <li key={i}>{msg}</li>
+                ))}
+                {duplicateSummary.length > 5 && (
+                  <li>...and {duplicateSummary.length - 5} more duplicate(s).</li>
+                )}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
 

@@ -52,10 +52,15 @@ import { OFFICIAL_COURSES } from '@/constants/courses';
 const ALL_ROLES_LIST = [
   { id: 'student', label: 'Students' },
   { id: 'parent', label: 'Parents' },
-  { id: 'teacher', label: 'Teachers' },
+  { id: 'teacher', label: 'Teachers & Faculty' },
+  { id: 'hod', label: 'Heads of Department (HOD)' },
   { id: 'admin', label: 'Admins' },
   { id: 'principal', label: 'Principal & Deans' },
-  { id: 'finance_manager', label: 'Finance Team' },
+  { id: 'coe', label: 'Controller of Examinations (COE)' },
+  { id: 'finance_manager', label: 'Finance Managers' },
+  { id: 'accountant', label: 'Accountants' },
+  { id: 'hr_manager', label: 'HR Managers' },
+  { id: 'receptionist', label: 'Receptionists' },
   { id: 'store_manager', label: 'Store Keepers' },
   { id: 'transport_driver', label: 'Transport Drivers' },
   { id: 'librarian', label: 'Librarians' },
@@ -140,7 +145,7 @@ export default function ReceptionistDashboard() {
     category: 'meeting' as any,
     priority: 'medium' as any
   });
-  const [targetRoles, setTargetRoles] = useState<string[]>(['student', 'parent', 'teacher']);
+  const [targetRole, setTargetRole] = useState<string>('student');
   const [selectedIndividualUserIds, setSelectedIndividualUserIds] = useState<string[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -355,7 +360,7 @@ export default function ReceptionistDashboard() {
         const { data: adminPrincipalUsers } = await supabase
           .from('profiles')
           .select('id, name, role')
-          .in('role', ['admin', 'principal']);
+          .in('role', ['admin', 'principal', 'dean']);
 
         if (adminPrincipalUsers && adminPrincipalUsers.length > 0) {
           const pr = (['low', 'medium', 'high'].includes(newEnquiry.priority) ? newEnquiry.priority : 'medium') as 'low' | 'medium' | 'high';
@@ -423,31 +428,31 @@ export default function ReceptionistDashboard() {
       toast({ title: 'Validation Error', description: 'Please provide a notice title.', variant: 'destructive' });
       return;
     }
-    if (targetRoles.length === 0 && selectedIndividualUserIds.length === 0) {
-      toast({ title: 'Validation Error', description: 'Please select at least one recipient role or individual recipient.', variant: 'destructive' });
+    if (!targetRole && selectedIndividualUserIds.length === 0) {
+      toast({ title: 'Validation Error', description: 'Please select a recipient role or individual recipient.', variant: 'destructive' });
       return;
     }
     setSubmitting(true);
     try {
-      // 1. Post to campus notice calendar_events
+      // 1. Post to campus notice calendar_events scoped strictly to the selected role
       const created = await db.createCalendarEvent({
         title: newNotice.title,
         description: newNotice.description,
         date: new Date().toISOString().split('T')[0],
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         category: newNotice.category,
-        target_audience: targetRoles.length === 1 ? (targetRoles[0] as any) : 'all',
+        target_audience: targetRole as any,
         priority: newNotice.priority,
         status: 'upcoming'
       });
 
-      // 2. Query target recipients by selected roles
+      // 2. Query target recipients strictly for the selected role
       const recipientIds = new Set<string>(selectedIndividualUserIds);
-      if (targetRoles.length > 0) {
+      if (targetRole) {
         const { data: roleUsers } = await supabase
           .from('profiles')
           .select('id')
-          .in('role', targetRoles);
+          .eq('role', targetRole);
 
         if (roleUsers) {
           roleUsers.forEach(u => recipientIds.add(u.id));
@@ -466,9 +471,10 @@ export default function ReceptionistDashboard() {
       }
 
       if (created) {
+        const roleLabel = ALL_ROLES_LIST.find(r => r.id === targetRole)?.label || targetRole;
         toast({
           title: 'Notice Published & Dispatched',
-          description: `Delivered notifications to ${recipientList.length} recipient${recipientList.length === 1 ? '' : 's'} across selected roles.`
+          description: `Sent exclusively to ${roleLabel} (${recipientList.length} recipient${recipientList.length === 1 ? '' : 's'}).`
         });
         setNoticeDialogOpen(false);
         setNewNotice({
@@ -477,7 +483,7 @@ export default function ReceptionistDashboard() {
           category: 'meeting',
           priority: 'medium'
         });
-        setTargetRoles(['student', 'parent', 'teacher']);
+        setTargetRole('student');
         setSelectedIndividualUserIds([]);
         loadReceptionData();
       }
@@ -485,20 +491,6 @@ export default function ReceptionistDashboard() {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const toggleTargetRole = (roleId: string) => {
-    setTargetRoles(prev =>
-      prev.includes(roleId) ? prev.filter(r => r !== roleId) : [...prev, roleId]
-    );
-  };
-
-  const toggleSelectAllRoles = () => {
-    if (targetRoles.length === ALL_ROLES_LIST.length) {
-      setTargetRoles([]);
-    } else {
-      setTargetRoles(ALL_ROLES_LIST.map(r => r.id));
     }
   };
 
@@ -595,23 +587,10 @@ export default function ReceptionistDashboard() {
           </p>
         </div>
 
-        {/* Action Buttons: Parent Accounts replaced by Admission button */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => setAdmissionDialogOpen(true)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm"
-          >
-            <UserPlus className="h-4 w-4 mr-2" />
-            Admission
-          </Button>
           <Button variant="outline" size="sm" onClick={() => setSearchDialogOpen(true)}>
             <Search className="h-4 w-4 mr-2" />
             Student Search
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setParentLinkingDialogOpen(true)}>
-            <Users className="h-4 w-4 mr-2 text-blue-600" />
-            Parent Linking
           </Button>
           <Button variant="outline" size="sm" onClick={() => setNoticeDialogOpen(true)}>
             <Bell className="h-4 w-4 mr-2" />
@@ -1484,32 +1463,24 @@ export default function ReceptionistDashboard() {
               />
             </div>
 
-            {/* Target Roles Multi-Select */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold">Select Target Recipient Roles *</Label>
-                <Button type="button" variant="ghost" size="sm" onClick={toggleSelectAllRoles} className="h-6 text-xs text-blue-600">
-                  {targetRoles.length === ALL_ROLES_LIST.length ? 'Deselect All' : 'Select All Roles'}
-                </Button>
-              </div>
-              <div className="flex flex-wrap gap-1.5 p-2.5 border rounded-lg bg-slate-50">
-                {ALL_ROLES_LIST.map((r) => {
-                  const selected = targetRoles.includes(r.id);
-                  return (
-                    <button
-                      type="button"
-                      key={r.id}
-                      onClick={() => toggleTargetRole(r.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${selected
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-white text-muted-foreground border-slate-200 hover:border-primary/50'
-                        }`}
-                    >
+            {/* Target Recipient Role Dropdown */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Recipient Role *</Label>
+              <Select value={targetRole} onValueChange={setTargetRole}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select recipient role..." />
+                </SelectTrigger>
+                <SelectContent className="max-h-[240px]">
+                  {ALL_ROLES_LIST.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
                       {r.label}
-                    </button>
-                  );
-                })}
-              </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Notice will be delivered exclusively to users in the selected role portal.
+              </p>
             </div>
 
             {/* Target Individual User Selection (Optional) */}

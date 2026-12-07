@@ -71,6 +71,8 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
     if (!enabled || !table) return;
 
     let hasInitiallySubscribed = false;
+    let changeTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     const channelName = `realtime-${table}-${filter ? filter.replace(/[^a-zA-Z0-9]/g, '_') : 'all'}-${Math.random().toString(36).substring(2, 7)}`;
 
     const channel = supabase.channel(channelName);
@@ -86,7 +88,11 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
         },
         (payload: RealtimePostgresChangesPayload<T>) => {
           if (onChangeRef.current) {
-            onChangeRef.current(payload);
+            if (changeTimer) clearTimeout(changeTimer);
+            const cb = onChangeRef.current;
+            changeTimer = setTimeout(() => {
+              cb(payload);
+            }, 150);
           }
           if (payload.eventType === 'INSERT' && onInsertRef.current) {
             onInsertRef.current(payload);
@@ -103,14 +109,19 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
         }
         if (status === 'SUBSCRIBED') {
           if (hasInitiallySubscribed && onReconnectRef.current) {
-            // Reconnected after a network disconnect or wake-from-sleep
-            onReconnectRef.current();
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            const cb = onReconnectRef.current;
+            reconnectTimer = setTimeout(() => {
+              cb();
+            }, 150);
           }
           hasInitiallySubscribed = true;
         }
       });
 
     return () => {
+      if (changeTimer) clearTimeout(changeTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       supabase.removeChannel(channel);
     };
   }, [table, schema, filter, event, enabled]);

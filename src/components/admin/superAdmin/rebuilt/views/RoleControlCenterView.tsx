@@ -41,10 +41,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
+import { askConfirm } from '@/lib/dialogs';
 import { toast } from 'sonner';
 
 interface RoleControlCenterViewProps {
   masterConfig: MasterSystemConfigState;
+  roleUserStats?: Record<string, { total: number; active: number; inactive: number }>;
   onUpdateRoleConfig: (roleKey: string, updatedRole: RoleCustomConfig) => void;
   onUpdateRoleNav: (roleKey: string, navItems: RoleNavItem[]) => void;
   onUpdateRoleDashboard: (roleKey: string, widgets: WidgetPlacement[]) => void;
@@ -118,6 +120,7 @@ const CRUD_ACTIONS = [
 
 export function RoleControlCenterView({
   masterConfig,
+  roleUserStats = {},
   onUpdateRoleConfig,
   onUpdateRoleNav,
   onUpdateRoleDashboard,
@@ -336,23 +339,42 @@ export function RoleControlCenterView({
             </Badge>
             <span className="text-slate-400">|</span>
             <span className="text-slate-500">Default Home: <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-700">{currentRoleConfig.home}</code></span>
+            <span className="text-slate-400">|</span>
+            <span className="text-slate-600 font-medium">
+              Accounts: <strong className="text-emerald-700">{roleUserStats[selectedRoleKey]?.active ?? 0} active</strong>
+              {(roleUserStats[selectedRoleKey]?.inactive ?? 0) > 0 && (
+                <span className="text-rose-600 ml-1">/ {roleUserStats[selectedRoleKey]?.inactive} inactive</span>
+              )}
+            </span>
           </div>
 
           <div className="flex items-center space-x-3">
-            <span className="text-slate-600 font-medium">Role Status:</span>
+            <span className="text-slate-600 font-medium">Portal Access:</span>
             <div className="flex items-center space-x-1.5">
               <Switch
                 checked={currentRoleConfig.status === 'active'}
-                onCheckedChange={(checked) => {
+                onCheckedChange={async (checked) => {
+                  if (!checked) {
+                    if (selectedRoleKey === 'admin') {
+                      toast.error('System Administrator role cannot be restricted.');
+                      return;
+                    }
+                    const count = roleUserStats[selectedRoleKey]?.active ?? 0;
+                    const ok = await askConfirm(
+                      `Turning OFF portal access for "${currentRoleConfig.label}" will block ${count} active user(s) from all portal routes and Supabase RLS queries once published.`,
+                      { title: 'Restrict Role Access?', confirmLabel: 'Restrict Role', destructive: true }
+                    );
+                    if (!ok) return;
+                  }
                   onUpdateRoleConfig(selectedRoleKey, {
                     ...currentRoleConfig,
                     status: checked ? 'active' : 'restricted'
                   });
-                  toast.success(`Role status set to ${checked ? 'Active' : 'Restricted'}`);
+                  toast.success(`Role "${currentRoleConfig.label}" set to ${checked ? 'ON (Access Enabled)' : 'OFF (Access Denied)'}`);
                 }}
               />
               <span className={`font-semibold ${currentRoleConfig.status === 'active' ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {currentRoleConfig.status === 'active' ? 'Active in ERP' : 'Restricted'}
+                {currentRoleConfig.status === 'active' ? 'ON • Access Enabled' : 'OFF • Access Denied'}
               </span>
             </div>
           </div>

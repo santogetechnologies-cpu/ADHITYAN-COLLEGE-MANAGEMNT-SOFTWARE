@@ -20,6 +20,8 @@ import {
 } from 'recharts';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { FrontDeskEnquiriesCard } from '@/components/reception/FrontDeskEnquiriesCard';
+import type { ReceptionEnquiry } from '@/types/database.types';
 import {
   Users,
   GraduationCap,
@@ -149,6 +151,8 @@ export default function AdminOverview() {
     { type: 'Store Requisitions', count: 0, urgency: 'medium', route: '/admin/store' }
   ]);
 
+  const [enquiries, setEnquiries] = useState<ReceptionEnquiry[]>([]);
+
   const loadData = useCallback(async () => {
     try {
       setError(null);
@@ -161,7 +165,8 @@ export default function AdminOverview() {
         admissions,
         concerns,
         inventoryTx,
-        inventoryItems
+        inventoryItems,
+        receptionEnqs
       ] = await Promise.all([
         db.getAllProfiles(),
         db.getFinanceTransactions(),
@@ -171,8 +176,10 @@ export default function AdminOverview() {
         db.getAdmissionApplications(),
         db.getConcerns(),
         db.getInventoryTransactions(),
-        db.getInventoryItems()
+        db.getInventoryItems(),
+        db.getReceptionEnquiries().catch(() => [])
       ]);
+      setEnquiries(receptionEnqs || []);
 
       // 1. Stats calculation from live Supabase records
       const totalUsers = profiles.length;
@@ -348,6 +355,7 @@ export default function AdminOverview() {
   useRealtimeSubscription('transport_vehicles', loadData);
   useRealtimeSubscription('admission_applications', loadData);
   useRealtimeSubscription('inventory_transactions', loadData);
+  useRealtimeSubscription('reception_enquiries', loadData);
 
   const financialTelemetry = useMemo(() => {
     const feesCollected = rawFees.reduce((sum, f) => sum + Math.max(0, Number(f.paid_amount || 0)), 0);
@@ -1012,6 +1020,9 @@ export default function AdminOverview() {
           )}
         </TiltCard>
       </div>
+
+      {/* Real-Time Front-Desk Enquiries (synced from Receptionist Desk) */}
+      <FrontDeskEnquiriesCard enquiries={enquiries} onRefresh={loadData} />
     </div>
   );
 }

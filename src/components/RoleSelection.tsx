@@ -1,10 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { UserRole } from '@/context/AuthContext';
-import { db } from '@/services/supabase/database';
-import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { 
   GraduationCap, 
   Heart, 
@@ -21,7 +17,6 @@ import {
   Library,
   Home,
   Award,
-  LogIn,
   CheckCircle2
 } from 'lucide-react';
 import { InstitutionName } from '@/lib/institution';
@@ -166,64 +161,6 @@ export const ALL_13_PORTALS: PortalRoleCard[] = [
 ];
 
 export function RoleSelection({ onSelectRole }: RoleSelectionProps) {
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [dbStats, setDbStats] = useState({
-    totalRegisteredUsers: 13,
-    activeStudents: 0,
-    totalTeachers: 0,
-    coursesCount: 9
-  });
-
-  const loadLiveStats = useCallback(async () => {
-    try {
-      const stats = await db.getSystemOverviewStats();
-      setDbStats({
-        totalRegisteredUsers: stats.totalRegisteredUsers || 13,
-        activeStudents: stats.activeStudents || 0,
-        totalTeachers: stats.totalTeachers || 0,
-        coursesCount: 9
-      });
-    } catch (err) {
-      console.warn('Could not load home page live stats:', err);
-    } finally {
-      setStatsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadLiveStats();
-  }, [loadLiveStats]);
-
-  // Real-time synchronization: automatically updates registered count if new user is added or removed
-  useRealtimeSubscription({ table: 'profiles', onChange: loadLiveStats, onReconnect: loadLiveStats });
-
-  const statsItems = [
-    {
-      icon: Users,
-      value: dbStats.totalRegisteredUsers.toString(),
-      label: 'Registered Accounts',
-      subtext: 'Across all 13 institutional portals'
-    },
-    {
-      icon: GraduationCap,
-      value: dbStats.activeStudents > 0 ? dbStats.activeStudents.toString() : 'Active',
-      label: 'Enrolled Students',
-      subtext: 'Medical & Vocational degree cohorts'
-    },
-    {
-      icon: BookOpen,
-      value: `${dbStats.coursesCount} Courses`,
-      label: 'Accredited Programs',
-      subtext: 'B.VOC & Professional Diplomas'
-    },
-    {
-      icon: Shield,
-      value: '13 Portals',
-      label: 'Role-Based Access',
-      subtext: '100% RBAC security verified'
-    }
-  ];
-
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -258,62 +195,25 @@ export function RoleSelection({ onSelectRole }: RoleSelectionProps) {
                   })}
                 </span>
               </div>
-              <Button 
-                onClick={() => onSelectRole()} 
-                size="sm"
-                className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
-              >
-                <LogIn className="w-4 h-4 mr-1.5" />
-                Universal Sign In
-              </Button>
             </div>
           </div>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section className="bg-gradient-hero text-primary-foreground py-14 px-4 relative overflow-hidden">
+      <section className="bg-gradient-hero text-primary-foreground py-10 px-4 relative overflow-hidden">
         <div className="container mx-auto text-center relative z-10 max-w-4xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs font-medium mb-4 backdrop-blur border border-white/20">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
             <span>Role-Based Access Control • Every role has its own secure portal</span>
           </div>
 
-          <h1 className="text-3xl md:text-5xl font-extrabold mb-4 tracking-tight leading-tight">
+          <h1 className="text-3xl md:text-5xl font-extrabold mb-3 tracking-tight leading-tight">
             Institutional Management System
           </h1>
-          <p className="text-base md:text-xl mb-8 opacity-90 max-w-2xl mx-auto font-light">
+          <p className="text-base md:text-xl opacity-90 max-w-2xl mx-auto font-light">
             Integrated academic administration, clinical rotation schedules, automated fee ledgers, and role-secured dashboards.
           </p>
-
-          <div className="flex flex-wrap justify-center gap-3 mb-10">
-            <Button 
-              size="lg" 
-              onClick={() => onSelectRole()}
-              className="bg-white text-primary hover:bg-white/90 font-semibold shadow-md"
-            >
-              <LogIn className="w-4 h-4 mr-2" />
-              Sign In to Your Account
-            </Button>
-          </div>
-
-          {/* Dynamic Real-time Database Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto pt-2 border-t border-white/20">
-            {statsItems.map((stat, index) => (
-              <div key={index} className="text-center p-3 rounded-lg bg-white/5 backdrop-blur border border-white/10">
-                <div className="w-9 h-9 mx-auto mb-1.5 bg-white/20 rounded-full flex items-center justify-center">
-                  <stat.icon className="w-5 h-5 text-white" />
-                </div>
-                {statsLoading ? (
-                  <Skeleton className="h-6 w-16 mx-auto mb-1 bg-white/20" />
-                ) : (
-                  <div className="text-2xl font-bold tracking-tight">{stat.value}</div>
-                )}
-                <div className="text-xs font-semibold">{stat.label}</div>
-                <div className="text-[10px] opacity-75 mt-0.5 line-clamp-1">{stat.subtext}</div>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
 

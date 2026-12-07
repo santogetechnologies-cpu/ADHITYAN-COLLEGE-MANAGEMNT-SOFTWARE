@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { compressImageFile } from '@/lib/imageCompression';
 
 const sb: any = supabase;
 const CONFIG_KEY = 'student_lifecycle_requests';
@@ -69,21 +70,22 @@ export const lifecycleRequestsService = {
   },
 
   async uploadSupportingDoc(studentId: string, file: File): Promise<LifecycleDocumentRef> {
+    const uploadTarget = await compressImageFile(file, { maxDimension: 1920, quality: 0.86 });
     const size =
-      file.size >= 1048576
-        ? `${(file.size / 1048576).toFixed(1)} MB`
-        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    const safe = file.name.replace(/[^\w.\-]+/g, '_');
+      uploadTarget.size >= 1048576
+        ? `${(uploadTarget.size / 1048576).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(uploadTarget.size / 1024))} KB`;
+    const safe = uploadTarget.name.replace(/[^\w.\-]+/g, '_');
     const path = `lifecycle/${studentId}/${Date.now()}_${safe}`;
 
     for (const bucket of ['naac-evidence', 'documents']) {
-      const up = await supabase.storage.from(bucket).upload(path, file, {
+      const up = await supabase.storage.from(bucket).upload(path, uploadTarget, {
         upsert: false,
-        contentType: file.type || undefined,
+        contentType: uploadTarget.type || undefined,
       });
       if (!up.error) {
         return {
-          name: file.name,
+          name: uploadTarget.name,
           path: `${bucket}:${path}`,
           size,
           uploadedAt: new Date().toISOString().slice(0, 10),
@@ -93,7 +95,7 @@ export const lifecycleRequestsService = {
 
     // Fallback metadata reference if storage buckets are restricted
     return {
-      name: file.name,
+      name: uploadTarget.name,
       size,
       uploadedAt: new Date().toISOString().slice(0, 10),
     };

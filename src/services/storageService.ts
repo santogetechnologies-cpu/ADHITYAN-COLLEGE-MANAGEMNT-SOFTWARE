@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { compressImageFile } from '@/lib/imageCompression';
 import { handleSupabaseError, AppError } from './api/errors';
 
 export type StorageBucket = 'attachments' | 'documents' | 'avatars';
@@ -79,21 +80,27 @@ export const storageService = {
     file: File,
     folder: string = 'general'
   ): Promise<{ path: string; publicUrl: string; signedUrl?: string }> {
-    const validation = this.validateFile(bucket, file);
+    const uploadTarget = await compressImageFile(file, {
+      maxDimension: bucket === 'avatars' ? 512 : 1920,
+      quality: bucket === 'avatars' ? 0.85 : 0.86,
+    });
+
+    const validation = this.validateFile(bucket, uploadTarget);
     if (!validation.valid) {
       throw new AppError({ message: validation.error || 'Invalid file for upload' });
     }
 
     try {
-      const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const sanitizedName = uploadTarget.name.replace(/[^a-zA-Z0-9._-]/g, '_');
       const timestamp = Date.now();
       const filePath = `${folder}/${timestamp}_${sanitizedName}`;
 
       const { data, error } = await supabase.storage
         .from(bucket)
-        .upload(filePath, file, {
+        .upload(filePath, uploadTarget, {
           cacheControl: '3600',
           upsert: false,
+          contentType: uploadTarget.type || undefined,
         });
 
       if (error) throw error;

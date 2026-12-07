@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { compressImageFile } from '@/lib/imageCompression';
 
 const sb: any = supabase;
 const BUCKET = 'naac-evidence';
@@ -158,11 +159,12 @@ export const naacService = {
       }
     }
 
-    const safe = file.name.replace(/[^\w.\-]+/g, '_');
+    const uploadTarget = await compressImageFile(file, { maxDimension: 1920, quality: 0.86 });
+    const safe = uploadTarget.name.replace(/[^\w.\-]+/g, '_');
     const path = `criterion-${meta.criterion}/${Date.now()}_${safe}`;
-    const up = await supabase.storage.from(BUCKET).upload(path, file, {
+    const up = await supabase.storage.from(BUCKET).upload(path, uploadTarget, {
       upsert: false,
-      contentType: file.type || undefined,
+      contentType: uploadTarget.type || undefined,
     });
     if (up.error) fail(up.error);
 
@@ -170,16 +172,16 @@ export const naacService = {
       .from('naac_documents')
       .insert({
         title: meta.title,
-        filename: file.name,
+        filename: uploadTarget.name,
         file_url: path,
         criterion_number: meta.criterion,
         metric_code: meta.metricCode,
         evidence_type: meta.evidenceType,
-        file_type: file.name.split('.').pop()?.toUpperCase() || 'FILE',
+        file_type: uploadTarget.name.split('.').pop()?.toUpperCase() || 'FILE',
         file_size:
-          file.size >= 1048576
-            ? `${(file.size / 1048576).toFixed(1)} MB`
-            : `${Math.max(1, Math.round(file.size / 1024))} KB`,
+          uploadTarget.size >= 1048576
+            ? `${(uploadTarget.size / 1048576).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(uploadTarget.size / 1024))} KB`,
         tags: meta.tags,
         uploaded_by: meta.userId ?? null,
       })
@@ -213,25 +215,26 @@ export const naacService = {
     criterion: number,
     newFile: File
   ): Promise<void> {
-    if (newFile.size > 50 * 1024 * 1024) throw new Error('File is larger than 50 MB.');
-    const safe = newFile.name.replace(/[^\w.\-]+/g, '_');
+    const uploadTarget = await compressImageFile(newFile, { maxDimension: 1920, quality: 0.86 });
+    if (uploadTarget.size > 50 * 1024 * 1024) throw new Error('File is larger than 50 MB.');
+    const safe = uploadTarget.name.replace(/[^\w.\-]+/g, '_');
     const newPath = `criterion-${criterion}/${Date.now()}_${safe}`;
-    const up = await supabase.storage.from(BUCKET).upload(newPath, newFile, {
+    const up = await supabase.storage.from(BUCKET).upload(newPath, uploadTarget, {
       upsert: false,
-      contentType: newFile.type || undefined,
+      contentType: uploadTarget.type || undefined,
     });
     if (up.error) fail(up.error);
 
     const { error } = await sb
       .from('naac_documents')
       .update({
-        filename: newFile.name,
+        filename: uploadTarget.name,
         file_url: newPath,
-        file_type: newFile.name.split('.').pop()?.toUpperCase() || 'FILE',
+        file_type: uploadTarget.name.split('.').pop()?.toUpperCase() || 'FILE',
         file_size:
-          newFile.size >= 1048576
-            ? `${(newFile.size / 1048576).toFixed(1)} MB`
-            : `${Math.max(1, Math.round(newFile.size / 1024))} KB`,
+          uploadTarget.size >= 1048576
+            ? `${(uploadTarget.size / 1048576).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(uploadTarget.size / 1024))} KB`,
       })
       .eq('id', id);
 

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/services/supabase/database';
+import { supabase } from '@/lib/supabase';
 import { fetchEmployeeDirectory } from '@/services/employeeDirectoryService';
 import { StaffLeaveApplication, Profile } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
@@ -30,6 +31,17 @@ export function StaffLeaveManager() {
   const { user } = useAuth();
   const [leaves, setLeaves] = useState<StaffLeaveApplication[]>([]);
   const [staffProfiles, setStaffProfiles] = useState<Profile[]>([]);
+  const [activeTeachers, setActiveTeachers] = useState<Array<{
+    id: string;
+    employeeCode: string;
+    name: string;
+    department: string;
+    subjects: string[];
+  }>>([]);
+  const [approveModalLeave, setApproveModalLeave] = useState<StaffLeaveApplication | null>(null);
+  const [approveSubId, setApproveSubId] = useState<string>('');
+  const [selectedFormSubId, setSelectedFormSubId] = useState<string>('');
+  const [subSearch, setSubSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -52,12 +64,34 @@ export function StaffLeaveManager() {
   const loadLeaves = useCallback(async () => {
     try {
       setLoading(true);
-      const [leavesData, directory] = await Promise.all([
+      const [leavesData, directory, timetables] = await Promise.all([
         db.getStaffLeaveApplications(),
-        fetchEmployeeDirectory().catch(() => [])
+        fetchEmployeeDirectory().catch(() => []),
+        db.getTimetables().catch(() => []),
       ]);
       setLeaves(leavesData || []);
       setStaffProfiles(directory as any[]);
+
+      const subjectMap = new Map<string, Set<string>>();
+      for (const tt of timetables || []) {
+        const key = (tt as any).teacher_id || '';
+        const subj = (tt as any).subject || '';
+        if (key && subj) {
+          if (!subjectMap.has(key)) subjectMap.set(key, new Set());
+          subjectMap.get(key)!.add(subj);
+        }
+      }
+
+      const teachers = ((directory || []) as any[])
+        .filter((p) => p.role === 'teacher' || p.role === 'hod')
+        .map((p) => ({
+          id: p.id,
+          employeeCode: p.employee_id || p.employee_code || p.id.slice(0, 8).toUpperCase(),
+          name: p.full_name || p.email || 'Faculty',
+          department: p.department || 'General',
+          subjects: Array.from(subjectMap.get(p.id) || []),
+        }));
+      setActiveTeachers(teachers);
     } catch (err) {
       console.warn('Failed to load staff leaves:', err);
       setLeaves([]);
@@ -84,6 +118,95 @@ export function StaffLeaveManager() {
     } catch (err: any) {
       toast.error(err?.message || 'The leave could not be updated.');
       await loadLeaves();
+    }
+  };
+
+  const assignSubstituteToTimetable = async (
+    leaveApp: { user_id?: string | null; staff_name?: string | null; start_date?: string; end_date?: string },
+    substituteId: string
+  ): Promise<number> => {
+    const sub = activeTeachers.find((t) => t.id === substituteId);
+    if (!sub) return 0;
+
+    const sb = supabase as any;
+    let query = sb.from('timetables').select('id, class_name, subject, day, start_time');
+    if (leaveApp.user_id && IS_UUID(leaveApp.user_id)) {
+      query = query.eq('teacher_id', leaveApp.user_id);
+    } else if (leaveApp.staff_name) {
+      query = query.ilike('teacher_name', leaveApp.staff_name);
+    } else {
+      return 0;
+    }
+
+    const { data: slots } = await query;
+    const slotIds = ((slots || []) as any[]).map((s) => s.id).filter(Boolean);
+    if (slotIds.length > 0) {
+      await sb
+        .from('timetables')
+        .update({ teacher_id: sub.id, teacher_name: sub.name })
+        .in('id', slotIds);
+    }
+
+    if (IS_UUID(sub.id)) {
+      await db.createNotification({
+        user_id: sub.id,
+        title: 'Substitute Teaching Assignment',
+        message: `You have been assigned as substitute for ${leaveApp.staff_name || 'faculty'} (${leaveApp.start_date || ''} to ${leaveApp.end_date || ''}). ${slotIds.length} timetable slot(s) updated.`,
+        type: 'info',
+        link: '/dashboard',
+      }).catch(() => null);
+    }
+
+    await sb.from('audit_logs').insert({
+      actor_id: IS_UUID(user?.id) ? user?.id : null,
+      actor_email: user?.email || null,
+      actor_role: user?.role || 'hr_manager',
+      action: 'substitute_teacher_assigned',
+      entity_type: 'timetables',
+      entity_id: sub.id,
+      metadata: {
+        substitute_name: sub.name,
+        substitute_emp_id: sub.employeeCode,
+        original_staff: leaveApp.staff_name,
+        updated_slots: slotIds.length,
+      },
+    }).catch(() => null);
+
+    return slotIds.length;
+  };
+
+  const handleConfirmApproveWithSub = async () => {
+    if (!approveModalLeave) return;
+    try {
+      setSubmitting(true);
+      const approverId = IS_UUID(user?.id) ? user.id : undefined;
+      await db.updateStaffLeaveStatus(approveModalLeave.id, 'Approved', approverId);
+
+      let updatedSlots = 0;
+      if (approveSubId) {
+        const sub = activeTeachers.find((t) => t.id === approveSubId);
+        if (sub) {
+          const subLabel = `${sub.employeeCode} • ${sub.name} (${sub.department})`;
+          await (supabase as any)
+            .from('staff_leave_applications')
+            .update({ substitute_teacher_name: subLabel })
+            .eq('id', approveModalLeave.id);
+          updatedSlots = await assignSubstituteToTimetable(approveModalLeave, approveSubId);
+        }
+      }
+
+      toast.success(
+        approveSubId
+          ? `Leave approved, substitute assigned & ${updatedSlots} timetable slot(s) updated`
+          : 'Leave approved'
+      );
+      setApproveModalLeave(null);
+      setApproveSubId('');
+      await loadLeaves();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to approve leave.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -118,8 +241,25 @@ export function StaffLeaveManager() {
       }
       const result = await db.submitStaffLeaveApplication(newLeave);
       if (!result) { toast.error('The leave could not be recorded (check the balance and your permissions).'); return; }
+      let updatedSlots = 0;
+      if (selectedFormSubId) {
+        updatedSlots = await assignSubstituteToTimetable(
+          {
+            user_id: targetUserId || null,
+            staff_name: formData.staff_name,
+            start_date: formData.start_date,
+            end_date: formData.end_date,
+          },
+          selectedFormSubId
+        );
+      }
       setLeaves(prev => [result, ...prev]);
-      toast.success('Leave recorded');
+      toast.success(
+        selectedFormSubId
+          ? `Leave recorded, substitute assigned & ${updatedSlots} timetable slot(s) updated`
+          : 'Leave recorded'
+      );
+      setSelectedFormSubId('');
       setDialogOpen(false);
       setFormData({
         staff_profile_id: '',
@@ -300,7 +440,10 @@ export function StaffLeaveManager() {
                         <div className="flex items-center justify-end space-x-1.5">
                           <Button
                             size="sm"
-                            onClick={() => handleUpdateStatus(l.id, 'Approved')}
+                            onClick={() => {
+                              setApproveModalLeave(l);
+                              setApproveSubId('');
+                            }}
                             className="h-7 px-2.5 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
                           >
                             <CheckCircle2 className="w-3 h-3 mr-1" />
@@ -455,14 +598,46 @@ export function StaffLeaveManager() {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-700">Substitute Faculty Assignment</label>
+            <div className="space-y-1.5">
+              <label className="font-semibold text-slate-700">Substitute Faculty Assignment (Search Active Teachers)</label>
               <Input
-                placeholder="e.g. Prof. Priya Sundaram (LH-101 periods covered)"
-                value={formData.substitute_teacher_name}
-                onChange={(e) => setFormData({ ...formData, substitute_teacher_name: e.target.value })}
+                placeholder="Search by Employee ID, name, department, or subject..."
+                value={subSearch}
+                onChange={(e) => setSubSearch(e.target.value)}
                 className="h-8 text-xs"
               />
+              <select
+                value={selectedFormSubId}
+                onChange={(e) => {
+                  const subId = e.target.value;
+                  setSelectedFormSubId(subId);
+                  const t = activeTeachers.find((x) => x.id === subId);
+                  setFormData({
+                    ...formData,
+                    substitute_teacher_name: t ? `${t.employeeCode} • ${t.name} (${t.department})` : '',
+                  });
+                }}
+                className="w-full h-8 px-2.5 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="">-- Select Substitute Teacher (Optional) --</option>
+                {activeTeachers
+                  .filter((t) => {
+                    if (formData.staff_profile_id && t.id === formData.staff_profile_id) return false;
+                    const q = subSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      t.employeeCode.toLowerCase().includes(q) ||
+                      t.name.toLowerCase().includes(q) ||
+                      t.department.toLowerCase().includes(q) ||
+                      t.subjects.some((s) => s.toLowerCase().includes(q))
+                    );
+                  })
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.employeeCode} • {t.name} • {t.department}{t.subjects.length > 0 ? ` • [${t.subjects.join(', ')}]` : ''}
+                    </option>
+                  ))}
+              </select>
             </div>
 
             <div className="space-y-1">
@@ -486,6 +661,74 @@ export function StaffLeaveManager() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Approve Leave & Assign Substitute Teacher Modal */}
+      <Dialog open={Boolean(approveModalLeave)} onOpenChange={(o) => !o && setApproveModalLeave(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Approve Leave &amp; Assign Substitute Teacher</DialogTitle>
+          </DialogHeader>
+          {approveModalLeave && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-lg border bg-slate-50 p-3 space-y-1">
+                <p className="font-semibold text-slate-900">{approveModalLeave.staff_name} ({approveModalLeave.department})</p>
+                <p className="text-slate-600">{approveModalLeave.leave_type} • {approveModalLeave.start_date} to {approveModalLeave.end_date}</p>
+                <p className="text-slate-500 italic">{approveModalLeave.reason}</p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="font-semibold text-slate-700">Search &amp; Select Substitute Teacher (Auto-updates Timetable)</label>
+                <Input
+                  placeholder="Search by Employee ID, name, department, or subject..."
+                  value={subSearch}
+                  onChange={(e) => setSubSearch(e.target.value)}
+                  className="h-8 text-xs"
+                />
+                <select
+                  value={approveSubId}
+                  onChange={(e) => setApproveSubId(e.target.value)}
+                  className="w-full h-9 px-2.5 text-xs border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="">-- Approve without timetable reassignment --</option>
+                  {activeTeachers
+                    .filter((t) => {
+                      if (approveModalLeave.user_id && t.id === approveModalLeave.user_id) return false;
+                      const q = subSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        t.employeeCode.toLowerCase().includes(q) ||
+                        t.name.toLowerCase().includes(q) ||
+                        t.department.toLowerCase().includes(q) ||
+                        t.subjects.some((s) => s.toLowerCase().includes(q))
+                      );
+                    })
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.employeeCode} • {t.name} • {t.department}{t.subjects.length > 0 ? ` • [${t.subjects.join(', ')}]` : ''}
+                      </option>
+                    ))}
+                </select>
+                <p className="text-[11px] text-slate-500">
+                  Selecting a substitute updates matching timetable slots and notifies the faculty member automatically.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setApproveModalLeave(null)} className="h-8 text-xs">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={submitting}
+              onClick={() => void handleConfirmApproveWithSub()}
+              className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+            >
+              {submitting ? 'Approving...' : 'Approve Leave & Sync Timetable'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

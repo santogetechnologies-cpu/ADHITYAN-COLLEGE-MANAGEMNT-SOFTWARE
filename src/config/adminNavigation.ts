@@ -143,13 +143,6 @@ export const ADMIN_HUBS: AdminNavHub[] = [
         roles: ['admin'],
       },
       {
-        title: 'Year-End Promotion',
-        icon: GraduationCap,
-        url: '/student-promotion',
-        description: 'Promote classes to the next semester or graduate the final batch',
-        roles: ['admin', 'principal'],
-      },
-      {
         title: 'Audit Log',
         icon: FileCheck,
         url: '/audit-log',
