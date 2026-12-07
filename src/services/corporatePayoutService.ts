@@ -1,10 +1,16 @@
 import { supabase } from '@/lib/supabase';
+import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
 import type { StaffPayrollItem, StaffPayrollRun } from '@/types/database.types';
 import { hrPayrollFundService, hasSufficientHRFunds } from './hrPayrollFundService';
+import { hrPayrollNotificationService } from './hrPayrollNotificationService';
 import type { BankRow } from './payrollService';
 
 const sb = supabase as any;
 const TRANSFERS_SETTING_KEY = 'corporate_payroll_transfers';
+const LOCAL_TRANSFERS_KEY = 'adhityan_corporate_payroll_transfers_v1';
+const PAYOUT_BACKEND_ENABLED = import.meta.env.VITE_ENABLE_CORPORATE_PAYOUT_BACKEND === 'true';
+const BACKEND_DISABLED_MSG =
+  'Bank API Edge Function is not connected yet. Use Simulation Mode for testing, or deploy corporate-payout and set VITE_ENABLE_CORPORATE_PAYOUT_BACKEND=true.';
 
 export type BankTransferStatus = 'Queued' | 'Processing' | 'Verified' | 'Failed';
 
@@ -23,6 +29,7 @@ export interface CorporateTransferRecord {
   payoutId?: string;
   utr?: string | null;
   bankStatus: BankTransferStatus;
+  isSimulation?: boolean;
   attempt: number;
   lastError?: string;
   createdAt: string;
@@ -81,36 +88,64 @@ export function mapBankStatus(rawStatus: string): BankTransferStatus {
   return 'Queued';
 }
 
-async function readTransferRecords(): Promise<CorporateTransferRecord[]> {
-  const { data, error } = await sb
-    .from('app_settings')
-    .select('setting_value')
-    .eq('setting_key', TRANSFERS_SETTING_KEY)
-    .maybeSingle();
-
-  if (error || !data?.setting_value) return [];
+function readLocalTransfers(): CorporateTransferRecord[] {
   try {
-    const parsed = typeof data.setting_value === 'string'
-      ? JSON.parse(data.setting_value)
-      : data.setting_value;
-    return Array.isArray(parsed?.records) ? parsed.records : [];
+    const raw = localStorage.getItem(LOCAL_TRANSFERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-async function persistTransferRecords(records: CorporateTransferRecord[]): Promise<void> {
-  const { error } = await sb
+function writeLocalTransfers(records: CorporateTransferRecord[]): void {
+  try {
+    localStorage.setItem(LOCAL_TRANSFERS_KEY, JSON.stringify(records.slice(0, 500)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function readTransferRecords(): Promise<CorporateTransferRecord[]> {
+  const local = readLocalTransfers();
+  let remote: CorporateTransferRecord[] = [];
+  const { data, error } = await sb
     .from('app_settings')
-    .upsert(
-      {
-        setting_key: TRANSFERS_SETTING_KEY,
-        setting_value: JSON.stringify({ records: records.slice(0, 500) }),
-        description: 'Corporate Banking Payout Transfer & Verification Ledger',
-      },
-      { onConflict: 'setting_key' }
-    );
-  if (error) throw new Error(error.message || 'Failed to save transfer ledger.');
+    .select('value')
+    .eq('key', TRANSFERS_SETTING_KEY)
+    .maybeSingle();
+
+  if (!error && data?.value) {
+    try {
+      const parsed = typeof data.value === 'string'
+        ? JSON.parse(data.value)
+        : data.value;
+      remote = Array.isArray(parsed?.records) ? parsed.records : [];
+    } catch {
+      remote = [];
+    }
+  }
+
+  const merged = new Map<string, CorporateTransferRecord>();
+  for (const r of remote) merged.set(`${r.runId}:${r.itemId}`, r);
+  for (const r of local) {
+    const k = `${r.runId}:${r.itemId}`;
+    const existing = merged.get(k);
+    if (!existing || (r.updatedAt || '') >= (existing.updatedAt || '')) {
+      merged.set(k, r);
+    }
+  }
+  return Array.from(merged.values()).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+
+async function persistTransferRecords(records: CorporateTransferRecord[]): Promise<void> {
+  writeLocalTransfers(records);
+  await publishAppSettingIfAdmin(
+    TRANSFERS_SETTING_KEY,
+    { records: records.slice(0, 500) },
+    'Corporate Banking Payout Transfer & Verification Ledger'
+  );
 }
 
 async function extractInvokeError(err: any, fallback: string): Promise<string> {
@@ -127,44 +162,54 @@ async function extractInvokeError(err: any, fallback: string): Promise<string> {
 
 export const corporatePayoutService = {
   async getTransferRecords(runId?: string): Promise<CorporateTransferRecord[]> {
-    try {
-      let query = sb
-        .from('corporate_payroll_payouts')
-        .select('*')
-        .order('updated_at', { ascending: false })
-        .limit(500);
-      if (runId) query = query.eq('payroll_run_id', runId);
-      const { data, error } = await query;
-      if (!error && Array.isArray(data) && data.length > 0) {
-        return data.map((row: any) => ({
-          id: row.id,
-          runId: row.payroll_run_id,
-          monthYear: '',
-          itemId: row.payroll_item_id,
-          userId: row.user_id || undefined,
-          employeeCode: row.employee_code,
-          employeeName: row.employee_name,
-          bankAccountMasked: row.bank_account_masked,
-          bankIfsc: row.bank_ifsc,
-          amount: Number(row.amount || 0),
-          payoutId: row.provider_payout_id || undefined,
-          utr: row.utr || null,
-          bankStatus: (row.status === 'Reversed' ? 'Failed' : row.status) as BankTransferStatus,
-          attempt: Number(row.attempt_count || 1),
-          lastError: row.failure_reason || undefined,
-          createdAt: row.created_at,
-          updatedAt: row.updated_at,
-          verifiedAt: row.verified_at || undefined,
-        }));
+    if (PAYOUT_BACKEND_ENABLED) {
+      try {
+        let query = sb
+          .from('corporate_payroll_payouts')
+          .select('*')
+          .order('updated_at', { ascending: false })
+          .limit(500);
+        if (runId) query = query.eq('payroll_run_id', runId);
+        const { data, error } = await query;
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return data.map((row: any) => ({
+            id: row.id,
+            runId: row.payroll_run_id,
+            monthYear: '',
+            itemId: row.payroll_item_id,
+            userId: row.user_id || undefined,
+            employeeCode: row.employee_code,
+            employeeName: row.employee_name,
+            bankAccountMasked: row.bank_account_masked,
+            bankIfsc: row.bank_ifsc,
+            amount: Number(row.amount || 0),
+            payoutId: row.provider_payout_id || undefined,
+            utr: row.utr || null,
+            bankStatus: (row.status === 'Reversed' ? 'Failed' : row.status) as BankTransferStatus,
+            attempt: Number(row.attempt_count || 1),
+            lastError: row.failure_reason || undefined,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            verifiedAt: row.verified_at || undefined,
+          }));
+        }
+      } catch {
+        // Fall back to app_settings ledger if migration not yet applied
       }
-    } catch {
-      // Fall back to app_settings ledger if migration not yet applied
     }
     const all = await readTransferRecords();
     return runId ? all.filter((r) => r.runId === runId) : all;
   },
 
   async checkGatewayStatus(): Promise<PayoutGatewayStatus> {
+    if (!PAYOUT_BACKEND_ENABLED) {
+      return {
+        configured: false,
+        provider: null,
+        accountMasked: null,
+        error: 'Bank API not integrated yet. Simulation Mode is active for testing.',
+      };
+    }
     try {
       const { data, error } = await supabase.functions.invoke('corporate-payout', {
         body: { action: 'status' },
@@ -202,6 +247,9 @@ export const corporatePayoutService = {
     bankAccountNumber: string;
     bankIfsc: string;
   }): Promise<{ validationId: string; status: string; accountStatus: string | null; registeredName: string | null }> {
+    if (!PAYOUT_BACKEND_ENABLED) {
+      throw new Error(BACKEND_DISABLED_MSG);
+    }
     const { data, error } = await supabase.functions.invoke('corporate-payout', {
       body: { action: 'verify_beneficiary', ...params },
     });
@@ -288,6 +336,10 @@ export const corporatePayoutService = {
       throw new Error(
         `Insufficient HR Payroll Funds. Available ₹${ledger.availableBalance.toLocaleString('en-IN')}, required ₹${totalRequired.toLocaleString('en-IN')}.`
       );
+    }
+
+    if (!PAYOUT_BACKEND_ENABLED) {
+      throw new Error(BACKEND_DISABLED_MSG);
     }
 
     const { data, error } = await supabase.functions.invoke('corporate-payout', {
@@ -386,6 +438,19 @@ export const corporatePayoutService = {
         actorEmail: params.actorEmail,
         actorRole: params.actorRole,
       });
+      for (const vi of verifiedItems) {
+        const rec = updatedMap.get(`${params.run.id}:${vi.id}`);
+        if (rec && vi.user_id) {
+          await hrPayrollNotificationService.sendSalaryCreditedNotification({
+            userId: vi.user_id,
+            employeeCode: vi.employee_code,
+            amount: Number(vi.net_salary || 0),
+            monthYear: params.run.month_year,
+            reference: rec.utr || rec.payoutId || 'VERIFIED',
+            bankStatus: 'Verified',
+          });
+        }
+      }
     }
 
     return { initiatedCount, verifiedCount, failedCount, records: nextRecords };
@@ -401,6 +466,9 @@ export const corporatePayoutService = {
   }): Promise<CorporateTransferRecord> {
     if (!params.record.payoutId) {
       throw new Error('No bank payout ID exists for this employee transfer.');
+    }
+    if (!PAYOUT_BACKEND_ENABLED) {
+      throw new Error(BACKEND_DISABLED_MSG);
     }
     const { data, error } = await supabase.functions.invoke('corporate-payout', {
       body: { action: 'verify_payout', payoutId: params.record.payoutId },
@@ -452,6 +520,207 @@ export const corporatePayoutService = {
       });
     }
 
+    return updated;
+  },
+
+  /**
+   * Explicitly labelled SIMULATION MODE for testing only when the live Bank API
+   * is not integrated. Never fabricates real bank UTRs or claims live settlement.
+   */
+  async simulateTestTransfers(params: {
+    run: StaffPayrollRun;
+    selectedItems: StaffPayrollItem[];
+    bankMap: Record<string, BankRow>;
+    outcome: 'Verified' | 'Processing' | 'Failed';
+    actorId?: string | null;
+    actorEmail?: string | null;
+    actorRole?: string | null;
+  }): Promise<{
+    initiatedCount: number;
+    verifiedCount: number;
+    failedCount: number;
+    records: CorporateTransferRecord[];
+  }> {
+    if (params.run.status !== 'Approved') {
+      throw new Error('Payroll run must be Approved before testing disbursement.');
+    }
+    if (params.selectedItems.length === 0) {
+      throw new Error('Select at least one employee to test.');
+    }
+
+    const existingRecords = await readTransferRecords();
+    const ledger = await hrPayrollFundService.getLedger();
+
+    const eligible: Array<{ item: StaffPayrollItem; bank: BankRow; attempt: number }> = [];
+    for (const item of params.selectedItems) {
+      const guard = canInitiateTransfer(existingRecords, params.run.id, item.id);
+      if (!guard.allowed) {
+        throw new Error(`${item.employee_name}: ${guard.reason}`);
+      }
+      const bank = item.user_id ? params.bankMap[item.user_id] : undefined;
+      if (!bank?.bank_account_no || !bank?.bank_ifsc) {
+        throw new Error(`Missing bank account or IFSC for ${item.employee_name} (${item.employee_code}).`);
+      }
+      eligible.push({ item, bank, attempt: guard.nextAttempt });
+    }
+
+    const totalRequired = Math.round(
+      eligible.reduce((s, x) => s + Number(x.item.net_salary || 0), 0) * 100
+    ) / 100;
+
+    if (!hasSufficientHRFunds(ledger.availableBalance, totalRequired)) {
+      await hrPayrollFundService.recordFailedPayment({
+        run: params.run,
+        requiredAmount: totalRequired,
+        availableBalance: ledger.availableBalance,
+        reason: `[SIMULATION] Blocked: insufficient HR payroll balance (available ₹${ledger.availableBalance})`,
+        reference: 'SIM-INSUFFICIENT-FUNDS',
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+      throw new Error(
+        `Insufficient HR Payroll Funds. Available ₹${ledger.availableBalance.toLocaleString('en-IN')}, required ₹${totalRequired.toLocaleString('en-IN')}.`
+      );
+    }
+
+    const now = new Date().toISOString();
+    const updatedMap = new Map(existingRecords.map((r) => [`${r.runId}:${r.itemId}`, r]));
+    let initiatedCount = 0;
+    let verifiedCount = 0;
+    let failedCount = 0;
+    const verifiedItems: StaffPayrollItem[] = [];
+
+    for (const { item, bank, attempt } of eligible) {
+      const simRef = `SIM-TEST-${Date.now().toString(36).toUpperCase()}-${item.employee_code}`;
+      if (params.outcome === 'Verified') {
+        verifiedCount += 1;
+        verifiedItems.push(item);
+      } else if (params.outcome === 'Failed') {
+        failedCount += 1;
+      } else {
+        initiatedCount += 1;
+      }
+
+      const rec: CorporateTransferRecord = {
+        id: updatedMap.get(`${params.run.id}:${item.id}`)?.id || `sim-${Date.now()}-${item.id.slice(0, 6)}`,
+        runId: params.run.id,
+        monthYear: params.run.month_year,
+        itemId: item.id,
+        userId: item.user_id || undefined,
+        employeeCode: item.employee_code,
+        employeeName: item.employee_name,
+        department: item.department || undefined,
+        bankAccountMasked: maskAccountNumber(bank.bank_account_no),
+        bankIfsc: bank.bank_ifsc || '',
+        amount: Number(item.net_salary || 0),
+        payoutId: simRef,
+        utr: null,
+        bankStatus: params.outcome,
+        isSimulation: true,
+        attempt,
+        lastError: params.outcome === 'Failed' ? '[SIMULATION] Simulated bank rejection for testing' : undefined,
+        createdAt: updatedMap.get(`${params.run.id}:${item.id}`)?.createdAt || now,
+        updatedAt: now,
+        verifiedAt: params.outcome === 'Verified' ? now : undefined,
+      };
+      updatedMap.set(`${params.run.id}:${item.id}`, rec);
+    }
+
+    const nextRecords = Array.from(updatedMap.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+    await persistTransferRecords(nextRecords);
+
+    if (verifiedItems.length > 0) {
+      await hrPayrollFundService.recordDisbursement({
+        run: params.run,
+        items: verifiedItems,
+        reference: `SIM-TEST-${Date.now().toString(36).toUpperCase()}`,
+        groupLabel: `[SIMULATION] ${verifiedItems.length} Employee(s)`,
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+      for (const vi of verifiedItems) {
+        const rec = updatedMap.get(`${params.run.id}:${vi.id}`);
+        if (rec && vi.user_id) {
+          await hrPayrollNotificationService.sendSalaryCreditedNotification({
+            userId: vi.user_id,
+            employeeCode: vi.employee_code,
+            amount: Number(vi.net_salary || 0),
+            monthYear: params.run.month_year,
+            reference: rec.payoutId || 'SIM-TEST',
+            bankStatus: 'Verified',
+            isSimulation: true,
+          });
+        }
+      }
+    } else if (params.outcome === 'Failed') {
+      await hrPayrollFundService.recordFailedPayment({
+        run: params.run,
+        requiredAmount: totalRequired,
+        availableBalance: ledger.availableBalance,
+        reason: `[SIMULATION] Simulated failure for ${eligible.length} employee(s)`,
+        reference: 'SIM-TEST-FAILED',
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+    }
+
+    return { initiatedCount, verifiedCount, failedCount, records: nextRecords };
+  },
+
+  async resolveSimulatedTransfer(params: {
+    run: StaffPayrollRun;
+    item: StaffPayrollItem;
+    record: CorporateTransferRecord;
+    outcome: 'Verified' | 'Failed';
+    actorId?: string | null;
+    actorEmail?: string | null;
+    actorRole?: string | null;
+  }): Promise<CorporateTransferRecord> {
+    if (!params.record.isSimulation) {
+      throw new Error('Only simulated test transfers can be resolved in simulation mode.');
+    }
+    const now = new Date().toISOString();
+    const all = await readTransferRecords();
+    const updated: CorporateTransferRecord = {
+      ...params.record,
+      bankStatus: params.outcome,
+      lastError: params.outcome === 'Failed' ? '[SIMULATION] Simulated bank failure' : undefined,
+      updatedAt: now,
+      verifiedAt: params.outcome === 'Verified' ? now : params.record.verifiedAt,
+    };
+    const nextRecords = all.map((r) =>
+      r.runId === updated.runId && r.itemId === updated.itemId ? updated : r
+    );
+    await persistTransferRecords(nextRecords);
+
+    if (params.outcome === 'Verified') {
+      await hrPayrollFundService.recordDisbursement({
+        run: params.run,
+        items: [params.item],
+        reference: updated.payoutId || `SIM-TEST-${Date.now()}`,
+        groupLabel: `[SIMULATION] ${params.item.employee_code}`,
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+    } else {
+      const ledger = await hrPayrollFundService.getLedger();
+      await hrPayrollFundService.recordFailedPayment({
+        run: params.run,
+        requiredAmount: Number(params.item.net_salary || 0),
+        availableBalance: ledger.availableBalance,
+        reason: updated.lastError || '[SIMULATION] Simulated failure',
+        reference: updated.payoutId || 'SIM-TEST-FAILED',
+        actorId: params.actorId,
+        actorEmail: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+    }
     return updated;
   },
 };

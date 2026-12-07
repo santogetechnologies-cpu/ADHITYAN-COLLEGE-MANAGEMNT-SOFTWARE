@@ -17,6 +17,19 @@ import {
   maskAccountNumber,
   type CorporateTransferRecord,
 } from '@/services/corporatePayoutService';
+import {
+  computeMonthlyStaffPayrollPreview,
+  DEFAULT_LEAVE_DEDUCTION_RULES,
+  parseLeaveDeductionRules,
+  serializeLeaveDeductionRules,
+} from '@/services/hrAttendanceLeaveService';
+import {
+  countMonthWorkingDays,
+  DEFAULT_PAYROLL_RULE_VERSION,
+  resolveEffectivePayrollRule,
+  type PayrollRuleVersion,
+} from '@/services/hrPayrollRulesService';
+import { hrPayrollNotificationService } from '@/services/hrPayrollNotificationService';
 
 describe('payrollValidation', () => {
   it('validates statutory payroll rules strictly', () => {
@@ -186,5 +199,189 @@ describe('payrollValidation', () => {
     expect(canInitiateTransfer(records, 'run-1', 'item-verified').allowed).toBe(false);
     expect(canInitiateTransfer(records, 'run-1', 'item-queued').allowed).toBe(false);
     expect(canInitiateTransfer(records, 'run-1', 'item-failed')).toEqual({ allowed: true, nextAttempt: 2 });
+  });
+
+  it('serializes and parses leave deduction rules without breaking LOP leave types', () => {
+    const serialized = serializeLeaveDeductionRules({
+      fullDayDeductionPct: 100,
+      halfDayDeductionPct: 50,
+      permissionFreeHours: 3,
+      permissionHourlyDeductionPct: 15,
+      lopLeaveTypes: ['LOP', 'Unpaid Leave'],
+    });
+    expect(serialized).toContain('LOP');
+    expect(serialized).toContain('Unpaid Leave');
+    const parsed = parseLeaveDeductionRules(serialized);
+    expect(parsed.permissionFreeHours).toBe(3);
+    expect(parsed.permissionHourlyDeductionPct).toBe(15);
+    expect(parsed.lopLeaveTypes).toEqual(['LOP', 'Unpaid Leave']);
+  });
+
+  it('calculates monthly attendance, approved LOP without double-counting, half-days, and excess permission deductions', () => {
+    const preview = computeMonthlyStaffPayrollPreview({
+      record: {
+        id: 'sr-1',
+        user_id: 'u-1',
+        employee_code: 'EMP-10',
+        designation: 'Lecturer',
+        department: 'MLT',
+        qualification: 'M.Sc',
+        date_of_joining: '2025-01-01',
+        employment_type: 'Permanent',
+        basic_pay: 30000,
+        da_pct: 0,
+        hra_pct: 0,
+        special_allowance: 0,
+        epf_opt_out: true,
+        monthly_tds: 0,
+        other_deductions: 0,
+        status: 'Active',
+        created_at: '',
+        updated_at: '',
+      },
+      employeeName: 'Dr. Test',
+      monthIso: '2026-04', // 30 days -> dailyGross = 1000
+      settings: {
+        configured: true,
+        epf_rate_pct: 12,
+        epf_wage_ceiling: 15000,
+        esi_rate_pct: 0.75,
+        esi_gross_limit: 21000,
+        professional_tax_monthly: 200,
+        lop_leave_types: ['LOP'],
+      },
+      rules: DEFAULT_LEAVE_DEDUCTION_RULES,
+      attendanceRecords: [
+        { id: 'a1', date: '2026-04-02', monthIso: '2026-04', userId: 'u-1', employeeCode: 'EMP-10', employeeName: 'Dr. Test', department: 'MLT', status: 'Absent', permissionHours: 0, updatedAt: '' },
+        { id: 'a2', date: '2026-04-03', monthIso: '2026-04', userId: 'u-1', employeeCode: 'EMP-10', employeeName: 'Dr. Test', department: 'MLT', status: 'Half-day', permissionHours: 0, updatedAt: '' },
+        { id: 'a3', date: '2026-04-04', monthIso: '2026-04', userId: 'u-1', employeeCode: 'EMP-10', employeeName: 'Dr. Test', department: 'MLT', status: 'Permission', permissionHours: 4, updatedAt: '' },
+      ],
+      approvedLeaves: [
+        // 2026-04-02 overlaps with Absent above (must not double-count), 2026-04-06 (Monday) is additional LOP
+        { id: 'l1', user_id: 'u-1', staff_name: 'Dr. Test', department: 'MLT', leave_type: 'LOP', start_date: '2026-04-02', end_date: '2026-04-02', total_days: 1, reason: 'Personal', status: 'Approved', created_at: '', updated_at: '' },
+        { id: 'l2', user_id: 'u-1', staff_name: 'Dr. Test', department: 'MLT', leave_type: 'LOP', start_date: '2026-04-06', end_date: '2026-04-06', total_days: 1, reason: 'Personal', status: 'Approved', created_at: '', updated_at: '' },
+      ],
+    });
+
+    // 2 unique full LOP/Absent days = 2000; 1 half-day = 500; 2 excess perm hrs * 12.5% * 1000 = 250 -> 2750
+    expect(preview.effectiveLopDays).toBe(2);
+    expect(preview.leaveAndPermissionDeduction).toBe(2750);
+    expect(preview.ptDeduction).toBe(200);
+    expect(preview.totalDeductions).toBe(2950);
+    expect(preview.finalNetPayable).toBe(27050);
+  });
+
+  it('applies payroll rules strictly by effective date and handles holidays, late arrivals, and overtime', () => {
+    const versions: PayrollRuleVersion[] = [
+      {
+        ...DEFAULT_PAYROLL_RULE_VERSION,
+        id: 'v1',
+        name: '2026 Base Rule',
+        effectiveFrom: '2026-01-01',
+        lateGraceCount: 1,
+        lateDeductionPctPerOccurrence: 20,
+        overtimeHourlyMultiplier: 2,
+        holidays: [{ date: '2026-04-14', name: 'Ambedkar Jayanti' }],
+        globalAllowanceMonthly: 1000,
+        globalDeductionMonthly: 500,
+      },
+      {
+        ...DEFAULT_PAYROLL_RULE_VERSION,
+        id: 'v2',
+        name: '2027 Future Rule',
+        effectiveFrom: '2027-01-01',
+        professionalTaxMonthly: 500,
+        globalAllowanceMonthly: 9999,
+      },
+    ];
+
+    // 2026-04 must resolve v1, NOT future v2
+    const activeForApril = resolveEffectivePayrollRule(versions, '2026-04-30');
+    expect(activeForApril.id).toBe('v1');
+    expect(resolveEffectivePayrollRule(versions, '2027-01-15').id).toBe('v2');
+
+    const preview = computeMonthlyStaffPayrollPreview({
+      record: {
+        id: 'sr-2',
+        user_id: 'u-2',
+        employee_code: 'EMP-20',
+        designation: 'Professor',
+        department: 'CSE',
+        qualification: 'Ph.D',
+        date_of_joining: '2025-01-01',
+        employment_type: 'Permanent',
+        basic_pay: 29000, // + 1000 globalAllowance = 30000 baseGross -> 1000/day, 125/hr
+        da_pct: 0,
+        hra_pct: 0,
+        special_allowance: 0,
+        epf_opt_out: true,
+        monthly_tds: 0,
+        other_deductions: 0,
+        status: 'Active',
+        created_at: '',
+        updated_at: '',
+      },
+      employeeName: 'Prof. Rules',
+      monthIso: '2026-04',
+      settings: null,
+      rules: DEFAULT_LEAVE_DEDUCTION_RULES,
+      ruleVersion: activeForApril,
+      attendanceRecords: [
+        // Holiday absent should NOT be deducted
+        { id: 'h1', date: '2026-04-14', monthIso: '2026-04', userId: 'u-2', employeeCode: 'EMP-20', employeeName: 'Prof. Rules', department: 'CSE', status: 'Absent', permissionHours: 0, updatedAt: '' },
+        // 2 lates (1 grace -> 1 excess late * 20% * 1000 = 200) + 4 OT hrs (4 * 125 * 2 = 1000)
+        { id: 'l1', date: '2026-04-15', monthIso: '2026-04', userId: 'u-2', employeeCode: 'EMP-20', employeeName: 'Prof. Rules', department: 'CSE', status: 'Present', permissionHours: 0, isLate: true, overtimeHours: 4, updatedAt: '' },
+        { id: 'l2', date: '2026-04-16', monthIso: '2026-04', userId: 'u-2', employeeCode: 'EMP-20', employeeName: 'Prof. Rules', department: 'CSE', status: 'Present', permissionHours: 0, isLate: true, overtimeHours: 0, updatedAt: '' },
+      ],
+      approvedLeaves: [],
+    });
+
+    expect(preview.effectiveLopDays).toBe(0);
+    expect(preview.overtimePay).toBe(1000);
+    expect(preview.monthlyGross).toBe(31000);
+    expect(preview.lateDeduction).toBe(200);
+    expect(preview.ruleDeduction).toBe(500);
+    expect(preview.ptDeduction).toBe(200);
+    expect(preview.totalDeductions).toBe(900);
+    expect(preview.finalNetPayable).toBe(30100);
+  });
+
+  it('excludes weekly off days from working days & LOP and sends salary notifications only for Verified payouts', async () => {
+    // April 2026 has 30 days, 4 Sundays (Apr 5, 12, 19, 26) + 1 holiday -> 25 working days
+    expect(
+      countMonthWorkingDays('2026-04', [0], [{ date: '2026-04-14', name: 'Holiday' }])
+    ).toBe(25);
+
+    localStorage.clear();
+    await hrPayrollNotificationService.sendSalaryCreditedNotification({
+      userId: 'staff-u1',
+      employeeCode: 'EMP-1',
+      amount: 30000,
+      monthYear: 'April 2026',
+      reference: 'FAIL-1',
+      bankStatus: 'Failed',
+    });
+    await hrPayrollNotificationService.sendSalaryCreditedNotification({
+      userId: 'staff-u1',
+      employeeCode: 'EMP-1',
+      amount: 30000,
+      monthYear: 'April 2026',
+      reference: 'PEND-1',
+      bankStatus: 'Processing',
+    });
+    expect(await hrPayrollNotificationService.getNotificationsForUser('staff-u1')).toHaveLength(0);
+
+    await hrPayrollNotificationService.sendSalaryCreditedNotification({
+      userId: 'staff-u1',
+      employeeCode: 'EMP-1',
+      amount: 30000,
+      monthYear: 'April 2026',
+      reference: 'UTR-123',
+      bankStatus: 'Verified',
+    });
+    const list = await hrPayrollNotificationService.getNotificationsForUser('staff-u1');
+    expect(list).toHaveLength(1);
+    expect(list[0].type).toBe('salary_credited');
+    expect(list[0].reference).toBe('UTR-123');
   });
 });

@@ -1,5 +1,57 @@
 [
   {
+    "runId": "run-1796623238716",
+    "timestamp": "2026-12-07T06:00:38.716Z",
+    "source": "automated-cli",
+    "total": 72,
+    "passed": 66,
+    "failed": 0,
+    "blocked": 0,
+    "untested": 6,
+    "durationMs": 162682,
+    "suites": {
+      "vitest": {
+        "passed": 42,
+        "failed": 0,
+        "total": 42,
+        "durationMs": 33688
+      },
+      "playwright": {
+        "passed": 24,
+        "failed": 0,
+        "blocked": 0,
+        "total": 24,
+        "durationMs": 128888
+      }
+    }
+  },
+  {
+    "runId": "run-1796622474276",
+    "timestamp": "2026-12-07T05:47:54.276Z",
+    "source": "automated-cli",
+    "total": 72,
+    "passed": 66,
+    "failed": 0,
+    "blocked": 0,
+    "untested": 6,
+    "durationMs": 192230,
+    "suites": {
+      "vitest": {
+        "passed": 42,
+        "failed": 0,
+        "total": 42,
+        "durationMs": 67732
+      },
+      "playwright": {
+        "passed": 24,
+        "failed": 0,
+        "blocked": 0,
+        "total": 24,
+        "durationMs": 124434
+      }
+    }
+  },
+  {
     "runId": "run-1796619376318",
     "timestamp": "2026-12-07T04:56:16.318Z",
     "source": "automated-cli",
@@ -594,58 +646,6 @@
         "blocked": 0,
         "total": 24,
         "durationMs": 211612
-      }
-    }
-  },
-  {
-    "runId": "run-1796119104638",
-    "timestamp": "2026-12-01T09:58:24.638Z",
-    "source": "automated-cli",
-    "total": 47,
-    "passed": 41,
-    "failed": 0,
-    "blocked": 0,
-    "untested": 6,
-    "durationMs": 120150,
-    "suites": {
-      "vitest": {
-        "passed": 17,
-        "failed": 0,
-        "total": 17,
-        "durationMs": 33158
-      },
-      "playwright": {
-        "passed": 24,
-        "failed": 0,
-        "blocked": 0,
-        "total": 24,
-        "durationMs": 86969
-      }
-    }
-  },
-  {
-    "runId": "run-1796116500519",
-    "timestamp": "2026-12-01T09:15:00.519Z",
-    "source": "automated-cli",
-    "total": 47,
-    "passed": 41,
-    "failed": 0,
-    "blocked": 0,
-    "untested": 6,
-    "durationMs": 127568,
-    "suites": {
-      "vitest": {
-        "passed": 17,
-        "failed": 0,
-        "total": 17,
-        "durationMs": 17110
-      },
-      "playwright": {
-        "passed": 24,
-        "failed": 0,
-        "blocked": 0,
-        "total": 24,
-        "durationMs": 110425
       }
     }
   }

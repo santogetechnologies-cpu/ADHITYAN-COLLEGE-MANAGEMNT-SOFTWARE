@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { 
   Users, 
   DollarSign, 
@@ -27,7 +27,10 @@ import { supabase } from '@/lib/supabase';
 import { StaffServiceRecord } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { CorporatePayrollConsole } from '../hr/CorporatePayrollConsole';
-import { corporatePayoutService } from '@/services/corporatePayoutService';
+import { PayrollRulesConfig } from '../hr/PayrollRulesConfig';
+import { StaffAttendanceManager } from '../hr/StaffAttendanceManager';
+import { hrBankVerificationService, type StaffBankVerification } from '@/services/hrBankVerificationService';
+import { hrPayrollNotificationService } from '@/services/hrPayrollNotificationService';
 import { validateServiceRecordInput } from '@/lib/payrollValidation';
 import { StaffLeaveManager } from '../hr/StaffLeaveManager';
 import { toast } from 'sonner';
@@ -35,8 +38,9 @@ import { InstitutionName } from '@/lib/institution';
 
 export default function HRManagerDashboard() {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<'directory' | 'payroll' | 'leaves'>('payroll');
+  const [activeTab, setActiveTab] = useState<'directory' | 'payroll' | 'leaves' | 'attendance'>('payroll');
   const [staffRecords, setStaffRecords] = useState<StaffServiceRecord[]>([]);
+  const [bankVerifications, setBankVerifications] = useState<Record<string, StaffBankVerification>>({});
   const [availableStaffProfiles, setAvailableStaffProfiles] = useState<Array<{ id: string; name: string; email: string; role: string; department?: string }>>([]);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -57,6 +61,8 @@ export default function HRManagerDashboard() {
     bank_name: '',
     bank_account_no: '',
     bank_ifsc: '',
+    account_holder_name: '',
+    bank_verified: false,
     basic_pay: '' as string | number,
     da_pct: 0,
     hra_pct: 0,
@@ -75,14 +81,16 @@ export default function HRManagerDashboard() {
       setLoading(true);
       db.getStaffLeaveApplications().then((ls: any[]) => { const t = new Date().toISOString().slice(0, 10); setLeavesToday(ls.filter((l: any) => l.status === 'Approved' && l.start_date <= t && l.end_date >= t).length); }).catch(() => setLeavesToday(0));
       db.getStaffPayrollRuns().then((r) => setLatestRun(r.find((x) => x.status !== 'Cancelled') ?? null)).catch(() => setLatestRun(null));
-      const [records, profilesRes] = await Promise.all([
+      const [records, profilesRes, verifMap] = await Promise.all([
         db.getStaffServiceRecords(),
         supabase
           .from('profiles')
           .select('id, name, email, role, department')
-          .not('role', 'in', '("student","parent")')
+          .not('role', 'in', '("student","parent")'),
+        hrBankVerificationService.getAll().catch(() => ({})),
       ]);
       setStaffRecords(records || []);
+      setBankVerifications(verifMap || {});
       const staffList = profilesRes.data || [];
       setAvailableStaffProfiles(staffList);
       if (staffList.length > 0) {
@@ -140,8 +148,9 @@ export default function HRManagerDashboard() {
         return;
       }
 
+      const { account_holder_name, bank_verified, ...servicePayload } = newStaff;
       const res = await db.upsertStaffServiceRecord({
-        ...newStaff,
+        ...servicePayload,
         employee_code: newStaff.employee_code.trim(),
         bank_ifsc: newStaff.bank_ifsc ? newStaff.bank_ifsc.trim().toUpperCase() : '',
         pan_number: newStaff.pan_number ? newStaff.pan_number.trim().toUpperCase() : '',
@@ -151,6 +160,31 @@ export default function HRManagerDashboard() {
         other_deductions: Math.max(0, Number(newStaff.other_deductions || 0)),
         user_id: targetUserId
       });
+
+      const profile = availableStaffProfiles.find((p) => p.id === targetUserId);
+      const holderName = (account_holder_name || profile?.name || res.employee_code).trim();
+      const canVerify = Boolean(bank_verified && res.bank_account_no && res.bank_ifsc);
+      const nextVerif = await hrBankVerificationService.upsert({
+        userId: targetUserId,
+        employeeCode: res.employee_code,
+        accountHolderName: holderName,
+        bankName: res.bank_name || undefined,
+        bankAccountNo: res.bank_account_no || undefined,
+        bankIfsc: res.bank_ifsc || undefined,
+        verified: canVerify,
+        method: canVerify ? 'HR Verified (Manual)' : 'Unverified',
+        verifiedBy: canVerify ? (user?.email || 'hr_manager') : undefined,
+        verifiedAt: canVerify ? new Date().toISOString() : undefined,
+      }).catch(() => bankVerifications);
+      setBankVerifications(nextVerif);
+
+      await hrPayrollNotificationService.recordHistoryEvent({
+        category: 'salary_setup',
+        employeeCode: res.employee_code,
+        employeeName: profile?.name || res.designation,
+        summary: `Updated salary setup (Basic ₹${Number(res.basic_pay || 0).toLocaleString('en-IN')}) & bank details`,
+        actorEmail: user?.email || 'hr_manager',
+      }).catch(() => null);
 
       setStaffRecords(prev => [res, ...prev.filter(r => r.user_id !== res.user_id)]);
       toast.success(`Service record saved for ${res.employee_code}`);
@@ -165,6 +199,8 @@ export default function HRManagerDashboard() {
         bank_name: '',
         bank_account_no: '',
         bank_ifsc: '',
+        account_holder_name: '',
+        bank_verified: false,
         basic_pay: '',
         da_pct: 0,
         hra_pct: 0,
@@ -184,6 +220,9 @@ export default function HRManagerDashboard() {
   };
 
   const openEditStaff = (r: StaffServiceRecord) => {
+    const key = r.user_id || r.employee_code;
+    const verif = bankVerifications[key];
+    const profile = availableStaffProfiles.find((p) => p.id === r.user_id);
     setSelectedUserId(r.user_id || '');
     setNewStaff({
       employee_code: r.employee_code || '',
@@ -196,6 +235,8 @@ export default function HRManagerDashboard() {
       bank_name: r.bank_name || '',
       bank_account_no: r.bank_account_no || '',
       bank_ifsc: r.bank_ifsc || '',
+      account_holder_name: verif?.accountHolderName || profile?.name || '',
+      bank_verified: Boolean(verif?.verified),
       basic_pay: String(r.basic_pay ?? ''),
       da_pct: Number(r.da_pct ?? 0),
       hra_pct: Number(r.hra_pct ?? 0),
@@ -208,26 +249,106 @@ export default function HRManagerDashboard() {
     setAddStaffOpen(true);
   };
 
-  const handleVerifyBeneficiary = async (r: StaffServiceRecord) => {
-    if (!r.bank_account_no || !r.bank_ifsc) {
-      toast.error('Add bank account number and IFSC before verifying beneficiary.');
+  const openOnboardForProfile = (p: { id: string; name: string; email: string; role: string; department?: string }) => {
+    const verif = bankVerifications[p.id];
+    setSelectedUserId(p.id);
+    setNewStaff({
+      employee_code: `EMP-${p.id.slice(0, 6).toUpperCase()}`,
+      designation: p.role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      department: p.department || 'Human Resources & Admin',
+      qualification: '',
+      date_of_joining: new Date().toISOString().split('T')[0],
+      pan_number: '',
+      pf_uan_number: '',
+      bank_name: verif?.bankName || '',
+      bank_account_no: verif?.bankAccountNo || '',
+      bank_ifsc: verif?.bankIfsc || '',
+      account_holder_name: verif?.accountHolderName || p.name || '',
+      bank_verified: false,
+      basic_pay: '',
+      da_pct: 0,
+      hra_pct: 0,
+      special_allowance: '',
+      monthly_tds: '',
+      other_deductions: '',
+      epf_opt_out: false,
+      status: 'Active',
+    });
+    setAddStaffOpen(true);
+  };
+
+  const handleToggleBankVerification = async (r: StaffServiceRecord) => {
+    const key = r.user_id || r.employee_code;
+    const current = bankVerifications[key];
+    const effectiveAcc = r.bank_account_no || current?.bankAccountNo || '';
+    const effectiveIfsc = r.bank_ifsc || current?.bankIfsc || '';
+    const effectiveBank = r.bank_name || current?.bankName || '';
+    if (!effectiveAcc || !effectiveIfsc) {
+      toast.error('Add bank account number and IFSC before marking verified.');
       return;
     }
+    const profile = availableStaffProfiles.find((p) => p.id === r.user_id);
+    const nextVerified = !current?.verified;
     try {
-      const profile = availableStaffProfiles.find((p) => p.id === r.user_id);
-      const res = await corporatePayoutService.verifyBeneficiaryBank({
-        serviceRecordId: r.id,
-        employeeName: profile?.name || r.designation || r.employee_code,
+      if (nextVerified && (!r.bank_account_no || !r.bank_ifsc) && current?.bankAccountNo && current?.bankIfsc) {
+        const synced = await db.upsertStaffServiceRecord({
+          ...r,
+          bank_name: effectiveBank,
+          bank_account_no: effectiveAcc,
+          bank_ifsc: effectiveIfsc.toUpperCase(),
+        });
+        setStaffRecords((prev) => [synced, ...prev.filter((x) => x.id !== synced.id)]);
+      }
+
+      const updated = await hrBankVerificationService.upsert({
+        userId: r.user_id || '',
         employeeCode: r.employee_code,
-        bankAccountNumber: r.bank_account_no,
-        bankIfsc: r.bank_ifsc,
+        accountHolderName: current?.accountHolderName || profile?.name || r.designation || r.employee_code,
+        bankName: effectiveBank || undefined,
+        bankAccountNo: effectiveAcc,
+        bankIfsc: effectiveIfsc.toUpperCase(),
+        verified: nextVerified,
+        method: nextVerified ? 'HR Verified (Manual)' : 'Unverified',
+        verifiedBy: nextVerified ? (user?.email || 'hr_manager') : undefined,
+        verifiedAt: nextVerified ? new Date().toISOString() : undefined,
       });
-      toast.success(`Beneficiary verification ${res.accountStatus || res.status}${res.registeredName ? ` (${res.registeredName})` : ''}`);
-      await loadHRData();
+      setBankVerifications(updated);
+
+      await hrPayrollNotificationService.recordHistoryEvent({
+        category: 'bank_verification',
+        employeeCode: r.employee_code,
+        employeeName: profile?.name || r.designation,
+        summary: nextVerified ? `Bank account verified (•••• ${effectiveAcc.slice(-4)})` : 'Bank verification revoked',
+        actorEmail: user?.email || 'hr_manager',
+      }).catch(() => null);
+
+      if (nextVerified && r.user_id) {
+        await hrPayrollNotificationService.pushNotification({
+          id: `bank-${r.user_id}-${Date.now()}`,
+          userId: r.user_id,
+          employeeCode: r.employee_code,
+          type: 'bank_verified',
+          title: 'Bank Account Verified by HR',
+          message: `Your bank account (•••• ${effectiveAcc.slice(-4)}, ${effectiveIfsc.toUpperCase()}) is verified and eligible for salary payouts.`,
+          read: false,
+          createdAt: new Date().toISOString(),
+        }).catch(() => null);
+      }
+
+      toast.success(
+        nextVerified
+          ? `Bank A/C marked HR-Verified for ${r.employee_code}. (Bank API penny-drop pending integration)`
+          : `Bank verification revoked for ${r.employee_code}`
+      );
     } catch (err: any) {
-      toast.error(err?.message || 'Beneficiary bank verification failed.');
+      toast.error(err?.message || 'Failed to update bank verification status.');
     }
   };
+
+  const pendingOnboardingProfiles = useMemo(() => {
+    const onboardedUserIds = new Set(staffRecords.map((r) => r.user_id).filter(Boolean));
+    return availableStaffProfiles.filter((p) => !onboardedUserIds.has(p.id));
+  }, [availableStaffProfiles, staffRecords]);
 
   const filteredStaff = useMemo(() => {
     return staffRecords.filter(r => {
@@ -326,18 +447,22 @@ export default function HRManagerDashboard() {
 
       {/* Main Module Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
-        <TabsList className="bg-white border border-slate-200/80 p-1 rounded-xl mb-4 shadow-2xs">
+        <TabsList className="bg-white border border-slate-200/80 p-1 rounded-xl mb-4 shadow-2xs flex-wrap h-auto">
           <TabsTrigger value="payroll" className="text-xs font-semibold px-4 py-2">
             <DollarSign className="w-3.5 h-3.5 mr-1.5" />
-            Corporate Salary Disbursement
+            Monthly Payroll &amp; Disbursement
+          </TabsTrigger>
+          <TabsTrigger value="attendance" className="text-xs font-semibold px-4 py-2">
+            <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+            Daily Staff Attendance
           </TabsTrigger>
           <TabsTrigger value="leaves" className="text-xs font-semibold px-4 py-2">
             <Calendar className="w-3.5 h-3.5 mr-1.5" />
-            Leave Desk & Substitute Faculty
+            Leave &amp; Deduction Rules
           </TabsTrigger>
           <TabsTrigger value="directory" className="text-xs font-semibold px-4 py-2">
             <Users className="w-3.5 h-3.5 mr-1.5" />
-            Staff Directory & Service Register ({staffRecords.length})
+            Staff Bank &amp; Salary Setup ({staffRecords.length})
           </TabsTrigger>
         </TabsList>
 
@@ -346,13 +471,19 @@ export default function HRManagerDashboard() {
           <CorporatePayrollConsole />
         </TabsContent>
 
-        {/* TAB 2: LEAVE DESK */}
+        {/* TAB 2: DAILY STAFF ATTENDANCE */}
+        <TabsContent value="attendance">
+          <StaffAttendanceManager staffRecords={staffRecords} staffProfiles={availableStaffProfiles} />
+        </TabsContent>
+
+        {/* TAB 3: LEAVE DESK */}
         <TabsContent value="leaves">
           <StaffLeaveManager />
         </TabsContent>
 
-        {/* TAB 3: STAFF DIRECTORY */}
-        <TabsContent value="directory" className="space-y-4">
+        {/* TAB 4: STAFF BANK, SALARY SETUP & PAYROLL RULES */}
+        <TabsContent value="directory" className="space-y-5">
+          <PayrollRulesConfig />
           <Card className="bg-white border-slate-200/80 shadow-2xs">
             <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -425,21 +556,41 @@ export default function HRManagerDashboard() {
                           <div>UAN: {r.pf_uan_number || 'Not Set'}</div>
                         </td>
                         <td className="p-3 text-slate-600 text-[11px]">
-                          {r.bank_account_no ? (
-                            <>
-                              <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                                {r.bank_name || 'Bank'}
-                                {(r as any).bank_verified ? (
-                                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[9px] px-1.5 py-0">Verified</Badge>
-                                ) : (
-                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 text-amber-700 border-amber-300">Unverified</Badge>
+                          {(() => {
+                            const key = r.user_id || r.employee_code;
+                            const verif = bankVerifications[key];
+                            const effectiveAcc = r.bank_account_no || verif?.bankAccountNo || '';
+                            const effectiveIfsc = r.bank_ifsc || verif?.bankIfsc || '';
+                            const effectiveBank = r.bank_name || verif?.bankName || 'Bank';
+                            const isVerified = Boolean(verif?.verified && effectiveAcc && effectiveIfsc);
+                            const isStaffSubmitted = Boolean(verif?.method === 'Pending HR Verification' && effectiveAcc);
+                            return effectiveAcc ? (
+                              <>
+                                <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                                  {effectiveBank}
+                                  {isVerified ? (
+                                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[9px] px-1.5 py-0">
+                                      {verif?.method || 'HR Verified'}
+                                    </Badge>
+                                  ) : isStaffSubmitted ? (
+                                    <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-[9px] px-1.5 py-0">
+                                      Staff Submitted — Verify
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 text-amber-700 border-amber-300">
+                                      Unverified (Ineligible)
+                                    </Badge>
+                                  )}
+                                </div>
+                                {verif?.accountHolderName && (
+                                  <div className="text-[10px] text-slate-600">{verif.accountHolderName}</div>
                                 )}
-                              </div>
-                              <div className="text-[10px] font-mono">•••• {r.bank_account_no.slice(-4)} ({r.bank_ifsc || 'No IFSC'})</div>
-                            </>
-                          ) : (
-                            <span className="text-rose-600 font-semibold">Missing Bank A/C</span>
-                          )}
+                                <div className="text-[10px] font-mono">•••• {effectiveAcc.slice(-4)} ({effectiveIfsc || 'No IFSC'})</div>
+                              </>
+                            ) : (
+                              <span className="text-rose-600 font-semibold">Missing Bank A/C</span>
+                            );
+                          })()}
                         </td>
                         <td className="p-3 text-right font-mono font-bold text-slate-900">
                           ₹ {(r.basic_pay || 0).toLocaleString('en-IN')}
@@ -456,11 +607,25 @@ export default function HRManagerDashboard() {
                           </Badge>
                         </td>
                         <td className="p-3 text-right space-x-1 whitespace-nowrap">
-                          {r.bank_account_no && r.bank_ifsc && !(r as any).bank_verified && (
-                            <Button size="sm" variant="outline" className="h-7 text-[11px] border-emerald-200 text-emerald-700" onClick={() => void handleVerifyBeneficiary(r)}>
-                              Verify Bank A/C
-                            </Button>
-                          )}
+                          {(() => {
+                            const key = r.user_id || r.employee_code;
+                            const verif = bankVerifications[key];
+                            const hasAcc = Boolean((r.bank_account_no || verif?.bankAccountNo) && (r.bank_ifsc || verif?.bankIfsc));
+                            return hasAcc ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className={`h-7 text-[11px] ${
+                                  verif?.verified
+                                    ? 'border-amber-200 text-amber-700'
+                                    : 'border-emerald-200 text-emerald-700'
+                                }`}
+                                onClick={() => void handleToggleBankVerification(r)}
+                              >
+                                {verif?.verified ? 'Revoke Verification' : 'Verify & Sync'}
+                              </Button>
+                            ) : null;
+                          })()}
                           <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => openEditStaff(r)}>
                             Edit Bank &amp; Pay
                           </Button>
@@ -472,6 +637,67 @@ export default function HRManagerDashboard() {
               </div>
             </CardContent>
           </Card>
+
+          {pendingOnboardingProfiles.length > 0 && (
+            <Card className="bg-white border-slate-200/80 shadow-2xs">
+              <CardHeader className="pb-3 border-b border-slate-100">
+                <CardTitle className="text-sm font-bold text-slate-900">
+                  All Teaching &amp; Non-Teaching Staff Pending Salary Setup ({pendingOnboardingProfiles.length})
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-500">
+                  Existing staff accounts without a payroll service record yet. Click Setup Salary &amp; Bank to onboard.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b text-slate-500 uppercase text-[10px] font-bold">
+                    <tr>
+                      <th className="p-3">Staff Member</th>
+                      <th className="p-3">Category / Role</th>
+                      <th className="p-3">Department</th>
+                      <th className="p-3">Staff-Submitted Bank</th>
+                      <th className="p-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pendingOnboardingProfiles.map((p) => {
+                      const isTeaching = p.role === 'teacher' || p.role === 'hod';
+                      const verif = bankVerifications[p.id];
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50/70">
+                          <td className="p-3">
+                            <div className="font-bold text-slate-900">{p.name}</div>
+                            <div className="text-[10px] text-slate-500">{p.email}</div>
+                          </td>
+                          <td className="p-3">
+                            <Badge variant="outline" className="text-[10px] mr-1">
+                              {isTeaching ? 'Teaching' : 'Non-Teaching'}
+                            </Badge>
+                            <span className="text-[11px] text-slate-600">{p.role}</span>
+                          </td>
+                          <td className="p-3 text-slate-600">{p.department || 'General'}</td>
+                          <td className="p-3 text-[11px]">
+                            {verif?.bankAccountNo ? (
+                              <span className="text-blue-700 font-medium">
+                                {verif.bankName} •••• {verif.bankAccountNo.slice(-4)} ({verif.bankIfsc})
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Not submitted</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-right">
+                            <Button size="sm" variant="outline" className="h-7 text-[11px] border-blue-200 text-blue-700" onClick={() => openOnboardForProfile(p)}>
+                              Setup Salary &amp; Bank
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -483,6 +709,9 @@ export default function HRManagerDashboard() {
               <UserPlus className="w-4 h-4 text-primary" />
               <span>Onboard New Staff Member & Service Record</span>
             </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Configure employee code, monthly salary structure, and bank verification details.
+            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSaveStaff} className="space-y-3 pt-2 text-xs">
@@ -615,6 +844,44 @@ export default function HRManagerDashboard() {
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
+                <label className="font-semibold text-slate-700">DA (% of Basic)</label>
+                <Input type="number" min={0} max={200} value={newStaff.da_pct} onChange={(e) => setNewStaff({ ...newStaff, da_pct: Number(e.target.value || 0) })} className="h-8 text-xs font-mono" />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">HRA (% of Basic)</label>
+                <Input type="number" min={0} max={200} value={newStaff.hra_pct} onChange={(e) => setNewStaff({ ...newStaff, hra_pct: Number(e.target.value || 0) })} className="h-8 text-xs font-mono" />
+              </div>
+            </div>
+
+            {(() => {
+              const b = Number(newStaff.basic_pay || 0);
+              const da = Math.round((b * Number(newStaff.da_pct || 0)) / 100);
+              const hra = Math.round((b * Number(newStaff.hra_pct || 0)) / 100);
+              const sp = Number(newStaff.special_allowance || 0);
+              const gross = Math.round(b + da + hra + sp);
+              const ded = Math.round(Number(newStaff.monthly_tds || 0) + Number(newStaff.other_deductions || 0));
+              const net = Math.max(0, gross - ded);
+              return (
+                <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between text-[11px]">
+                  <span>Monthly Gross: <strong className="font-mono text-slate-900">₹{gross.toLocaleString('en-IN')}</strong></span>
+                  <span>Fixed Ded.: <strong className="font-mono text-rose-700">₹{ded.toLocaleString('en-IN')}</strong></span>
+                  <span>Est. Net Pay: <strong className="font-mono text-emerald-700">₹{net.toLocaleString('en-IN')}</strong></span>
+                </div>
+              );
+            })()}
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">Account Holder Name</label>
+                <Input
+                  placeholder="As per bank passbook"
+                  value={newStaff.account_holder_name}
+                  onChange={(e) => setNewStaff({ ...newStaff, account_holder_name: e.target.value })}
+                  className="h-8 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Bank Name</label>
                 <Input
                   value={newStaff.bank_name}
@@ -632,7 +899,28 @@ export default function HRManagerDashboard() {
                   className="h-8 text-xs font-mono"
                 />
               </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700">Bank IFSC Code</label>
+                <Input
+                  placeholder="e.g. SBIN0001234"
+                  value={newStaff.bank_ifsc}
+                  onChange={(e) => setNewStaff({ ...newStaff, bank_ifsc: e.target.value.toUpperCase() })}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
             </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 bg-emerald-50/60 border border-emerald-200 rounded-lg px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newStaff.bank_verified}
+                onChange={(e) => setNewStaff({ ...newStaff, bank_verified: e.target.checked })}
+              />
+              <span>
+                <strong>HR Document-Verified</strong> — Eligible for salary payment (Bank API penny-drop pending integration)
+              </span>
+            </label>
 
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setAddStaffOpen(false)} className="h-8 text-xs">

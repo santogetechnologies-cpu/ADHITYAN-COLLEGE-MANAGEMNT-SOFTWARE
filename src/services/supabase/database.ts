@@ -4532,16 +4532,64 @@ export const db = {
   },
 
   async upsertStaffServiceRecord(record: Partial<T.StaffServiceRecord>): Promise<T.StaffServiceRecord> {
-    if (!record.user_id || !record.employee_code?.trim()) {
+    const cleanCode = record.employee_code?.trim();
+    if (!record.user_id || !cleanCode) {
       throw new Error('Staff user_id and employee_code are required.');
     }
+
+    const { id: recordId, created_at: _createdAt, updated_at: _updatedAt, ...rest } = record;
+    const payload = {
+      ...rest,
+      employee_code: cleanCode,
+      updated_at: new Date().toISOString(),
+    };
+
+    // staff_service_records has UNIQUE(employee_code) and PRIMARY KEY(id), not UNIQUE(user_id).
+    // Resolve existing row by id or user_id instead of using ON CONFLICT(user_id).
+    let targetId = recordId;
+    if (!targetId) {
+      const { data: existingByUser, error: lookupErr } = await supabase
+        .from('staff_service_records')
+        .select('id')
+        .eq('user_id', record.user_id)
+        .maybeSingle();
+      if (lookupErr) {
+        console.error('upsertStaffServiceRecord lookup error:', lookupErr);
+        throw new Error(lookupErr.message || 'Failed to check existing staff service record.');
+      }
+      targetId = existingByUser?.id;
+    }
+
+    if (targetId) {
+      const { data, error } = await supabase
+        .from('staff_service_records')
+        .update(payload)
+        .eq('id', targetId)
+        .select()
+        .single();
+      if (error) {
+        console.error('upsertStaffServiceRecord update error:', error);
+        throw new Error(error.message || 'Failed to update staff service record.');
+      }
+      return data;
+    }
+
+    const { data: existingByCode } = await supabase
+      .from('staff_service_records')
+      .select('id, user_id')
+      .eq('employee_code', cleanCode)
+      .maybeSingle();
+    if (existingByCode && existingByCode.user_id !== record.user_id) {
+      throw new Error(`Employee code "${cleanCode}" is already assigned to another staff member.`);
+    }
+
     const { data, error } = await supabase
       .from('staff_service_records')
-      .upsert(record, { onConflict: 'user_id' })
+      .insert(payload)
       .select()
       .single();
     if (error) {
-      console.error('upsertStaffServiceRecord error:', error);
+      console.error('upsertStaffServiceRecord insert error:', error);
       throw new Error(error.message || 'Failed to save staff service record.');
     }
     return data;

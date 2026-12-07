@@ -1,0 +1,347 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, Building2, Calendar, CheckCircle2, CreditCard, FileText, Loader2, Send } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
+import { corporatePayoutService, maskAccountNumber, type CorporateTransferRecord } from '@/services/corporatePayoutService';
+import { hrBankVerificationService, type StaffBankVerification } from '@/services/hrBankVerificationService';
+import { hrPayrollNotificationService, type StaffPortalNotification } from '@/services/hrPayrollNotificationService';
+import { db } from '@/services/supabase/database';
+import type { StaffLeaveApplication, StaffPayrollItem } from '@/types/database.types';
+import { toast } from 'sonner';
+
+const inr = (n: number | null | undefined) => `₹${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
+
+export function StaffPayrollSelfService() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [savingBank, setSavingBank] = useState(false);
+  const [submittingLeave, setSubmittingLeave] = useState(false);
+
+  const [notifications, setNotifications] = useState<StaffPortalNotification[]>([]);
+  const [bankVerif, setBankVerif] = useState<StaffBankVerification | null>(null);
+  const [myLeaves, setMyLeaves] = useState<StaffLeaveApplication[]>([]);
+  const [myTransfers, setMyTransfers] = useState<CorporateTransferRecord[]>([]);
+  const [myPayslips, setMyPayslips] = useState<StaffPayrollItem[]>([]);
+
+  const [bankForm, setBankForm] = useState({
+    accountHolderName: user?.name || '',
+    bankName: '',
+    bankAccountNo: '',
+    bankIfsc: '',
+  });
+
+  const [leaveForm, setLeaveForm] = useState({
+    leave_type: 'Casual Leave (CL)',
+    start_date: new Date().toISOString().slice(0, 10),
+    end_date: new Date().toISOString().slice(0, 10),
+    reason: '',
+  });
+
+  const loadSelfService = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      setLoading(true);
+      const [notifs, verifs, leaves, transfers, srRes, slipsRes] = await Promise.all([
+        hrPayrollNotificationService.getNotificationsForUser(user.id).catch(() => []),
+        hrBankVerificationService.getAll().catch(() => ({})),
+        db.getStaffLeaveApplications().catch(() => []),
+        corporatePayoutService.getTransferRecords().catch(() => []),
+        supabase.from('staff_service_records').select('*').eq('user_id', user.id).maybeSingle(),
+        supabase.from('staff_payroll_items').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(24),
+      ]);
+
+      setNotifications(notifs);
+      const sr = srRes.data as any;
+      const v = verifs[user.id] || (sr?.employee_code ? verifs[sr.employee_code] : null) || null;
+      setBankVerif(v);
+      setBankForm({
+        accountHolderName: v?.accountHolderName || user.name || '',
+        bankName: v?.bankName || sr?.bank_name || '',
+        bankAccountNo: v?.bankAccountNo || sr?.bank_account_no || '',
+        bankIfsc: v?.bankIfsc || sr?.bank_ifsc || '',
+      });
+      setMyLeaves((leaves || []).filter((l: StaffLeaveApplication) => l.user_id === user.id));
+      setMyTransfers((transfers || []).filter((t) => t.userId === user.id));
+      setMyPayslips((slipsRes.data as StaffPayrollItem[]) || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, user?.name]);
+
+  useEffect(() => {
+    void loadSelfService();
+  }, [loadSelfService]);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleOpen = async () => {
+    setOpen(true);
+    await loadSelfService();
+    if (user?.id && unreadCount > 0) {
+      await hrPayrollNotificationService.markAllRead(user.id).catch(() => null);
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    }
+  };
+
+  const handleSubmitBank = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.id) return;
+    const ifsc = bankForm.bankIfsc.trim().toUpperCase();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
+      toast.error('Enter a valid 11-character IFSC code (e.g. SBIN0001234).');
+      return;
+    }
+    if (bankForm.bankAccountNo.trim().length < 6) {
+      toast.error('Enter a valid bank account number.');
+      return;
+    }
+    try {
+      setSavingBank(true);
+      await hrBankVerificationService.upsert({
+        userId: user.id,
+        employeeCode: bankVerif?.employeeCode || `EMP-${user.id.slice(0, 6).toUpperCase()}`,
+        accountHolderName: bankForm.accountHolderName.trim() || user.name || 'Staff Member',
+        bankName: bankForm.bankName.trim(),
+        bankAccountNo: bankForm.bankAccountNo.trim(),
+        bankIfsc: ifsc,
+        verified: false,
+        method: 'Pending HR Verification',
+        submittedByStaff: true,
+        submittedAt: new Date().toISOString(),
+      });
+      toast.success('Bank details submitted to HR for verification.');
+      await loadSelfService();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to submit bank details.');
+    } finally {
+      setSavingBank(false);
+    }
+  };
+
+  const handleSubmitLeave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.id) return;
+    const start = new Date(leaveForm.start_date);
+    const end = new Date(leaveForm.end_date);
+    const diff = Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    try {
+      setSubmittingLeave(true);
+      await db.createStaffLeaveApplication({
+        user_id: user.id,
+        staff_name: user.name || user.email || 'Staff Member',
+        department: (user as any).department || 'General',
+        leave_type: leaveForm.leave_type,
+        start_date: leaveForm.start_date,
+        end_date: leaveForm.end_date,
+        total_days: diff,
+        reason: leaveForm.reason.trim(),
+        status: 'Pending_HOD',
+      });
+      toast.success('Leave request submitted to HR.');
+      setLeaveForm((prev) => ({ ...prev, reason: '' }));
+      await loadSelfService();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to submit leave request.');
+    } finally {
+      setSubmittingLeave(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-end gap-2">
+        <Button size="sm" variant="outline" onClick={() => void handleOpen()} className="h-8 text-xs gap-1.5">
+          <CreditCard className="w-3.5 h-3.5 text-[#1D61E7]" />
+          <span>My Payroll, Bank &amp; Leave</span>
+          {unreadCount > 0 && (
+            <Badge className="bg-emerald-600 text-white text-[10px] px-1.5 py-0 ml-1">
+              {unreadCount} new
+            </Badge>
+          )}
+        </Button>
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-[#1D61E7]" />
+              Staff Payroll, Bank Verification &amp; Leave Self-Service
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Submit bank details for HR verification, request leave, and view salary credited notifications &amp; payslips.
+            </DialogDescription>
+          </DialogHeader>
+
+          {loading ? (
+            <div className="p-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading your payroll details...
+            </div>
+          ) : (
+            <Tabs defaultValue="notifications" className="space-y-4">
+              <TabsList className="grid w-full grid-cols-4 h-9">
+                <TabsTrigger value="notifications" className="text-xs">
+                  <Bell className="w-3.5 h-3.5 mr-1" /> Alerts ({notifications.length})
+                </TabsTrigger>
+                <TabsTrigger value="bank" className="text-xs">
+                  <CreditCard className="w-3.5 h-3.5 mr-1" /> Bank Details
+                </TabsTrigger>
+                <TabsTrigger value="leave" className="text-xs">
+                  <Calendar className="w-3.5 h-3.5 mr-1" /> Leave ({myLeaves.length})
+                </TabsTrigger>
+                <TabsTrigger value="payslips" className="text-xs">
+                  <FileText className="w-3.5 h-3.5 mr-1" /> Salary History
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="notifications" className="space-y-2">
+                {notifications.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-6 text-center">No salary or verification notifications yet.</p>
+                ) : (
+                  notifications.map((n) => (
+                    <div key={n.id} className="rounded-lg border p-3 text-xs bg-emerald-50/40 border-emerald-200 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> {n.title}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500">{new Date(n.createdAt).toLocaleString()}</span>
+                      </div>
+                      <p className="text-slate-700">{n.message}</p>
+                    </div>
+                  ))
+                )}
+              </TabsContent>
+
+              <TabsContent value="bank" className="space-y-3">
+                <div className="flex items-center justify-between rounded-lg border bg-slate-50 px-3 py-2 text-xs">
+                  <span>Current Verification Status:</span>
+                  <Badge className={bankVerif?.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}>
+                    {bankVerif?.method || 'Unverified'}
+                  </Badge>
+                </div>
+                <form onSubmit={handleSubmitBank} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Account Holder Name</Label>
+                    <Input required value={bankForm.accountHolderName} onChange={(e) => setBankForm({ ...bankForm, accountHolderName: e.target.value })} className="h-8 text-xs" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Bank Name</Label>
+                    <Input required value={bankForm.bankName} onChange={(e) => setBankForm({ ...bankForm, bankName: e.target.value })} className="h-8 text-xs" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Bank Account Number</Label>
+                    <Input required value={bankForm.bankAccountNo} onChange={(e) => setBankForm({ ...bankForm, bankAccountNo: e.target.value })} className="h-8 text-xs font-mono" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">IFSC Code</Label>
+                    <Input required value={bankForm.bankIfsc} onChange={(e) => setBankForm({ ...bankForm, bankIfsc: e.target.value.toUpperCase() })} className="h-8 text-xs font-mono" />
+                  </div>
+                  <div className="sm:col-span-2 flex justify-end">
+                    <Button type="submit" size="sm" disabled={savingBank} className="h-8 text-xs bg-[#1D61E7] text-white">
+                      <Send className="w-3.5 h-3.5 mr-1.5" /> {savingBank ? 'Submitting...' : 'Submit Bank Details to HR'}
+                    </Button>
+                  </div>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="leave" className="space-y-4">
+                <form onSubmit={handleSubmitLeave} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs border rounded-xl p-3 bg-slate-50/50">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Leave Type</Label>
+                    <select
+                      value={leaveForm.leave_type}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, leave_type: e.target.value })}
+                      className="w-full h-8 px-2 text-xs border rounded-lg bg-white"
+                    >
+                      <option value="Casual Leave (CL)">Casual Leave (CL)</option>
+                      <option value="Medical Leave (ML)">Medical Leave (ML)</option>
+                      <option value="Earned Leave (EL)">Earned Leave (EL)</option>
+                      <option value="On Duty (OD)">On Duty (OD)</option>
+                      <option value="Loss of Pay (LOP)">Loss of Pay (LOP)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Start Date</Label>
+                    <Input type="date" required value={leaveForm.start_date} onChange={(e) => setLeaveForm({ ...leaveForm, start_date: e.target.value })} className="h-8 text-xs bg-white" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">End Date</Label>
+                    <Input type="date" required value={leaveForm.end_date} onChange={(e) => setLeaveForm({ ...leaveForm, end_date: e.target.value })} className="h-8 text-xs bg-white" />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1">
+                    <Label className="text-xs">Reason</Label>
+                    <Input required placeholder="Enter leave reason..." value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} className="h-8 text-xs bg-white" />
+                  </div>
+                  <div className="flex items-end">
+                    <Button type="submit" size="sm" disabled={submittingLeave} className="w-full h-8 text-xs bg-[#1D61E7] text-white">
+                      {submittingLeave ? 'Sending...' : 'Request Leave'}
+                    </Button>
+                  </div>
+                </form>
+
+                <div className="max-h-48 overflow-y-auto border rounded-lg">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-50 border-b text-[10px] uppercase text-slate-500">
+                      <tr>
+                        <th className="p-2 text-left">Type</th>
+                        <th className="p-2 text-left">Dates</th>
+                        <th className="p-2 text-left">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {myLeaves.map((l) => (
+                        <tr key={l.id}>
+                          <td className="p-2 font-medium">{l.leave_type}</td>
+                          <td className="p-2 font-mono text-[11px]">{l.start_date} to {l.end_date} ({l.total_days}d)</td>
+                          <td className="p-2"><Badge variant="outline" className="text-[10px]">{l.status}</Badge></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="payslips" className="space-y-3">
+                {myTransfers.length === 0 && myPayslips.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-6 text-center">No salary payments recorded for your account yet.</p>
+                ) : (
+                  <div className="overflow-x-auto border rounded-lg">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 border-b text-[10px] uppercase text-slate-500">
+                        <tr>
+                          <th className="p-2 text-left">Month</th>
+                          <th className="p-2 text-left">Bank A/C</th>
+                          <th className="p-2 text-right">Amount</th>
+                          <th className="p-2 text-left">Status</th>
+                          <th className="p-2 text-left">Reference</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {myTransfers.map((t) => (
+                          <tr key={t.id}>
+                            <td className="p-2 font-medium">{t.monthYear}</td>
+                            <td className="p-2 font-mono text-[11px]">{maskAccountNumber(t.bankAccountMasked)}</td>
+                            <td className="p-2 text-right font-mono font-bold text-emerald-700">{inr(t.amount)}</td>
+                            <td className="p-2"><Badge className="text-[10px]">{t.bankStatus}</Badge></td>
+                            <td className="p-2 font-mono text-[10px]">{t.utr || t.payoutId}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

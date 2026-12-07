@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { hrPayrollFundService, type HRFundLedger } from '@/services/hrPayrollFundService';
+import { hrPayrollFundService, type HRFundLedger, type HRPayrollRequirement } from '@/services/hrPayrollFundService';
 import { corporatePayoutService, type CorporateTransferRecord, type PayoutGatewayStatus } from '@/services/corporatePayoutService';
 import { CorporateTreasuryPanel } from '@/components/finance/CorporateTreasuryPanel';
 import type { StaffPayrollRun } from '@/types/database.types';
@@ -79,6 +79,7 @@ export default function FinanceManagerDashboard() {
   const [students, setStudents] = useState<Profile[]>([]);
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
   const [hrFundLedger, setHrFundLedger] = useState<HRFundLedger | null>(null);
+  const [hrRequirements, setHrRequirements] = useState<HRPayrollRequirement[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<StaffPayrollRun[]>([]);
   const [corporateTransfers, setCorporateTransfers] = useState<CorporateTransferRecord[]>([]);
   const [gatewayStatus, setGatewayStatus] = useState<PayoutGatewayStatus>({ configured: false, provider: null, accountMasked: null });
@@ -146,7 +147,7 @@ export default function FinanceManagerDashboard() {
 
   const loadFinanceData = useCallback(async () => {
     try {
-      const [fees, txs, studentList, rcpts, ledger, runs, transfers, gw] = await Promise.all([
+      const [fees, txs, studentList, rcpts, ledger, runs, transfers, gw, reqs] = await Promise.all([
         db.getStudentFees(),
         db.getFinanceTransactions(),
         db.getAllStudents(),
@@ -155,6 +156,7 @@ export default function FinanceManagerDashboard() {
         db.getStaffPayrollRuns().catch(() => []),
         corporatePayoutService.getTransferRecords().catch(() => []),
         corporatePayoutService.checkGatewayStatus(),
+        hrPayrollFundService.getPayrollRequirements().catch(() => []),
       ]);
       setStudentFees(fees || []);
       setTransactions(txs || []);
@@ -164,6 +166,7 @@ export default function FinanceManagerDashboard() {
       setPayrollRuns(runs || []);
       setCorporateTransfers(transfers || []);
       setGatewayStatus(gw);
+      setHrRequirements(reqs || []);
     } catch (err) {
       console.error('Failed to load finance data:', err);
     } finally {
@@ -440,6 +443,29 @@ export default function FinanceManagerDashboard() {
     }
   };
 
+  const openAllocateDialog = (suggestedAmount?: number, suggestedRef?: string) => {
+    const submittedReq = hrRequirements.find((r) => r.status === 'Submitted');
+    const approvedTotal = payrollRuns
+      .filter((r) => r.status === 'Approved')
+      .reduce((s, r) => s + Number(r.total_net_disbursed || 0), 0);
+    const reqAmount = submittedReq?.totalRequired ?? approvedTotal;
+    const autoAmount =
+      suggestedAmount ??
+      Math.max(0, Math.round((reqAmount - (hrFundLedger?.availableBalance ?? 0)) * 100) / 100);
+    setAllocForm({
+      amount: autoAmount > 0 ? String(autoAmount) : reqAmount > 0 ? String(reqAmount) : '',
+      reference:
+        suggestedRef ||
+        `FIN-HR-${submittedReq?.monthIso || new Date().toISOString().slice(0, 7)}`,
+      remarks: submittedReq
+        ? `HR Submitted Payroll Requirement for ${submittedReq.monthYear} (${submittedReq.employeeCount} staff: ₹${submittedReq.totalRequired.toLocaleString('en-IN')})`
+        : approvedTotal > 0
+        ? `Approved HR Payroll Funding (₹${approvedTotal.toLocaleString('en-IN')})`
+        : '',
+    });
+    setAllocateFundsOpen(true);
+  };
+
   // Handle Disburse Payroll
   const handleAllocateHRFunds = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -454,12 +480,23 @@ export default function FinanceManagerDashboard() {
         actorRole: currentUser?.role,
       });
       setHrFundLedger(updated);
-      toast.success(`Allocated ₹${Number(allocForm.amount || 0).toLocaleString('en-IN')} to HR Payroll Operations A/C`);
+      const submittedReq = hrRequirements.find((r) => r.status === 'Submitted');
+      if (submittedReq) {
+        await hrPayrollFundService.markRequirementFunded(submittedReq.monthIso, allocForm.reference).catch(() => null);
+      }
+      toast({
+        title: 'Funds Allocated',
+        description: `Allocated ₹${Number(allocForm.amount || 0).toLocaleString('en-IN')} to HR Payroll Operations A/C`,
+      });
       setAllocateFundsOpen(false);
       setAllocForm({ amount: '', reference: '', remarks: '' });
       await loadFinanceData();
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to allocate HR payroll funds');
+      toast({
+        title: 'Fund Allocation Failed',
+        description: err?.message || 'Failed to allocate HR payroll funds',
+        variant: 'destructive',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -1186,7 +1223,7 @@ export default function FinanceManagerDashboard() {
           payrollRuns={payrollRuns}
           transfers={corporateTransfers}
           gatewayStatus={gatewayStatus}
-          onOpenAllocate={() => setAllocateFundsOpen(true)}
+          onOpenAllocate={openAllocateDialog}
           onRefresh={() => void loadFinanceData()}
         />
       )}
@@ -1540,12 +1577,43 @@ export default function FinanceManagerDashboard() {
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <Wallet className="w-5 h-5 text-indigo-600" />
-              Allocate Funds to HR Payroll A/C
+              Transfer Funds: Institution A/C → HR Payroll A/C
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Transfer budget from Institution Finance to {hrFundLedger?.accountName || 'HR Payroll Operations A/C'} ({hrFundLedger?.accountNumber || 'HR-PAY-001'}).
+              Transfer exact approved payroll funds from Institution Bank Account to {hrFundLedger?.accountName || 'HR Payroll Operations A/C'} ({hrFundLedger?.accountNumber || 'HR-PAY-001'}).
             </DialogDescription>
           </DialogHeader>
+          {(() => {
+            const submittedReq = hrRequirements.find((r) => r.status === 'Submitted');
+            const approvedRuns = payrollRuns.filter((r) => r.status === 'Approved');
+            const approvedTotal = submittedReq?.totalRequired ?? approvedRuns.reduce((s, r) => s + Number(r.total_net_disbursed || 0), 0);
+            const shortfall = Math.max(0, Math.round((approvedTotal - (hrFundLedger?.availableBalance ?? 0)) * 100) / 100);
+            if (!submittedReq && approvedRuns.length === 0) return null;
+            return (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-xs space-y-1">
+                <div className="flex items-center justify-between font-semibold text-indigo-950">
+                  <span>
+                    {submittedReq
+                      ? `HR Submitted Requirement (${submittedReq.monthYear} · ${submittedReq.employeeCount} staff)`
+                      : `HR Approved Payroll Requirement (${approvedRuns.length} run)`}
+                  </span>
+                  <span className="font-mono">₹{approvedTotal.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-indigo-800">
+                  <span>Current HR A/C Balance: ₹{(hrFundLedger?.availableBalance ?? 0).toLocaleString('en-IN')}</span>
+                  {shortfall > 0 && (
+                    <button
+                      type="button"
+                      className="underline font-semibold text-indigo-700"
+                      onClick={() => setAllocForm((p) => ({ ...p, amount: String(shortfall) }))}
+                    >
+                      Fill Shortfall (₹{shortfall.toLocaleString('en-IN')})
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           <form onSubmit={handleAllocateHRFunds} className="space-y-3 text-xs">
             <div className="space-y-1">
               <Label>Allocation Amount (₹) *</Label>

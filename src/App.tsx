@@ -75,6 +75,7 @@ const TransportAdminDesk = lazy(() => import('@/components/transport/TransportAd
 const SuperAdminControlCenter = lazy(() => import('@/components/admin/superAdmin/SuperAdminControlCenter'));
 const QATestingCenter = lazy(() => import('@/pages/admin/QATestingCenter'));
 const AccountProvisioningWorkspace = lazy(() => import('@/components/admin/accountProvisioning/AccountProvisioningWorkspace'));
+const SalaryPaymentPage = lazy(() => import('@/pages/hr/SalaryPaymentPage'));
 
 
 function TransportRouteSwitch() {
@@ -352,6 +353,14 @@ const App = () => (
                   element={
                     <ProtectedRoute allowedRoles={['finance_manager', 'accountant', 'admin', 'principal']}>
                       <FinanceManagerDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/hr/salary-payment"
+                  element={
+                    <ProtectedRoute allowedRoles={['hr_manager', 'finance_manager', 'admin', 'principal']}>
+                      <SalaryPaymentPage />
                     </ProtectedRoute>
                   }
                 />

@@ -3,6 +3,7 @@ import { superAdminService } from '@/services/superAdminService';
 import { RoleCustomConfig } from '@/types/superAdmin.types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Shield } from 'lucide-react';
+import { StaffPayrollSelfService } from '@/components/hr/StaffPayrollSelfService';
 
 interface DynamicRoleDashboardProps {
   role: string;
@@ -63,9 +64,12 @@ export function DynamicRoleDashboard({ role, defaultDashboardComponent }: Dynami
     );
   }
 
+  const isStaffPortal = Boolean(role && !['student', 'parent', 'admin', 'super_admin'].includes(role));
+
   // Primary Role Workspace View (Widgets section completely removed)
   return (
     <div>
+      {isStaffPortal && <StaffPayrollSelfService />}
       {defaultDashboardComponent}
     </div>
   );

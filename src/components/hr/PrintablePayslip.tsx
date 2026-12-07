@@ -51,6 +51,8 @@ export function PrintablePayslip({
     window.print();
   };
 
+  if (!item) return null;
+
   const amountInWords = numberToWordsINR(item.net_salary || 0);
 
   return (

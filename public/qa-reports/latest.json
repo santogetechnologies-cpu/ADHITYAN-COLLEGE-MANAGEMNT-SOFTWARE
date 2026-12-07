@@ -1,31 +1,31 @@
 {
-  "generatedAt": "2026-12-07T04:56:16.318Z",
+  "generatedAt": "2026-12-07T06:00:38.716Z",
   "environment": {
     "isolationMode": "Isolated Test Accounts & Mocked Backend (Zero Production Writes)"
   },
   "summary": {
-    "runId": "run-1796619376318",
-    "timestamp": "2026-12-07T04:56:16.318Z",
+    "runId": "run-1796623238716",
+    "timestamp": "2026-12-07T06:00:38.716Z",
     "source": "automated-cli",
     "total": 72,
     "passed": 66,
     "failed": 0,
     "blocked": 0,
     "untested": 6,
-    "durationMs": 75612,
+    "durationMs": 162682,
     "suites": {
       "vitest": {
         "passed": 42,
         "failed": 0,
         "total": 42,
-        "durationMs": 13660
+        "durationMs": 33688
       },
       "playwright": {
         "passed": 24,
         "failed": 0,
         "blocked": 0,
         "total": 24,
-        "durationMs": 61944
+        "durationMs": 128888
       }
     }
   },
@@ -38,11 +38,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 4,
+      "durationMs": 10,
       "affectedFiles": [
         "src/test/admissionConfigHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-admissionConfigHelpers-test-ts-resolves-course-fee-rule-by-cours",
@@ -52,11 +52,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 5,
       "affectedFiles": [
         "src/test/admissionConfigHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-admissionConfigHelpers-test-ts-validates-qualifying-aggregate-pe",
@@ -66,11 +66,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 4,
       "affectedFiles": [
         "src/test/admissionConfigHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-admissionConfigHelpers-test-ts-builds-Student-ID-using-configure",
@@ -84,7 +84,7 @@
       "affectedFiles": [
         "src/test/admissionConfigHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-admissionConfigHelpers-test-ts-auto-calculates-exact-Admin-confi",
@@ -98,7 +98,7 @@
       "affectedFiles": [
         "src/test/admissionConfigHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-admissionConfigHelpers-test-ts-evaluates-Entrance-Test-Pass-Fail",
@@ -112,7 +112,7 @@
       "affectedFiles": [
         "src/test/admissionConfigHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-controlCenterEnforcement-test-ts-blocks-non-admin-routes-when-ma",
@@ -122,11 +122,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 7,
+      "durationMs": 16,
       "affectedFiles": [
         "src/test/controlCenterEnforcement.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-controlCenterEnforcement-test-ts-blocks-disabled-modules-and-all",
@@ -136,11 +136,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 4,
+      "durationMs": 9,
       "affectedFiles": [
         "src/test/controlCenterEnforcement.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-controlCenterEnforcement-test-ts-blocks-restricted-roles-and-dis",
@@ -150,11 +150,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 7,
       "affectedFiles": [
         "src/test/controlCenterEnforcement.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-controlCenterEnforcement-test-ts-enforces-CRUD-permissions-from-",
@@ -164,11 +164,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 6,
       "affectedFiles": [
         "src/test/controlCenterEnforcement.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-controlCenterEnforcement-test-ts-validates-mandatory-core-module",
@@ -178,11 +178,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 14,
+      "durationMs": 27,
       "affectedFiles": [
         "src/test/controlCenterEnforcement.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-imageCompression-test-ts-identifies-compressible-raster-image-ty",
@@ -192,11 +192,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 3,
+      "durationMs": 2,
       "affectedFiles": [
         "src/test/imageCompression.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-imageCompression-test-ts-returns-non-image-and-small-files-uncha",
@@ -206,11 +206,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 3,
+      "durationMs": 8,
       "affectedFiles": [
         "src/test/imageCompression.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-importValidation-test-ts-normalizes-headers-consistently",
@@ -220,11 +220,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 5,
       "affectedFiles": [
         "src/test/importValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-importValidation-test-ts-detects-missing-mandatory-columns-using",
@@ -234,11 +234,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 6,
       "affectedFiles": [
         "src/test/importValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-importValidation-test-ts-returns-empty-array-when-all-mandatory-",
@@ -248,11 +248,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 0,
+      "durationMs": 2,
       "affectedFiles": [
         "src/test/importValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-importValidation-test-ts-detects-duplicate-field-values-across-r",
@@ -262,11 +262,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 4,
       "affectedFiles": [
         "src/test/importValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-naacValidation-test-ts-returns-zero-issues-when-metric-has-acade",
@@ -276,11 +276,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 3,
+      "durationMs": 12,
       "affectedFiles": [
         "src/test/naacValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-naacValidation-test-ts-flags-missing-academic-year-missing-evide",
@@ -290,11 +290,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 5,
       "affectedFiles": [
         "src/test/naacValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-naacValidation-test-ts-detects-duplicate-evidence-files-and-orph",
@@ -304,11 +304,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 6,
       "affectedFiles": [
         "src/test/naacValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-numericInputs-test-tsx-starts-empty-no-default-0-allows-free-typ",
@@ -318,11 +318,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 60,
+      "durationMs": 177,
       "affectedFiles": [
         "src/test/numericInputs.test.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-numericInputs-test-tsx-applies-spinner-hiding-classes-and-blurs-",
@@ -332,11 +332,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 9,
+      "durationMs": 34,
       "affectedFiles": [
         "src/test/numericInputs.test.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-validates-statutory-payroll-rules-stri",
@@ -346,11 +346,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 3,
+      "durationMs": 5,
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-validates-staff-service-record-salary-",
@@ -360,11 +360,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 19,
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-prevents-duplicate-or-short-bank-disbu",
@@ -378,7 +378,7 @@
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-detects-unbalanced-totals-duplicate-em",
@@ -388,11 +388,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 9,
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-computes-HR-fund-balances-and-enforces",
@@ -402,11 +402,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 8,
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-groups-payroll-items-by-identical-sala",
@@ -416,11 +416,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 125,
+      "durationMs": 451,
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-payrollValidation-test-ts-prevents-duplicate-corporate-payouts-a",
@@ -430,11 +430,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 17,
+      "durationMs": 12,
       "affectedFiles": [
         "src/test/payrollValidation.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-promotionHelpers-test-ts-promotes-non-final-semester-students-wi",
@@ -444,11 +444,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 9,
       "affectedFiles": [
         "src/test/promotionHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-promotionHelpers-test-ts-allows-graduation-ONLY-at-the-final-sem",
@@ -458,11 +458,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 0,
+      "durationMs": 3,
       "affectedFiles": [
         "src/test/promotionHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-promotionHelpers-test-ts-supports-4-semester-and-8-semester-cour",
@@ -472,11 +472,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 0,
+      "durationMs": 2,
       "affectedFiles": [
         "src/test/promotionHelpers.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-qaCenterComponent-test-tsx-renders-live-QA-Dashboard-KPIs-and-ne",
@@ -486,11 +486,11 @@
       "discipline": "UI",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 279,
+      "durationMs": 728,
       "affectedFiles": [
         "src/test/qaCenterComponent.test.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-qaRolesAndRoutes-test-ts-defines-all-20-canonical-ERP-roles-with",
@@ -500,11 +500,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 6,
+      "durationMs": 7,
       "affectedFiles": [
         "src/test/qaRolesAndRoutes.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-qaRolesAndRoutes-test-ts-includes-QA-Testing-Centre-in-the-Admin",
@@ -514,11 +514,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 2,
       "affectedFiles": [
         "src/test/qaRolesAndRoutes.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-qaRolesAndRoutes-test-ts-covers-every-major-ERP-module-and-never",
@@ -528,11 +528,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 2,
       "affectedFiles": [
         "src/test/qaRolesAndRoutes.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-studentLeaveCard-test-tsx-hides-the-leave-form-by-default-opens-",
@@ -542,11 +542,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 459,
+      "durationMs": 908,
       "affectedFiles": [
         "src/test/studentLeaveCard.test.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-teacherExamSubjectMapping-test-tsx-displays-Admin-scheduled-exam",
@@ -556,11 +556,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 883,
+      "durationMs": 1802,
       "affectedFiles": [
         "src/test/teacherExamSubjectMapping.test.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-parses-department-year-and-semest",
@@ -570,11 +570,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 3,
+      "durationMs": 18,
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-formats-cohort-labels-with-semest",
@@ -584,11 +584,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 6,
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-matches-students-strictly-by-depa",
@@ -598,11 +598,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 2,
+      "durationMs": 3,
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "vitest-src-test-teachingUpdateMatching-test-ts-matches-relevant-updates-for-teac",
@@ -612,11 +612,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Vitest/RTL)",
       "status": "Passed",
-      "durationMs": 1,
+      "durationMs": 4,
       "affectedFiles": [
         "src/test/teachingUpdateMatching.test.ts"
       ],
-      "lastRunAt": "2026-12-07T04:55:14.367Z"
+      "lastRunAt": "2026-12-07T05:58:29.727Z"
     },
     {
       "id": "pw-sec-anon-qa",
@@ -626,12 +626,12 @@
       "discipline": "Security",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1208,
+      "durationMs": 3421,
       "affectedFiles": [
         "src/App.tsx",
         "src/components/guards/ProtectedRoute.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-sec-student-qa",
@@ -641,11 +641,11 @@
       "discipline": "Security",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1769,
+      "durationMs": 3019,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-admin",
@@ -655,11 +655,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1891,
+      "durationMs": 4011,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-principal",
@@ -669,11 +669,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1724,
+      "durationMs": 2341,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-naac_coordinator",
@@ -683,11 +683,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1414,
+      "durationMs": 2129,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-hod",
@@ -697,11 +697,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1452,
+      "durationMs": 2005,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-teacher",
@@ -711,11 +711,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1504,
+      "durationMs": 1980,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-coe",
@@ -725,11 +725,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1550,
+      "durationMs": 1930,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-student",
@@ -739,11 +739,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1755,
+      "durationMs": 2256,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-parent",
@@ -753,11 +753,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1583,
+      "durationMs": 2394,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-finance_manager",
@@ -767,11 +767,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1490,
+      "durationMs": 1612,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-accountant",
@@ -781,11 +781,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1441,
+      "durationMs": 1611,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-financier",
@@ -795,11 +795,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1595,
+      "durationMs": 1748,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-store_manager",
@@ -809,11 +809,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1359,
+      "durationMs": 1457,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-storekeeper",
@@ -823,11 +823,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1375,
+      "durationMs": 1433,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-transport_driver",
@@ -837,11 +837,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1383,
+      "durationMs": 1345,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-driver",
@@ -851,11 +851,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1384,
+      "durationMs": 1413,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-receptionist",
@@ -865,11 +865,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1487,
+      "durationMs": 1409,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-hr_manager",
@@ -879,11 +879,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1826,
+      "durationMs": 1420,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-librarian",
@@ -893,11 +893,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1394,
+      "durationMs": 2566,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-hostel_warden",
@@ -907,11 +907,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2592,
+      "durationMs": 1407,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-role-placement_officer",
@@ -921,11 +921,11 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1846,
+      "durationMs": 1381,
       "affectedFiles": [
         "src/App.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-func-qa-centre",
@@ -935,11 +935,11 @@
       "discipline": "Functional",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 2238,
+      "durationMs": 1510,
       "affectedFiles": [
         "src/pages/admin/QATestingCenter.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     },
     {
       "id": "pw-ui-numeric-inputs",
@@ -949,12 +949,12 @@
       "discipline": "UI",
       "executionType": "Automated (Playwright)",
       "status": "Passed",
-      "durationMs": 1688,
+      "durationMs": 2012,
       "affectedFiles": [
         "src/index.css",
         "src/components/ui/input.tsx"
       ],
-      "lastRunAt": "2026-12-07T04:55:36.381Z"
+      "lastRunAt": "2026-12-07T05:59:42.759Z"
     }
   ]
 }

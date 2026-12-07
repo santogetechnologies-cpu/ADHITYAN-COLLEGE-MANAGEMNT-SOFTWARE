@@ -1,8 +1,25 @@
 import { supabase } from '@/lib/supabase';
+import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
 import type { StaffPayrollItem, StaffPayrollRun } from '@/types/database.types';
 
 const sb = supabase as any;
 const LEDGER_SETTING_KEY = 'hr_payroll_fund_ledger';
+const LOCAL_LEDGER_KEY = 'adhityan_hr_payroll_fund_ledger_v1';
+const REQ_SETTING_KEY = 'hr_payroll_fund_requirements';
+const LOCAL_REQ_KEY = 'adhityan_hr_payroll_fund_requirements_v1';
+
+export interface HRPayrollRequirement {
+  id: string;
+  monthIso: string;
+  monthYear: string;
+  totalRequired: number;
+  employeeCount: number;
+  status: 'Submitted' | 'Funded';
+  submittedBy?: string;
+  submittedAt: string;
+  fundedReference?: string;
+  fundedAt?: string;
+}
 
 export interface EmployeeBreakdownRow {
   user_id?: string;
@@ -176,47 +193,109 @@ export function buildMonthlyBreakdown(entries: HRFundEntry[]): MonthlyFundSummar
   return Array.from(map.values()).sort((a, b) => b.monthYear.localeCompare(a.monthYear));
 }
 
+function readLocalLedger(): HRFundEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_LEDGER_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalLedger(entries: HRFundEntry[]): void {
+  try {
+    localStorage.setItem(LOCAL_LEDGER_KEY, JSON.stringify(entries.slice(0, 500)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 async function readStoredLedger(): Promise<{ accountName: string; accountNumber: string; entries: HRFundEntry[] }> {
   const { data, error } = await sb
     .from('app_settings')
-    .select('setting_value')
-    .eq('setting_key', LEDGER_SETTING_KEY)
+    .select('value')
+    .eq('key', LEDGER_SETTING_KEY)
     .maybeSingle();
 
-  if (error || !data?.setting_value) {
-    return { ...DEFAULT_LEDGER_META, entries: [] };
+  let baseMeta = { ...DEFAULT_LEDGER_META };
+  let baseEntries: HRFundEntry[] = [];
+
+  if (!error && data?.value) {
+    try {
+      const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+      baseEntries = Array.isArray(parsed?.entries) ? parsed.entries : [];
+      baseMeta = {
+        accountName: parsed?.accountName || DEFAULT_LEDGER_META.accountName,
+        accountNumber: parsed?.accountNumber || DEFAULT_LEDGER_META.accountNumber,
+      };
+    } catch {
+      // ignore malformed json
+    }
   }
 
-  try {
-    const parsed = typeof data.setting_value === 'string'
-      ? JSON.parse(data.setting_value)
-      : data.setting_value;
-    const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
-    return {
-      accountName: parsed?.accountName || DEFAULT_LEDGER_META.accountName,
-      accountNumber: parsed?.accountNumber || DEFAULT_LEDGER_META.accountNumber,
-      entries,
-    };
-  } catch {
-    return { ...DEFAULT_LEDGER_META, entries: [] };
+  const localEntries = readLocalLedger();
+  if (localEntries.length > 0) {
+    const seenIds = new Set(baseEntries.map((e) => e.id));
+    for (const le of localEntries) {
+      if (!seenIds.has(le.id)) {
+        seenIds.add(le.id);
+        baseEntries.push(le);
+      }
+    }
   }
+
+  // Merge HR Fund Allocation / Disbursement records from finance_transactions (visible to Finance & Admin)
+  try {
+    const { data: ftRows } = await sb
+      .from('finance_transactions')
+      .select('id, type, amount, description, status, created_at')
+      .eq('department', 'Human Resources')
+      .in('type', ['HR Fund Allocation', 'HR Payroll Disbursement'])
+      .order('created_at', { ascending: false })
+      .limit(200);
+
+    if (Array.isArray(ftRows) && ftRows.length > 0) {
+      const byRef = new Set(baseEntries.map((e) => e.reference));
+      for (const ft of ftRows) {
+        const desc = String(ft.description || '');
+        const refMatch = desc.match(/Ref:\s*([^\s—]+)/i);
+        const ref = refMatch ? refMatch[1] : `FT-${String(ft.id).slice(0, 8)}`;
+        if (byRef.has(ref)) continue;
+        byRef.add(ref);
+        baseEntries.push({
+          id: `ft-${ft.id}`,
+          kind: ft.type === 'HR Fund Allocation' ? 'allocation' : 'disbursement',
+          amount: Number(ft.amount || 0),
+          reference: ref,
+          remarks: desc,
+          createdAt: ft.created_at || new Date().toISOString(),
+        });
+      }
+      baseEntries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+  } catch {
+    // non-finance roles may not have SELECT on finance_transactions
+  }
+
+  return {
+    ...baseMeta,
+    entries: baseEntries,
+  };
 }
 
 async function persistLedger(payload: { accountName: string; accountNumber: string; entries: HRFundEntry[] }): Promise<void> {
-  const { error } = await sb
-    .from('app_settings')
-    .upsert(
-      {
-        setting_key: LEDGER_SETTING_KEY,
-        setting_value: JSON.stringify(payload),
-        description: 'HR Payroll Operations Bank Account Fund Allocation & Disbursement Ledger',
-      },
-      { onConflict: 'setting_key' }
-    );
-  if (error) {
-    throw new Error(error.message || 'Failed to save HR payroll fund ledger.');
-  }
+  writeLocalLedger(payload.entries);
+  await publishAppSettingIfAdmin(
+    LEDGER_SETTING_KEY,
+    payload,
+    'HR Payroll Operations Bank Account Fund Allocation & Disbursement Ledger'
+  );
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const FINANCE_ROLES = new Set(['financier', 'finance_manager', 'accountant', 'admin', 'principal']);
 
 async function writeAuditLog(params: {
   actorId?: string | null;
@@ -228,13 +307,13 @@ async function writeAuditLog(params: {
 }) {
   try {
     await sb.from('audit_logs').insert({
-      actor_id: params.actorId || null,
-      actor_email: params.actorEmail || null,
-      actor_role: params.actorRole || null,
+      user_id: params.actorId && UUID_RE.test(params.actorId) ? params.actorId : null,
+      user_email: params.actorEmail || 'system@adhityan.edu',
+      user_role: params.actorRole || null,
       action: params.action,
       entity_type: 'hr_payroll_fund',
       entity_id: params.entityId || null,
-      metadata: params.metadata || {},
+      new_values: params.metadata || {},
     });
   } catch {
     // Audit logging must not crash UI if secondary permissions restrict inserts
@@ -295,7 +374,7 @@ export const hrPayrollFundService = {
       department: 'Human Resources',
       description: `Finance → HR Payroll A/C (${stored.accountNumber}) allocation Ref: ${cleanRef}${params.remarks ? ` — ${params.remarks.trim()}` : ''}`,
       status: 'Approved',
-      urgency: 'normal',
+      urgency: 'medium',
     });
 
     await writeAuditLog({
@@ -360,6 +439,17 @@ export const hrPayrollFundService = {
     const nextEntries = [entry, ...stored.entries];
     await persistLedger({ ...stored, entries: nextEntries });
 
+    if (!params.actorRole || FINANCE_ROLES.has(params.actorRole)) {
+      await sb.from('finance_transactions').insert({
+        type: 'HR Payroll Disbursement',
+        amount,
+        department: 'Human Resources',
+        description: `HR Payroll Disbursement ${params.run.month_year} [Run:${params.run.id}] — Ref: ${entry.reference} — ${params.items.length} employee(s)`,
+        status: 'Approved',
+        urgency: 'medium',
+      });
+    }
+
     await writeAuditLog({
       actorId: params.actorId,
       actorEmail: params.actorEmail,
@@ -405,14 +495,16 @@ export const hrPayrollFundService = {
     const nextEntries = [entry, ...stored.entries];
     await persistLedger({ ...stored, entries: nextEntries });
 
-    await sb.from('finance_transactions').insert({
-      type: 'Payroll Failed',
-      amount: entry.amount,
-      department: 'Human Resources',
-      description: `Blocked Payroll ${params.run.month_year} [Run:${params.run.id}] — ${entry.remarks}`,
-      status: 'Rejected',
-      urgency: 'high',
-    });
+    if (!params.actorRole || FINANCE_ROLES.has(params.actorRole)) {
+      await sb.from('finance_transactions').insert({
+        type: 'Payroll Failed',
+        amount: entry.amount,
+        department: 'Human Resources',
+        description: `Blocked Payroll ${params.run.month_year} [Run:${params.run.id}] — ${entry.remarks}`,
+        status: 'Rejected',
+        urgency: 'high',
+      });
+    }
 
     await writeAuditLog({
       actorId: params.actorId,
@@ -430,5 +522,84 @@ export const hrPayrollFundService = {
 
     const totals = computeLedgerTotals(nextEntries);
     return { ...stored, ...totals, entries: nextEntries };
+  },
+
+  async getPayrollRequirements(): Promise<HRPayrollRequirement[]> {
+    let local: HRPayrollRequirement[] = [];
+    try {
+      const raw = localStorage.getItem(LOCAL_REQ_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) local = parsed;
+      }
+    } catch {
+      local = [];
+    }
+
+    let remote: HRPayrollRequirement[] = [];
+    try {
+      const { data, error } = await sb
+        .from('app_settings')
+        .select('value')
+        .eq('key', REQ_SETTING_KEY)
+        .maybeSingle();
+      if (!error && data?.value) {
+        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+        if (Array.isArray(parsed?.requirements)) remote = parsed.requirements;
+      }
+    } catch {
+      remote = [];
+    }
+
+    const merged = new Map<string, HRPayrollRequirement>();
+    for (const r of [...remote, ...local]) merged.set(r.monthIso, r);
+    return Array.from(merged.values()).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  },
+
+  async submitPayrollRequirement(params: {
+    monthIso: string;
+    monthYear: string;
+    totalRequired: number;
+    employeeCount: number;
+    submittedBy?: string;
+  }): Promise<HRPayrollRequirement[]> {
+    const amount = Math.round(Number(params.totalRequired || 0) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Monthly payroll requirement must be greater than ₹0.');
+    }
+    const existing = await this.getPayrollRequirements();
+    const entry: HRPayrollRequirement = {
+      id: `req-${params.monthIso}`,
+      monthIso: params.monthIso,
+      monthYear: params.monthYear,
+      totalRequired: amount,
+      employeeCount: params.employeeCount,
+      status: 'Submitted',
+      submittedBy: params.submittedBy,
+      submittedAt: new Date().toISOString(),
+    };
+    const next = [entry, ...existing.filter((r) => r.monthIso !== params.monthIso)];
+    try {
+      localStorage.setItem(LOCAL_REQ_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    await publishAppSettingIfAdmin(REQ_SETTING_KEY, { requirements: next }, 'HR Monthly Payroll Fund Requirements');
+    return next;
+  },
+
+  async markRequirementFunded(monthIso: string, reference: string): Promise<void> {
+    const existing = await this.getPayrollRequirements();
+    const next = existing.map((r) =>
+      r.monthIso === monthIso
+        ? { ...r, status: 'Funded' as const, fundedReference: reference, fundedAt: new Date().toISOString() }
+        : r
+    );
+    try {
+      localStorage.setItem(LOCAL_REQ_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    await publishAppSettingIfAdmin(REQ_SETTING_KEY, { requirements: next }, 'HR Monthly Payroll Fund Requirements');
   },
 };

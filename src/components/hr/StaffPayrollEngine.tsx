@@ -333,13 +333,13 @@ export function StaffPayrollEngine() {
       if (runErr) throw runErr;
 
       await sb.from('audit_logs').insert({
-        actor_id: user?.id || null,
-        actor_email: user?.email || null,
-        actor_role: user?.role || 'hr_manager',
+        user_id: user?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user.id) ? user.id : null,
+        user_email: user?.email || 'system@adhityan.edu',
+        user_role: user?.role || 'hr_manager',
         action: 'payroll_item_adjusted',
         entity_type: 'staff_payroll_item',
         entity_id: editingItem.id,
-        metadata: { employee_code: editingItem.employee_code, special_allowance: special, tds_deduction: tds, other_deductions: other, nextNet },
+        new_values: { employee_code: editingItem.employee_code, special_allowance: special, tds_deduction: tds, other_deductions: other, nextNet },
       });
       setEditingItem(null);
     }, `Updated adjustment for ${editingItem.employee_name}`, selected.id);

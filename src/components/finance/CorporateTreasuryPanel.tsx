@@ -11,7 +11,7 @@ interface CorporateTreasuryPanelProps {
   payrollRuns: StaffPayrollRun[];
   transfers: CorporateTransferRecord[];
   gatewayStatus: PayoutGatewayStatus;
-  onOpenAllocate: () => void;
+  onOpenAllocate: (suggestedAmount?: number, suggestedRef?: string) => void;
   onRefresh: () => void;
 }
 
@@ -27,9 +27,12 @@ export function CorporateTreasuryPanel({
   onOpenAllocate,
   onRefresh,
 }: CorporateTreasuryPanelProps) {
+  const approvedRuns = payrollRuns.filter((r) => r.status === 'Approved');
+  const approvedRequirement = approvedRuns.reduce((s, r) => s + Number(r.total_net_disbursed || 0), 0);
   const totalRequirement = payrollRuns
     .filter((r) => r.status === 'Draft' || r.status === 'Approved')
     .reduce((s, r) => s + Number(r.total_net_disbursed || 0), 0);
+  const shortfall = Math.max(0, Math.round((approvedRequirement - (ledger?.availableBalance ?? 0)) * 100) / 100);
 
   const totalDeductions = payrollRuns
     .filter((r) => r.status !== 'Cancelled')
@@ -90,7 +93,22 @@ export function CorporateTreasuryPanel({
               <RefreshCw className="w-3.5 h-3.5 mr-1" />
               Refresh
             </Button>
-            <Button size="sm" className="h-8 text-xs bg-indigo-500 hover:bg-indigo-400 text-white font-semibold" onClick={onOpenAllocate}>
+            {approvedRequirement > 0 && (
+              <Button
+                size="sm"
+                className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                onClick={() =>
+                  onOpenAllocate(
+                    shortfall > 0 ? shortfall : approvedRequirement,
+                    `FIN-HR-${approvedRuns[0]?.month_year?.replace(/\s+/g, '-') || 'PAYROLL'}`
+                  )
+                }
+              >
+                <Wallet className="w-3.5 h-3.5 mr-1.5" />
+                Transfer Approved ({inr(shortfall > 0 ? shortfall : approvedRequirement)})
+              </Button>
+            )}
+            <Button size="sm" className="h-8 text-xs bg-indigo-500 hover:bg-indigo-400 text-white font-semibold" onClick={() => onOpenAllocate()}>
               <Wallet className="w-3.5 h-3.5 mr-1.5" />
               Allocate Salary Funds
             </Button>
@@ -202,6 +220,11 @@ export function CorporateTreasuryPanel({
                         {t.lastError && <p className="text-[10px] text-rose-600 mt-0.5">{t.lastError}</p>}
                       </td>
                       <td className="p-2.5 font-mono text-[11px] text-slate-700">
+                        {t.isSimulation && (
+                          <Badge variant="outline" className="mr-1.5 text-[9px] border-amber-300 bg-amber-50 text-amber-800">
+                            SIM-TEST
+                          </Badge>
+                        )}
                         {t.utr ? `UTR: ${t.utr}` : t.payoutId || '—'}
                       </td>
                     </tr>

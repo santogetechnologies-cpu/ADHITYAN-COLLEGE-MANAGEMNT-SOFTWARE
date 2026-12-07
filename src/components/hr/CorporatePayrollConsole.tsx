@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
   Building2,
   CheckCircle2,
   Download,
-  Edit3,
   History,
   Landmark,
-  Layers,
   Loader2,
   Printer,
   RefreshCw,
@@ -20,16 +19,17 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { askText } from '@/lib/dialogs';
 import { exportToCSV } from '@/lib/exportUtils';
-import { reconcilePayrollRun, validatePayrollRulesInput } from '@/lib/payrollValidation';
+import { validatePayrollRulesInput } from '@/lib/payrollValidation';
 import { supabase } from '@/lib/supabase';
 import {
   canInitiateTransfer,
@@ -39,11 +39,30 @@ import {
   type PayoutGatewayStatus,
 } from '@/services/corporatePayoutService';
 import {
-  groupPayrollItemsByStructure,
+  computeMonthlyStaffPayrollPreview,
+  DEFAULT_LEAVE_DEDUCTION_RULES,
+  getMonthDaysCount,
+  hrAttendanceLeaveService,
+  type LeaveDeductionRules,
+  type MonthlyStaffPayrollPreview,
+  type StaffAttendanceRecord,
+} from '@/services/hrAttendanceLeaveService';
+import {
+  hrPayrollRulesService,
+  resolveEffectivePayrollRule,
+  type PayrollRuleVersion,
+} from '@/services/hrPayrollRulesService';
+import { hrBankVerificationService, type StaffBankVerification } from '@/services/hrBankVerificationService';
+import {
   hasSufficientHRFunds,
   hrPayrollFundService,
   type HRFundLedger,
+  type HRPayrollRequirement,
 } from '@/services/hrPayrollFundService';
+import {
+  hrPayrollNotificationService,
+  type HRPayrollHistoryEvent,
+} from '@/services/hrPayrollNotificationService';
 import {
   payrollService,
   type BankRow,
@@ -51,7 +70,7 @@ import {
   type PayrollSettings,
 } from '@/services/payrollService';
 import { db } from '@/services/supabase/database';
-import type { StaffPayrollItem, StaffPayrollRun, StaffServiceRecord } from '@/types/database.types';
+import type { StaffLeaveApplication, StaffPayrollItem, StaffPayrollRun, StaffServiceRecord } from '@/types/database.types';
 import { PrintablePayslip } from './PrintablePayslip';
 
 const inr = (n: number | null | undefined) =>
@@ -72,33 +91,42 @@ const monthLabelFromIso = (iso: string) => {
   return new Date(y, (m || 1) - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
 };
 
-/** Corporate banking-style bulk salary disbursement & bank verification console for HR. */
+/** Direct Monthly Eligible Employee Salary & Transfer Console for HR. */
 export function CorporatePayrollConsole() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const canPrepare = user?.role === 'hr_manager' || user?.role === 'admin';
-  const canApprove = user?.role === 'admin' || user?.role === 'finance_manager' || user?.role === 'hr_manager';
+  const canConfigure = user?.role === 'hr_manager' || user?.role === 'admin' || user?.role === 'finance_manager';
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [runs, setRuns] = useState<StaffPayrollRun[]>([]);
-  const [selected, setSelected] = useState<StaffPayrollRun | null>(null);
-  const [items, setItems] = useState<StaffPayrollItem[]>([]);
+  const [month, setMonth] = useState(lastMonths()[0]);
+
   const [staffRecords, setStaffRecords] = useState<StaffServiceRecord[]>([]);
   const [bankMap, setBankMap] = useState<Record<string, BankRow>>({});
   const [settings, setSettings] = useState<PayrollSettings | null>(null);
   const [fundLedger, setFundLedger] = useState<HRFundLedger | null>(null);
-  const [transfers, setTransfers] = useState<CorporateTransferRecord[]>([]);
+  const [allTransfers, setAllTransfers] = useState<CorporateTransferRecord[]>([]);
+  const [leaveRules, setLeaveRules] = useState<LeaveDeductionRules>(DEFAULT_LEAVE_DEDUCTION_RULES);
+  const [monthAttendance, setMonthAttendance] = useState<StaffAttendanceRecord[]>([]);
+  const [approvedLeaves, setApprovedLeaves] = useState<StaffLeaveApplication[]>([]);
+  const [bankVerifications, setBankVerifications] = useState<Record<string, StaffBankVerification>>({});
+  const [profileNameMap, setProfileNameMap] = useState<Record<string, string>>({});
+  const [auditLogs, setAuditLogs] = useState<PayrollAuditEntry[]>([]);
+  const [ruleVersions, setRuleVersions] = useState<PayrollRuleVersion[]>([]);
+  const [breakdownItem, setBreakdownItem] = useState<MonthlyStaffPayrollPreview | null>(null);
+  const [fundRequirements, setFundRequirements] = useState<HRPayrollRequirement[]>([]);
+  const [setupHistory, setSetupHistory] = useState<HRPayrollHistoryEvent[]>([]);
+
+  const [selectedCodes, setSelectedCodes] = useState<Set<string>>(new Set());
+  const [simulationMode, setSimulationMode] = useState(false);
+  const [simulationOutcome, setSimulationOutcome] = useState<'Verified' | 'Processing' | 'Failed'>('Verified');
+  const [historyEmpFilter, setHistoryEmpFilter] = useState<string>('ALL');
   const [gatewayStatus, setGatewayStatus] = useState<PayoutGatewayStatus>({
     configured: false,
     provider: null,
     accountMasked: null,
   });
-  const [auditLogs, setAuditLogs] = useState<PayrollAuditEntry[]>([]);
-
-  const [month, setMonth] = useState(lastMonths()[0]);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [selectedGroupSig, setSelectedGroupSig] = useState<string>('ALL');
 
   const [slip, setSlip] = useState<StaffPayrollItem | null>(null);
   const [slipBank, setSlipBank] = useState<BankRow | null>(null);
@@ -109,126 +137,218 @@ export function CorporatePayrollConsole() {
     esi: '',
     esiLimit: '',
     pt: '',
-    lopTypes: 'LOP, Unpaid',
+    lopTypes: 'LOP, Loss of Pay, Unpaid',
   });
-  const [editingItem, setEditingItem] = useState<StaffPayrollItem | null>(null);
-  const [editAdj, setEditAdj] = useState({ special_allowance: '', tds_deduction: '', other_deductions: '' });
 
-  const loadItems = useCallback(async (run: StaffPayrollRun | null) => {
-    setSelected(run);
-    setSelectedIds(new Set());
-    if (!run) {
-      setItems([]);
-      setBankMap({});
-      return;
-    }
-    const [runItems, runTransfers] = await Promise.all([
-      db.getStaffPayrollItems(run.id),
-      corporatePayoutService.getTransferRecords(run.id).catch(() => []),
-    ]);
-    setItems(runItems);
-    setTransfers(runTransfers);
+  const monthRunId = `direct-${month}`;
+  const monthLabel = monthLabelFromIso(month);
 
-    const uids = runItems.map((i) => i.user_id).filter(Boolean) as string[];
-    if (uids.length > 0) {
-      try {
-        setBankMap(await payrollService.bankRows(uids));
-      } catch {
-        setBankMap({});
+  const loadAll = useCallback(async () => {
+    try {
+      const [s, sr, audits, ledger, gw, allTr, lRules, att, leaves, verifs, profilesRes, rVersions, reqs, histEvents] = await Promise.all([
+        payrollService.settings().catch(() => null),
+        db.getStaffServiceRecords().catch(() => []),
+        payrollService.auditHistory().catch(() => []),
+        hrPayrollFundService.getLedger().catch(() => null),
+        corporatePayoutService.checkGatewayStatus(),
+        corporatePayoutService.getTransferRecords().catch(() => []),
+        hrAttendanceLeaveService.getLeaveDeductionRules().catch(() => DEFAULT_LEAVE_DEDUCTION_RULES),
+        hrAttendanceLeaveService.getMonthlyAttendance(month).catch(() => []),
+        db.getStaffLeaveApplications().catch(() => []),
+        hrBankVerificationService.getAll().catch(() => ({})),
+        supabase.from('profiles').select('id, name').not('role', 'in', '("student","parent")'),
+        hrPayrollRulesService.getRuleVersions().catch(() => []),
+        hrPayrollFundService.getPayrollRequirements().catch(() => []),
+        hrPayrollNotificationService.getHistoryEvents().catch(() => []),
+      ]);
+
+      setSettings(s);
+      setStaffRecords(sr || []);
+      setAuditLogs(audits || []);
+      setFundLedger(ledger);
+      setGatewayStatus(gw);
+      setAllTransfers(allTr || []);
+      setLeaveRules(lRules);
+      setMonthAttendance(att || []);
+      setApprovedLeaves((leaves || []).filter((l: StaffLeaveApplication) => l.status === 'Approved'));
+      setBankVerifications(verifs || {});
+      setRuleVersions(rVersions || []);
+      setFundRequirements(reqs || []);
+      setSetupHistory(histEvents || []);
+
+      const pMap: Record<string, string> = {};
+      for (const p of profilesRes.data || []) {
+        if ((p as any).id) pMap[(p as any).id] = (p as any).name || '';
       }
-    } else {
-      setBankMap({});
-    }
-  }, []);
+      setProfileNameMap(pMap);
 
-  const loadAll = useCallback(
-    async (keepId?: string) => {
-      try {
-        const [r, s, sr, audits, ledger, gw] = await Promise.all([
-          db.getStaffPayrollRuns(),
-          payrollService.settings().catch(() => null),
-          db.getStaffServiceRecords().catch(() => []),
-          payrollService.auditHistory().catch(() => []),
-          hrPayrollFundService.getLedger().catch(() => null),
-          corporatePayoutService.checkGatewayStatus(),
-        ]);
-        setRuns(r);
-        setSettings(s);
-        setStaffRecords(sr);
-        setAuditLogs(audits);
-        setFundLedger(ledger);
-        setGatewayStatus(gw);
-        const pick = r.find((x) => x.id === keepId) ?? r[0] ?? null;
-        await loadItems(pick);
-      } finally {
-        setLoading(false);
+      const bMap: Record<string, BankRow> = {};
+      for (const rec of sr || []) {
+        if (rec.user_id) {
+          bMap[rec.user_id] = {
+            user_id: rec.user_id,
+            bank_name: rec.bank_name ?? null,
+            bank_account_no: rec.bank_account_no ?? null,
+            bank_ifsc: rec.bank_ifsc ?? null,
+            pan_number: rec.pan_number ?? null,
+            pf_uan_number: rec.pf_uan_number ?? null,
+          };
+        }
       }
-    },
-    [loadItems]
-  );
+      setBankMap(bMap);
+      setSelectedCodes(new Set());
+    } finally {
+      setLoading(false);
+    }
+  }, [month]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  useRealtimeSubscription({ table: 'staff_payroll_runs', onChange: () => void loadAll(selected?.id) });
-  useRealtimeSubscription({ table: 'staff_payroll_items', onChange: () => void loadItems(selected) });
-  useRealtimeSubscription({ table: 'corporate_payroll_payouts', onChange: () => void loadItems(selected) });
-  useRealtimeSubscription({ table: 'app_settings', onChange: () => void loadAll(selected?.id) });
+  useRealtimeSubscription({ table: 'staff_service_records', onChange: () => void loadAll() });
+  useRealtimeSubscription({ table: 'staff_leave_applications', onChange: () => void loadAll() });
+  useRealtimeSubscription({ table: 'app_settings', onChange: () => void loadAll() });
 
-  const transferByItem = useMemo(() => {
-    const m = new Map<string, CorporateTransferRecord>();
-    for (const t of transfers) m.set(t.itemId, t);
-    return m;
-  }, [transfers]);
+  const effectiveRule = useMemo(() => {
+    const days = getMonthDaysCount(month);
+    const monthEndIso = `${month}-${String(days).padStart(2, '0')}`;
+    return resolveEffectivePayrollRule(ruleVersions, monthEndIso);
+  }, [ruleVersions, month]);
 
-  const staffMetaMap = useMemo(() => {
-    const map: Record<string, { department?: string | null; designation?: string | null }> = {};
-    for (const sr of staffRecords) {
-      if (sr.user_id) map[sr.user_id] = { department: sr.department, designation: sr.designation };
+  const monthlyEmployees = useMemo<MonthlyStaffPayrollPreview[]>(() => {
+    return staffRecords
+      .filter((sr) => sr.status === 'Active' && Number(sr.basic_pay || 0) > 0)
+      .map((sr) =>
+        computeMonthlyStaffPayrollPreview({
+          record: sr,
+          employeeName: (sr.user_id ? profileNameMap[sr.user_id] : '') || sr.designation || sr.employee_code,
+          monthIso: month,
+          settings,
+          rules: leaveRules,
+          attendanceRecords: monthAttendance,
+          approvedLeaves,
+          ruleVersion: effectiveRule,
+        })
+      );
+  }, [staffRecords, profileNameMap, month, settings, leaveRules, monthAttendance, approvedLeaves, effectiveRule]);
+
+  const isBankVerified = useCallback(
+    (userId?: string | null, employeeCode?: string) => {
+      const key = userId || employeeCode || '';
+      const verif = bankVerifications[key];
+      const sr = staffRecords.find((r) => (userId && r.user_id === userId) || r.employee_code === employeeCode);
+      const hasAcc = Boolean(sr?.bank_account_no && sr?.bank_ifsc);
+      return Boolean(verif?.verified && hasAcc);
+    },
+    [bankVerifications, staffRecords]
+  );
+
+  const monthTransfers = useMemo(
+    () => allTransfers.filter((t) => t.runId === monthRunId || t.monthYear === monthLabel),
+    [allTransfers, monthRunId, monthLabel]
+  );
+
+  const transferByEmp = useMemo(() => {
+    const map = new Map<string, CorporateTransferRecord>();
+    for (const t of monthTransfers) {
+      map.set(t.employeeCode, t);
     }
     return map;
-  }, [staffRecords]);
+  }, [monthTransfers]);
 
-  const salaryGroups = useMemo(
-    () => groupPayrollItemsByStructure(items, staffMetaMap),
-    [items, staffMetaMap]
+  const toVirtualRunAndItems = useCallback(
+    (list: MonthlyStaffPayrollPreview[]): { run: StaffPayrollRun; items: StaffPayrollItem[] } => {
+      const totalGross = list.reduce((s, p) => s + p.monthlyGross, 0);
+      const totalDed = list.reduce((s, p) => s + p.totalDeductions, 0);
+      const totalNet = list.reduce((s, p) => s + p.finalNetPayable, 0);
+      const run: StaffPayrollRun = {
+        id: monthRunId,
+        month_year: monthLabel,
+        total_gross_disbursed: totalGross,
+        total_deductions: totalDed,
+        total_net_disbursed: totalNet,
+        total_employees: list.length,
+        run_date: new Date().toISOString().slice(0, 10),
+        status: 'Approved',
+        created_at: new Date().toISOString(),
+      };
+      const items: StaffPayrollItem[] = list.map((p) => {
+        const worked = Math.max(0, p.daysInMonth - p.effectiveLopDays);
+        return {
+          id: `${monthRunId}-${p.employeeCode}`,
+          payroll_run_id: monthRunId,
+          user_id: p.userId || undefined,
+          employee_code: p.employeeCode,
+          employee_name: p.employeeName,
+          department: p.department,
+          designation: p.designation,
+          month_year: monthLabel,
+          days_in_month: p.daysInMonth,
+          days_worked: worked,
+          lop_days: p.effectiveLopDays,
+          basic_earned: p.basicPay,
+          da_earned: p.daAmount,
+          hra_earned: p.hraAmount,
+          special_allowance: p.specialAllowance,
+          gross_salary: p.monthlyGross,
+          epf_deduction: p.epfDeduction,
+          esi_deduction: p.esiDeduction,
+          pt_deduction: p.ptDeduction,
+          tds_deduction: p.tdsDeduction,
+          other_deductions: p.otherDeductions + p.leaveAndPermissionDeduction,
+          total_deductions: p.totalDeductions,
+          net_salary: p.finalNetPayable,
+          payslip_number: `PS-${month.replace('-', '')}-${p.employeeCode}`,
+          status: 'Approved',
+          created_at: new Date().toISOString(),
+        };
+      });
+      return { run, items };
+    },
+    [month, monthLabel, monthRunId]
   );
 
-  const visibleItems = useMemo(() => {
-    if (selectedGroupSig === 'ALL') return items;
-    return salaryGroups.find((g) => g.signature === selectedGroupSig)?.items ?? items;
-  }, [items, salaryGroups, selectedGroupSig]);
-
-  const reconciliation = useMemo(
-    () => reconcilePayrollRun(selected, items, bankMap, staffRecords),
-    [selected, items, bankMap, staffRecords]
+  const eligibleEmployees = useMemo(
+    () =>
+      monthlyEmployees.filter((p) => {
+        const verified = isBankVerified(p.userId, p.employeeCode);
+        const itemId = `${monthRunId}-${p.employeeCode}`;
+        const guard = canInitiateTransfer(monthTransfers, monthRunId, itemId);
+        return verified && guard.allowed && p.finalNetPayable > 0;
+      }),
+    [monthlyEmployees, isBankVerified, monthRunId, monthTransfers]
   );
 
-  const totals = useMemo(
-    () => ({
-      gross: items.reduce((s, i) => s + Number(i.gross_salary || 0), 0),
-      ded: items.reduce((s, i) => s + Number(i.total_deductions || 0), 0),
-      net: items.reduce((s, i) => s + Number(i.net_salary || 0), 0),
-      selectedNet: items
-        .filter((i) => selectedIds.has(i.id))
-        .reduce((s, i) => s + Number(i.net_salary || 0), 0),
-    }),
-    [items, selectedIds]
-  );
+  const dashboardMetrics = useMemo(() => {
+    const allocated = fundLedger?.allocatedTotal ?? 0;
+    const paid = fundLedger?.spentTotal ?? 0;
+    const remaining = fundLedger?.availableBalance ?? 0;
+    const totalPayable = monthlyEmployees.reduce((s, p) => s + p.finalNetPayable, 0);
+    const verifiedPaidThisMonth = monthlyEmployees
+      .filter((p) => transferByEmp.get(p.employeeCode)?.bankStatus === 'Verified')
+      .reduce((s, p) => s + p.finalNetPayable, 0);
+    const pendingPayments = Math.max(0, totalPayable - verifiedPaidThisMonth);
+    const selectedTotal = monthlyEmployees
+      .filter((p) => selectedCodes.has(p.employeeCode))
+      .reduce((s, p) => s + p.finalNetPayable, 0);
+    return {
+      allocated,
+      paid,
+      remaining,
+      totalPayable,
+      verifiedPaidThisMonth,
+      pendingPayments,
+      selectedTotal,
+    };
+  }, [fundLedger, monthlyEmployees, transferByEmp, selectedCodes]);
 
-  const existingRunForMonth = useMemo(() => {
-    const label = monthLabelFromIso(month).toLowerCase();
-    return runs.find((r) => r.status !== 'Cancelled' && r.month_year.toLowerCase() === label);
-  }, [runs, month]);
-
-  const act = async (fn: () => Promise<any>, okMsg: string, keepId?: string) => {
+  const act = async (fn: () => Promise<any>, okMsg: string) => {
     setBusy(true);
     try {
-      const res = await fn();
-      const nextId = typeof res === 'string' ? res : keepId ?? selected?.id;
+      await fn();
       toast({ title: okMsg });
-      await loadAll(nextId);
+      await loadAll();
     } catch (e: any) {
       toast({ title: 'Action blocked', description: e?.message || 'Operation failed', variant: 'destructive' });
     } finally {
@@ -236,175 +356,199 @@ export function CorporatePayrollConsole() {
     }
   };
 
-  const toggleItem = (id: string) => {
-    setSelectedIds((prev) => {
+  const toggleSelect = (code: string) => {
+    setSelectedCodes((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
       return next;
     });
   };
 
-  const selectGroupForPayout = (sig: string) => {
-    setSelectedGroupSig(sig);
-    const pool = sig === 'ALL' ? items : salaryGroups.find((g) => g.signature === sig)?.items ?? [];
-    const eligibleIds = pool
-      .filter((i) => canInitiateTransfer(transfers, selected?.id || '', i.id).allowed)
-      .map((i) => i.id);
-    setSelectedIds(new Set(eligibleIds));
-  };
+  const handlePayEmployees = async (overrideList?: MonthlyStaffPayrollPreview[]) => {
+    const rawTargets = overrideList ?? monthlyEmployees.filter((p) => selectedCodes.has(p.employeeCode));
+    const targets = rawTargets.filter((p) => {
+      const itemId = `${monthRunId}-${p.employeeCode}`;
+      return (
+        isBankVerified(p.userId, p.employeeCode) &&
+        canInitiateTransfer(monthTransfers, monthRunId, itemId).allowed &&
+        p.finalNetPayable > 0
+      );
+    });
 
-  const handleInitiateBankTransfer = async (overrideItems?: StaffPayrollItem[]) => {
-    if (!selected) return;
-    const targets = overrideItems ?? items.filter((i) => selectedIds.has(i.id));
+    if (rawTargets.length > 0 && targets.length === 0) {
+      toast({
+        title: 'No eligible verified accounts selected',
+        description: 'Only employees with HR-Verified Bank Accounts and unpaid status can receive transfers.',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (targets.length === 0) {
-      toast({ title: 'No employees selected', description: 'Select one or more eligible employees first.', variant: 'destructive' });
+      toast({ title: 'Select employees first', description: 'Choose at least one eligible employee to pay.', variant: 'destructive' });
       return;
     }
 
-    await act(async () => {
-      const res = await corporatePayoutService.initiateBulkTransfers({
-        run: selected,
-        selectedItems: targets,
-        bankMap,
-        actorId: user?.id,
-        actorEmail: user?.email,
-        actorRole: user?.role,
+    if (!gatewayStatus.configured && !simulationMode) {
+      toast({
+        title: 'Bank API Not Integrated',
+        description: 'Enable Test Simulation Mode above to test salary transfers, or connect the Bank Payout Edge Function.',
+        variant: 'destructive',
       });
+      return;
+    }
+
+    const { run, items } = toVirtualRunAndItems(targets);
+    const useSimulation = !gatewayStatus.configured && simulationMode;
+
+    await act(async () => {
+      const res = useSimulation
+        ? await corporatePayoutService.simulateTestTransfers({
+            run,
+            selectedItems: items,
+            bankMap,
+            outcome: simulationOutcome,
+            actorId: user?.id,
+            actorEmail: user?.email,
+            actorRole: user?.role,
+          })
+        : await corporatePayoutService.initiateBulkTransfers({
+            run,
+            selectedItems: items,
+            bankMap,
+            actorId: user?.id,
+            actorEmail: user?.email,
+            actorRole: user?.role,
+          });
       if (res.failedCount > 0 && res.verifiedCount === 0 && res.initiatedCount === 0) {
-        throw new Error(`${res.failedCount} transfer(s) rejected by bank API. Check row errors.`);
+        throw new Error(
+          useSimulation
+            ? `[SIMULATION] ${res.failedCount} simulated transfer(s) marked Failed.`
+            : `${res.failedCount} transfer(s) rejected by bank API.`
+        );
       }
-    }, `Bank transfer submitted (${targets.length} employee(s))`, selected.id);
+    }, useSimulation ? `[SIMULATION] Processed ${targets.length} transfer(s) (${simulationOutcome})` : `Transferred salary to ${targets.length} employee(s)`);
   };
 
-  const handleVerifyWithBank = async (item: StaffPayrollItem, rec: CorporateTransferRecord) => {
-    if (!selected) return;
-    await act(async () => {
-      const updated = await corporatePayoutService.verifyTransferWithBank({
-        run: selected,
-        item,
-        record: rec,
-        actorId: user?.id,
-        actorEmail: user?.email,
-        actorRole: user?.role,
-      });
-      if (updated.bankStatus === 'Failed') {
-        throw new Error(updated.lastError || 'Bank reported transfer failed.');
-      }
-      const latest = await corporatePayoutService.getTransferRecords(selected.id);
-      const allVerified =
-        items.length > 0 &&
-        items.every((it) => latest.find((r) => r.itemId === it.id)?.bankStatus === 'Verified');
-      if (allVerified && selected.status === 'Approved') {
-        const refList = latest.map((r) => r.utr || r.payoutId).filter(Boolean).slice(0, 2).join('/');
-        await payrollService.disburse(selected.id, refList || `BANK-${Date.now()}`);
-        await payrollService.syncFinanceTransaction(selected, refList || `BANK-${Date.now()}`);
-      }
-    }, `Bank status updated for ${item.employee_name}`, selected.id);
+  const handleResolveSimPending = async (p: MonthlyStaffPayrollPreview, rec: CorporateTransferRecord, outcome: 'Verified' | 'Failed') => {
+    const { run, items } = toVirtualRunAndItems([p]);
+    await act(
+      () =>
+        corporatePayoutService.resolveSimulatedTransfer({
+          run,
+          item: items[0],
+          record: rec,
+          outcome,
+          actorId: user?.id,
+          actorEmail: user?.email,
+          actorRole: user?.role,
+        }),
+      `[SIMULATION] Marked ${p.employeeCode} as ${outcome}`
+    );
+  };
+
+  const handleVerifyBankStatus = async (p: MonthlyStaffPayrollPreview, rec: CorporateTransferRecord) => {
+    const { run, items } = toVirtualRunAndItems([p]);
+    await act(
+      () =>
+        corporatePayoutService.verifyTransferWithBank({
+          run,
+          item: items[0],
+          record: rec,
+          actorId: user?.id,
+          actorEmail: user?.email,
+          actorRole: user?.role,
+        }),
+      `Verified bank transfer status for ${p.employeeCode}`
+    );
   };
 
   const openRules = () => {
     setRules({
-      epf: String(settings?.epf_rate_pct ?? ''),
-      epfCeiling: settings?.epf_wage_ceiling != null ? String(settings.epf_wage_ceiling) : '',
-      esi: String(settings?.esi_rate_pct ?? ''),
-      esiLimit: settings?.esi_gross_limit != null ? String(settings.esi_gross_limit) : '',
-      pt: String(settings?.professional_tax_monthly ?? ''),
-      lopTypes:
-        Array.isArray(settings?.lop_leave_types) && settings.lop_leave_types.length > 0
-          ? settings.lop_leave_types.join(', ')
-          : 'LOP, Unpaid',
+      epf: String(settings?.epf_rate_pct ?? 12),
+      epfCeiling: settings?.epf_wage_ceiling == null ? '' : String(settings.epf_wage_ceiling),
+      esi: String(settings?.esi_rate_pct ?? 0.75),
+      esiLimit: settings?.esi_gross_limit == null ? '' : String(settings.esi_gross_limit),
+      pt: String(settings?.professional_tax_monthly ?? 200),
+      lopTypes: (leaveRules.lopLeaveTypes || ['LOP', 'Loss of Pay', 'Unpaid']).join(', '),
     });
     setRulesOpen(true);
   };
 
-  const saveRules = () => {
-    const n = (v: string) => (v.trim() === '' ? null : Number(v));
-    const parsed = {
-      epf: n(rules.epf),
-      epfCeiling: n(rules.epfCeiling),
-      esi: n(rules.esi),
-      esiLimit: n(rules.esiLimit),
-      pt: n(rules.pt),
-    };
-    const err = validatePayrollRulesInput(parsed);
+  const saveRules = async () => {
+    const epf = Number(rules.epf);
+    const epfCeiling = rules.epfCeiling.trim() === '' ? null : Number(rules.epfCeiling);
+    const esi = Number(rules.esi);
+    const esiLimit = rules.esiLimit.trim() === '' ? null : Number(rules.esiLimit);
+    const pt = Number(rules.pt);
+    const err = validatePayrollRulesInput({ epf, epfCeiling, esi, esiLimit, pt });
     if (err) {
       toast({ title: 'Invalid rules', description: err, variant: 'destructive' });
       return;
     }
-    const lopTypes = rules.lopTypes.split(',').map((s) => s.trim()).filter(Boolean);
-    void act(
-      () =>
-        payrollService.configure({
-          epf: parsed.epf!,
-          epfCeiling: parsed.epfCeiling,
-          esi: parsed.esi!,
-          esiLimit: parsed.esiLimit,
-          pt: parsed.pt!,
-          lopTypes: lopTypes.length > 0 ? lopTypes : ['LOP', 'Unpaid'],
-        }),
-      'Statutory & leave rules saved'
-    ).then(() => setRulesOpen(false));
-  };
-
-  const handleSaveAdjustment = async () => {
-    if (!selected || !editingItem || selected.status !== 'Draft') return;
-    const special = Number(editAdj.special_allowance || 0);
-    const tds = Number(editAdj.tds_deduction || 0);
-    const other = Number(editAdj.other_deductions || 0);
-    if ([special, tds, other].some((v) => !Number.isFinite(v) || v < 0)) {
-      toast({ title: 'Invalid amount', description: 'Adjustments cannot be negative.', variant: 'destructive' });
-      return;
-    }
-    const nextGross = Math.round((Number(editingItem.basic_earned || 0) + Number(editingItem.da_earned || 0) + Number(editingItem.hra_earned || 0) + special) * 100) / 100;
-    const nextDed = Math.round((Number(editingItem.epf_deduction || 0) + Number(editingItem.esi_deduction || 0) + Number(editingItem.pt_deduction || 0) + tds + other) * 100) / 100;
-    const nextNet = Math.round((nextGross - nextDed) * 100) / 100;
-    if (nextNet < 0) {
-      toast({ title: 'Invalid net pay', description: 'Deductions exceed gross salary.', variant: 'destructive' });
-      return;
-    }
-
+    const lopTypes = rules.lopTypes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     await act(async () => {
-      await corporatePayoutService.adjustDraftItem(editingItem.id, {
-        special_allowance: special,
-        tds_deduction: tds,
-        other_deductions: other,
-      });
-      setEditingItem(null);
-    }, `Adjusted salary line for ${editingItem.employee_name}`, selected.id);
+      await hrAttendanceLeaveService.saveLeaveDeductionRules(
+        { ...leaveRules, lopLeaveTypes: lopTypes.length ? lopTypes : ['LOP'] },
+        {
+          configured: true,
+          epf_rate_pct: epf,
+          epf_wage_ceiling: epfCeiling,
+          esi_rate_pct: esi,
+          esi_gross_limit: esiLimit,
+          professional_tax_monthly: pt,
+          lop_leave_types: lopTypes,
+        }
+      );
+      setRulesOpen(false);
+    }, 'Statutory payroll rules saved');
   };
 
-  const openSlip = async (i: StaffPayrollItem) => {
-    setSlip(i);
-    setSlipBank(i.user_id ? bankMap[i.user_id] ?? null : null);
+  const openSlip = (p: MonthlyStaffPayrollPreview) => {
+    const { items } = toVirtualRunAndItems([p]);
+    setSlip(items[0]);
+    setSlipBank(p.userId ? bankMap[p.userId] ?? null : null);
   };
+
+  const monthlyHistorySummary = useMemo(() => {
+    const byMonth = new Map<string, { monthYear: string; count: number; paid: number; failed: number }>();
+    for (const t of allTransfers) {
+      const m = t.monthYear || 'Other';
+      const cur = byMonth.get(m) || { monthYear: m, count: 0, paid: 0, failed: 0 };
+      cur.count += 1;
+      if (t.bankStatus === 'Verified') cur.paid += Number(t.amount || 0);
+      if (t.bankStatus === 'Failed') cur.failed += Number(t.amount || 0);
+      byMonth.set(m, cur);
+    }
+    return Array.from(byMonth.values());
+  }, [allTransfers]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+      <div className="flex items-center justify-center p-12 text-slate-500">
+        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading HR Payroll &amp; Employee Eligibility...
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      {/* Corporate Banking Treasury Strip */}
-      <div className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white p-6 shadow-lg border border-slate-800">
+      {/* Payroll Dashboard Header & KPI Strip */}
+      <div className="rounded-2xl border bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-indigo-300 font-semibold">
+            <div className="flex items-center gap-2 text-indigo-300 text-xs font-semibold uppercase tracking-wider">
               <Landmark className="w-4 h-4" />
-              Corporate Bulk Salary Disbursement Desk
+              HR Payroll Bank Account ({fundLedger?.accountNumber || 'HR-PAYROLL-01'})
             </div>
             <h2 className="text-xl font-bold tracking-tight">
-              {fundLedger?.accountName || 'HR Payroll Operations A/C'}
-              <span className="ml-2 font-mono text-xs font-normal text-slate-300 bg-white/10 px-2 py-0.5 rounded">
-                {fundLedger?.accountNumber || 'HR-PAY-001'}
-              </span>
+              Monthly Staff Salary &amp; Disbursement
             </h2>
             <p className="text-xs text-slate-300">
-              Bank-verified NEFT/IMPS/RTGS salary transfers with Finance treasury synchronization &amp; audit trail.
+              Automatically applies Daily Staff Attendance &amp; Leave/Permission Deductions to eligible verified employees.
             </p>
           </div>
 
@@ -419,12 +563,12 @@ export function CorporatePayrollConsole() {
               {gatewayStatus.configured ? (
                 <>
                   <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
-                  Bank API Connected ({gatewayStatus.accountMasked || 'RazorpayX'})
+                  Bank API Connected ({gatewayStatus.accountMasked || 'Live'})
                 </>
               ) : (
                 <>
                   <ShieldAlert className="w-3.5 h-3.5 mr-1.5" />
-                  Bank Payout API Not Configured
+                  Bank Payout API Not Integrated
                 </>
               )}
             </Badge>
@@ -432,7 +576,7 @@ export function CorporatePayrollConsole() {
               size="sm"
               variant="secondary"
               className="h-8 text-xs bg-white/10 text-white hover:bg-white/20 border-0"
-              onClick={() => void loadAll(selected?.id)}
+              onClick={() => void loadAll()}
             >
               <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
               Sync
@@ -443,603 +587,718 @@ export function CorporatePayrollConsole() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
           <div className="rounded-xl bg-white/5 border border-white/10 p-3.5">
             <p className="text-[11px] text-slate-300 flex items-center gap-1.5">
-              <Wallet className="w-3.5 h-3.5 text-indigo-300" /> Allocated by Finance
+              <Wallet className="w-3.5 h-3.5 text-indigo-300" /> Payroll Budget Received
             </p>
-            <p className="text-lg font-bold font-mono mt-1">{inr(fundLedger?.allocatedTotal ?? 0)}</p>
+            <p className="text-lg font-bold font-mono mt-1">{inr(dashboardMetrics.allocated)}</p>
           </div>
           <div className="rounded-xl bg-white/5 border border-white/10 p-3.5">
-            <p className="text-[11px] text-slate-300">Active Batch Requirement</p>
-            <p className="text-lg font-bold font-mono text-sky-300 mt-1">{inr(totals.net)}</p>
+            <p className="text-[11px] text-slate-300">Total Salary Paid</p>
+            <p className="text-lg font-bold font-mono text-sky-300 mt-1">{inr(dashboardMetrics.paid)}</p>
           </div>
           <div className="rounded-xl bg-white/5 border border-white/10 p-3.5">
-            <p className="text-[11px] text-slate-300">Verified Bank Debits</p>
-            <p className="text-lg font-bold font-mono text-slate-200 mt-1">{inr(fundLedger?.spentTotal ?? 0)}</p>
+            <p className="text-[11px] text-slate-300">Pending Payments ({monthLabel})</p>
+            <p className="text-lg font-bold font-mono text-amber-300 mt-1">{inr(dashboardMetrics.pendingPayments)}</p>
           </div>
           <div className="rounded-xl bg-white/10 border border-white/15 p-3.5">
-            <p className="text-[11px] text-slate-200">Available Payroll Balance</p>
+            <p className="text-[11px] text-slate-200">Remaining Bank Balance</p>
             <p
               className={`text-lg font-bold font-mono mt-1 ${
-                hasSufficientHRFunds(fundLedger?.availableBalance ?? 0, totals.net || 1)
+                hasSufficientHRFunds(dashboardMetrics.remaining, dashboardMetrics.pendingPayments || 1)
                   ? 'text-emerald-300'
                   : 'text-rose-300'
               }`}
             >
-              {inr(fundLedger?.availableBalance ?? 0)}
+              {inr(dashboardMetrics.remaining)}
             </p>
           </div>
         </div>
       </div>
 
       {!gatewayStatus.configured && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">Corporate Banking Payout API Credentials Required for Live Transfers</p>
-            <p className="text-amber-800 mt-0.5">
-              Live bank transfers are strictly enforced without simulation. Configure <code className="font-mono">RAZORPAYX_KEY_ID</code>,{' '}
-              <code className="font-mono">RAZORPAYX_KEY_SECRET</code>, and <code className="font-mono">RAZORPAYX_ACCOUNT_NUMBER</code> in Supabase Edge Function secrets to enable live NEFT/IMPS/RTGS disbursements.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Split Corporate Banking Workbench */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Left Rail: Batch Preparation & Salary Structure Groups */}
-        <div className="xl:col-span-4 space-y-4">
-          <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">1. Prepare Payroll Batch</h3>
-              {canPrepare && (
-                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={openRules}>
-                  <Settings2 className="w-3.5 h-3.5 mr-1" />
-                  Rules
-                </Button>
-              )}
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs space-y-2 ${
+            simulationMode
+              ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
+              : 'border-amber-300 bg-amber-50 text-amber-950'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${simulationMode ? 'text-indigo-700' : 'text-amber-700'}`} />
+              <div>
+                <p className="font-semibold">
+                  {simulationMode
+                    ? 'TEST SIMULATION MODE ACTIVE — For Workflow Testing Only (No Real Bank Transfers)'
+                    : 'Bank Payout API Not Integrated — Enable Test Simulation Mode to Test Transfers'}
+                </p>
+                <p className={simulationMode ? 'text-indigo-800 mt-0.5' : 'text-amber-800 mt-0.5'}>
+                  {simulationMode
+                    ? 'Simulated payouts generate SIM-TEST-* references and update HR balance & payment history for testing.'
+                    : 'Actual bank transfers activate only after authorized Bank API integration.'}
+                </p>
+              </div>
             </div>
-            {canPrepare && (
-              <div className="flex gap-2">
-                <Select value={month} onValueChange={setMonth}>
-                  <SelectTrigger className="h-9 text-xs">
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {simulationMode && (
+                <Select value={simulationOutcome} onValueChange={(v) => setSimulationOutcome(v as any)}>
+                  <SelectTrigger className="h-8 w-40 text-xs bg-white">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {lastMonths().map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {m}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="Verified">Simulate: Success</SelectItem>
+                    <SelectItem value="Processing">Simulate: Pending</SelectItem>
+                    <SelectItem value="Failed">Simulate: Failed</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button
-                  size="sm"
-                  className="h-9 text-xs bg-slate-900 hover:bg-slate-800 text-white shrink-0"
-                  disabled={busy || !settings?.configured || Boolean(existingRunForMonth)}
-                  onClick={() =>
-                    void act(() => payrollService.createRun(month), `Batch prepared for ${month}`)
-                  }
-                >
-                  {existingRunForMonth ? 'Prepared' : 'Calculate Batch'}
-                </Button>
-              </div>
-            )}
-            <div className="space-y-1.5 max-h-[260px] overflow-y-auto pt-1">
-              {runs.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => void loadItems(r)}
-                  className={`w-full text-left rounded-lg border p-2.5 transition-colors ${
-                    selected?.id === r.id
-                      ? 'border-indigo-600 bg-indigo-50/70'
-                      : 'border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-900">
-                    <span>{r.month_year}</span>
-                    <Badge
-                      variant={
-                        r.status === 'Disbursed'
-                          ? 'default'
-                          : r.status === 'Approved'
-                          ? 'secondary'
-                          : r.status === 'Cancelled'
-                          ? 'destructive'
-                          : 'outline'
-                      }
-                      className="text-[10px]"
-                    >
-                      {r.status}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1 font-mono">
-                    <span>{r.total_employees} staff</span>
-                    <span className="font-semibold text-slate-800">{inr(r.total_net_disbursed)}</span>
-                  </div>
-                </button>
-              ))}
+              )}
+              <label className="flex items-center gap-2 font-semibold cursor-pointer bg-white/80 px-2.5 py-1.5 rounded-lg border">
+                <Switch checked={simulationMode} onCheckedChange={setSimulationMode} />
+                <span>Test Simulation Mode</span>
+              </label>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Bulk Salary Structure Groups */}
-          {salaryGroups.length > 0 && (
-            <div className="rounded-xl border bg-white p-4 shadow-sm space-y-2.5">
-              <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <Layers className="w-4 h-4 text-indigo-600" />
-                2. Bulk Salary Groups ({salaryGroups.length})
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Select a salary tier to auto-select all eligible employees in that group for bulk payout.
-              </p>
-              <div className="space-y-1.5">
-                <Button
-                  size="sm"
-                  variant={selectedGroupSig === 'ALL' ? 'default' : 'outline'}
-                  className="w-full justify-between h-8 text-xs"
-                  onClick={() => selectGroupForPayout('ALL')}
-                >
-                  <span>All Eligible Staff ({items.length})</span>
-                  <span className="font-mono">{inr(totals.net)}</span>
-                </Button>
-                {salaryGroups.map((g) => (
-                  <Button
-                    key={g.signature}
-                    size="sm"
-                    variant={selectedGroupSig === g.signature ? 'default' : 'outline'}
-                    className="w-full justify-between h-8 text-xs"
-                    onClick={() => selectGroupForPayout(g.signature)}
-                  >
-                    <span className="truncate mr-2">
-                      {g.employeeCount} staff • Basic {inr(g.basicPay)}
-                    </span>
-                    <span className="font-mono shrink-0">{inr(g.totalNet)}</span>
-                  </Button>
-                ))}
-              </div>
+      {/* Full-Width Eligible Employee List & Transfer Amount */}
+      <div className="rounded-xl border bg-white p-4 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-slate-900">
+                {monthLabel} — Eligible Employee Salary &amp; Transfer List
+              </h3>
+              <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
+                Rule: {effectiveRule.name} (Effective {effectiveRule.effectiveFrom})
+              </Badge>
             </div>
-          )}
+            <p className="text-xs text-slate-500">
+              {monthlyEmployees.length} active staff • {eligibleEmployees.length} verified &amp; ready • Total Net Payable {inr(dashboardMetrics.totalPayable)}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={month} onValueChange={setMonth}>
+              <SelectTrigger className="h-8 w-36 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {lastMonths().map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {canConfigure && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs border-indigo-200 text-indigo-700"
+                disabled={busy || dashboardMetrics.totalPayable <= 0}
+                onClick={() =>
+                  void act(async () => {
+                    await hrPayrollFundService.submitPayrollRequirement({
+                      monthIso: month,
+                      monthYear: monthLabel,
+                      totalRequired: dashboardMetrics.totalPayable,
+                      employeeCount: monthlyEmployees.length,
+                      submittedBy: user?.email || 'hr_manager',
+                    });
+                    await hrPayrollNotificationService.recordHistoryEvent({
+                      category: 'fund_request',
+                      summary: `Submitted ${monthLabel} payroll requirement (${inr(dashboardMetrics.totalPayable)} for ${monthlyEmployees.length} staff) to Finance`,
+                      actorEmail: user?.email || 'hr_manager',
+                    });
+                  }, `Submitted ${monthLabel} requirement (${inr(dashboardMetrics.totalPayable)}) to Finance`)
+                }
+              >
+                {fundRequirements.find((r) => r.monthIso === month)?.status === 'Funded'
+                  ? 'Finance Funded'
+                  : fundRequirements.find((r) => r.monthIso === month)?.status === 'Submitted'
+                  ? 'Resubmit to Finance'
+                  : 'Submit to Finance'}
+              </Button>
+            )}
+
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs"
+              onClick={() =>
+                navigate(
+                  `/hr/salary-payment?month=${month}${selectedCodes.size > 0 ? `&selected=${Array.from(selectedCodes).join(',')}` : ''}`
+                )
+              }
+            >
+              Dedicated Payment Page
+            </Button>
+
+            {canConfigure && (
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={openRules}>
+                <Settings2 className="w-3.5 h-3.5 mr-1" />
+                Statutory Rules
+              </Button>
+            )}
+
+            <Button
+              size="sm"
+              className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+              disabled={busy || selectedCodes.size === 0}
+              onClick={() => void handlePayEmployees()}
+            >
+              <ArrowUpRight className="w-3.5 h-3.5 mr-1" />
+              {simulationMode && !gatewayStatus.configured ? 'Sim Pay Selected' : 'Pay Selected'} ({selectedCodes.size} • {inr(dashboardMetrics.selectedTotal)})
+            </Button>
+
+            <Button
+              size="sm"
+              className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+              disabled={busy || eligibleEmployees.length === 0}
+              onClick={() => void handlePayEmployees(eligibleEmployees)}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+              {simulationMode && !gatewayStatus.configured ? 'Sim Pay All Eligible' : 'Pay All Eligible'} ({eligibleEmployees.length})
+            </Button>
+
+            {monthlyEmployees.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() =>
+                  exportToCSV(
+                    `monthly-payroll-${month}`,
+                    [
+                      'Emp Code',
+                      'Name',
+                      'Department',
+                      'Monthly Gross',
+                      'Present',
+                      'Absent/LOP',
+                      'Half-day',
+                      'Permission Hrs',
+                      'Attendance Deduction',
+                      'EPF',
+                      'ESI',
+                      'Prof Tax',
+                      'TDS',
+                      'Other Ded',
+                      'Total Deductions',
+                      'Transfer Amount (Net)',
+                      'Bank Verified',
+                      'Transfer Status',
+                      'Reference',
+                    ],
+                    monthlyEmployees.map((p) => {
+                      const tr = transferByEmp.get(p.employeeCode);
+                      return [
+                        p.employeeCode,
+                        p.employeeName,
+                        p.department,
+                        p.monthlyGross,
+                        p.presentDays,
+                        p.effectiveLopDays,
+                        p.halfDays,
+                        p.permissionHours,
+                        p.leaveAndPermissionDeduction,
+                        p.epfDeduction,
+                        p.esiDeduction,
+                        p.ptDeduction,
+                        p.tdsDeduction,
+                        p.otherDeductions,
+                        p.totalDeductions,
+                        p.finalNetPayable,
+                        isBankVerified(p.userId, p.employeeCode) ? 'Verified' : 'Unverified',
+                        tr?.bankStatus || 'Pending',
+                        tr?.utr || tr?.payoutId || '',
+                      ];
+                    })
+                  )
+                }
+              >
+                <Download className="w-3.5 h-3.5 mr-1" />
+                Report
+              </Button>
+            )}
+          </div>
         </div>
 
-        {/* Right Main Ledger: Employee Transfers & Bank Verification */}
-        <div className="xl:col-span-8 space-y-4">
-          <div className="rounded-xl border bg-white p-4 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  {selected ? `${selected.month_year} — Salary Transfer Ledger` : 'Select a Payroll Batch'}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {selected
-                    ? `${items.length} employees • Gross ${inr(totals.gross)} • Deductions -${inr(totals.ded)} • Net ${inr(totals.net)}`
-                    : 'Prepare or select a monthly batch to review and disburse.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {selected && selected.status === 'Draft' && canApprove && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy || reconciliation.hasBlockingErrors}
-                    onClick={() =>
-                      void act(() => payrollService.approve(selected.id), 'Batch approved for bank transfer', selected.id)
-                    }
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-emerald-600" />
-                    Approve Batch
-                  </Button>
-                )}
-                {selected && (selected.status === 'Draft' || selected.status === 'Approved') && canApprove && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-rose-600 border-rose-200 hover:bg-rose-50"
-                    disabled={busy}
-                    onClick={async () => {
-                      const reason = await askText('Reason for cancelling payroll batch', {
-                        title: 'Cancel Batch',
-                        required: true,
-                        minLength: 3,
-                        destructive: true,
-                      });
-                      if (reason) {
-                        void act(() => payrollService.cancel(selected.id, reason), 'Batch cancelled', selected.id);
-                      }
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] border-y">
+              <tr>
+                <th className="p-2.5 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all eligible"
+                    checked={eligibleEmployees.length > 0 && eligibleEmployees.every((p) => selectedCodes.has(p.employeeCode))}
+                    onChange={(e) => {
+                      if (e.target.checked) setSelectedCodes(new Set(eligibleEmployees.map((p) => p.employeeCode)));
+                      else setSelectedCodes(new Set());
                     }}
-                  >
-                    Cancel Batch
-                  </Button>
-                )}
-                {selected && selected.status === 'Approved' && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={async () => {
-                        const dateStr = await askText('Enter schedule date/time (YYYY-MM-DD HH:MM)', {
-                          title: 'Schedule Payroll Batch',
-                          required: true,
-                          minLength: 10,
-                          confirmLabel: 'Schedule',
-                        });
-                        if (dateStr) {
-                          const parsed = new Date(dateStr);
-                          if (Number.isNaN(parsed.getTime())) {
-                            toast({ title: 'Invalid date', description: 'Use YYYY-MM-DD HH:MM format.', variant: 'destructive' });
-                            return;
-                          }
-                          void act(
-                            () => corporatePayoutService.schedulePayrollRun(selected.id, parsed.toISOString()),
-                            `Batch scheduled for ${parsed.toLocaleString()}`,
-                            selected.id
-                          );
-                        }
-                      }}
-                    >
-                      Schedule
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                      disabled={busy || selectedIds.size === 0 || reconciliation.hasBlockingErrors}
-                      onClick={() => void handleInitiateBankTransfer()}
-                    >
-                      <ArrowUpRight className="w-3.5 h-3.5 mr-1" />
-                      Initiate Bank Transfer ({selectedIds.size} • {inr(totals.selectedNet)})
-                    </Button>
-                  </>
-                )}
-                {selected && items.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      exportToCSV(
-                        `monthly-payroll-report-${selected.month_year.replace(' ', '-')}`,
-                        [
-                          'Emp Code',
-                          'Name',
-                          'Department',
-                          'Days Worked',
-                          'LOP Days',
-                          'Basic',
-                          'DA',
-                          'HRA',
-                          'Special Allowance',
-                          'Gross Salary',
-                          'EPF',
-                          'ESI',
-                          'Prof Tax',
-                          'TDS',
-                          'LOP Deduction',
-                          'Total Deductions',
-                          'Net Salary',
-                          'Bank',
-                          'Account',
-                          'IFSC',
-                          'Bank Status',
-                          'Payout ID',
-                          'UTR',
-                        ],
-                        items.map((i) => {
-                          const b = i.user_id ? bankMap[i.user_id] : undefined;
-                          const tr = transferByItem.get(i.id);
-                          return [
-                            i.employee_code,
-                            i.employee_name,
-                            i.department,
-                            i.days_worked,
-                            i.lop_days,
-                            i.basic_earned,
-                            i.da_earned,
-                            i.hra_earned,
-                            i.special_allowance,
-                            i.gross_salary,
-                            i.epf_deduction,
-                            i.esi_deduction,
-                            i.pt_deduction,
-                            i.tds_deduction,
-                            i.other_deductions,
-                            i.total_deductions,
-                            i.net_salary,
-                            b?.bank_name || '',
-                            maskAccountNumber(b?.bank_account_no),
-                            b?.bank_ifsc || '',
-                            tr?.bankStatus || 'Not Sent',
-                            tr?.payoutId || '',
-                            tr?.utr || '',
-                          ];
-                        })
-                      )
-                    }
-                  >
-                    <Download className="w-3.5 h-3.5 mr-1" />
-                    Monthly Report
-                  </Button>
-                )}
-              </div>
-            </div>
+                  />
+                </th>
+                <th className="p-2.5 text-left">Employee</th>
+                <th className="p-2.5 text-right">Monthly Gross</th>
+                <th className="p-2.5 text-right">Attendance &amp; Leave Ded.</th>
+                <th className="p-2.5 text-right">Other Ded.</th>
+                <th className="p-2.5 text-right">Transfer Amount</th>
+                <th className="p-2.5 text-left">Bank &amp; Status</th>
+                <th className="p-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {monthlyEmployees.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center text-slate-500">
+                    No active employees with salary setup found. Add staff in Staff Bank &amp; Salary Setup.
+                  </td>
+                </tr>
+              ) : (
+                monthlyEmployees.map((p) => {
+                  const bank = p.userId ? bankMap[p.userId] : undefined;
+                  const verified = isBankVerified(p.userId, p.employeeCode);
+                  const tr = transferByEmp.get(p.employeeCode);
+                  const itemId = `${monthRunId}-${p.employeeCode}`;
+                  const guard = canInitiateTransfer(monthTransfers, monthRunId, itemId);
+                  const eligible = verified && guard.allowed && p.finalNetPayable > 0;
+                  const otherDed = p.epfDeduction + p.esiDeduction + p.ptDeduction + p.tdsDeduction + p.otherDeductions;
 
-            {selected && (reconciliation.hasBlockingErrors || reconciliation.warnings.length > 0) && (
-              <div
-                className={`rounded-lg border p-3 text-xs space-y-1 ${
-                  reconciliation.hasBlockingErrors
-                    ? 'border-rose-200 bg-rose-50 text-rose-900'
-                    : 'border-amber-200 bg-amber-50 text-amber-900'
-                }`}
-              >
-                {reconciliation.errors.map((e, idx) => (
-                  <p key={idx} className="font-semibold">• {e}</p>
-                ))}
-                {reconciliation.warnings.map((w, idx) => (
-                  <p key={idx}>• {w}</p>
-                ))}
-              </div>
-            )}
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] border-y">
-                  <tr>
-                    <th className="p-2.5 w-8">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all eligible"
-                        checked={visibleItems.length > 0 && visibleItems.every((i) => selectedIds.has(i.id) || !canInitiateTransfer(transfers, selected?.id || '', i.id).allowed)}
-                        onChange={(e) => {
-                          if (e.target.checked) selectGroupForPayout(selectedGroupSig);
-                          else setSelectedIds(new Set());
-                        }}
-                      />
-                    </th>
-                    <th className="p-2.5 text-left">Employee</th>
-                    <th className="p-2.5 text-left">Beneficiary Bank</th>
-                    <th className="p-2.5 text-right">Attendance</th>
-                    <th className="p-2.5 text-right">Net Pay</th>
-                    <th className="p-2.5 text-left">Bank Verification</th>
-                    <th className="p-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleItems.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-8 text-center text-slate-500">
-                        No payroll records in this selection.
+                  return (
+                    <tr key={p.employeeCode} className="border-b last:border-0 hover:bg-slate-50/70">
+                      <td className="p-2.5">
+                        <input
+                          type="checkbox"
+                          disabled={!eligible}
+                          checked={selectedCodes.has(p.employeeCode)}
+                          onChange={() => toggleSelect(p.employeeCode)}
+                        />
+                      </td>
+                      <td className="p-2.5">
+                        <div className="font-semibold text-slate-900">{p.employeeName}</div>
+                        <div className="text-[10px] font-mono text-slate-500">
+                          {p.employeeCode} • {p.department}
+                        </div>
+                      </td>
+                      <td className="p-2.5 text-right font-mono">
+                        <div className="font-semibold text-slate-900">{inr(p.monthlyGross)}</div>
+                        <div className="text-[10px] text-slate-500">Basic {inr(p.basicPay)}</div>
+                      </td>
+                      <td className="p-2.5 text-right font-mono">
+                        <div className="text-rose-600 font-semibold">-{inr(p.leaveAndPermissionDeduction)}</div>
+                        <div className="text-[10px] text-slate-500">
+                          P:{p.presentDays} A/LOP:{p.effectiveLopDays} HD:{p.halfDays} Perm:{p.permissionHours}h
+                        </div>
+                      </td>
+                      <td className="p-2.5 text-right font-mono text-slate-700">
+                        <div>-{inr(otherDed)}</div>
+                        <div className="text-[10px] text-slate-400">
+                          EPF:{inr(p.epfDeduction)} PT:{inr(p.ptDeduction)}
+                        </div>
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-bold text-emerald-700 text-sm">
+                        {inr(p.finalNetPayable)}
+                      </td>
+                      <td className="p-2.5">
+                        <div className="space-y-1">
+                          {bank?.bank_account_no && bank?.bank_ifsc ? (
+                            <div className="text-[10px] text-slate-600 flex items-center gap-1 font-mono">
+                              <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>{bank.bank_name || 'Bank'} • {maskAccountNumber(bank.bank_account_no)}</span>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-rose-600 font-semibold">Missing Bank/IFSC</span>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge
+                              variant="outline"
+                              className={`text-[9px] px-1.5 py-0 ${
+                                verified ? 'text-emerald-700 border-emerald-300 bg-emerald-50' : 'text-amber-700 border-amber-300 bg-amber-50'
+                              }`}
+                            >
+                              {verified ? 'Verified Eligible' : 'Unverified'}
+                            </Badge>
+                            {tr && (
+                              <Badge
+                                variant={tr.bankStatus === 'Verified' ? 'default' : tr.bankStatus === 'Failed' ? 'destructive' : 'secondary'}
+                                className="text-[9px] px-1.5 py-0"
+                              >
+                                {tr.bankStatus}
+                              </Badge>
+                            )}
+                          </div>
+                          {(tr?.utr || tr?.payoutId) && (
+                            <div className="text-[10px] font-mono text-slate-500">
+                              {tr.isSimulation && <span className="text-amber-700 font-semibold mr-1">[SIM]</span>}
+                              {tr.utr ? `UTR: ${tr.utr}` : tr.payoutId}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
+                        {eligible && !tr && (
+                          <Button
+                            size="sm"
+                            className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
+                            disabled={busy}
+                            onClick={() => void handlePayEmployees([p])}
+                          >
+                            <ArrowUpRight className="w-3 h-3 mr-1" />
+                            {simulationMode && !gatewayStatus.configured ? 'Sim Pay' : 'Pay'}
+                          </Button>
+                        )}
+                        {tr && (tr.bankStatus === 'Queued' || tr.bankStatus === 'Processing') && !tr.isSimulation && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px]"
+                            disabled={busy}
+                            onClick={() => void handleVerifyBankStatus(p, tr)}
+                          >
+                            Verify Bank
+                          </Button>
+                        )}
+                        {tr && (tr.bankStatus === 'Queued' || tr.bankStatus === 'Processing') && tr.isSimulation && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] text-emerald-700 border-emerald-300"
+                              disabled={busy}
+                              onClick={() => void handleResolveSimPending(p, tr, 'Verified')}
+                            >
+                              Sim Success
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] text-rose-700 border-rose-300"
+                              disabled={busy}
+                              onClick={() => void handleResolveSimPending(p, tr, 'Failed')}
+                            >
+                              Sim Fail
+                            </Button>
+                          </>
+                        )}
+                        {tr && tr.bankStatus === 'Failed' && verified && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px]"
+                            disabled={busy}
+                            onClick={() => void handlePayEmployees([p])}
+                          >
+                            <RotateCcw className="w-3 h-3 mr-1" />
+                            Retry
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setBreakdownItem(p)}>
+                          Breakdown
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => openSlip(p)}>
+                          <Printer className="w-3 h-3 mr-1" />
+                          Payslip
+                        </Button>
                       </td>
                     </tr>
-                  ) : (
-                    visibleItems.map((i) => {
-                      const bank = i.user_id ? bankMap[i.user_id] : undefined;
-                      const tr = transferByItem.get(i.id);
-                      const guard = canInitiateTransfer(transfers, selected?.id || '', i.id);
-                      return (
-                        <tr key={i.id} className="border-b last:border-0 hover:bg-slate-50/70">
-                          <td className="p-2.5">
-                            <input
-                              type="checkbox"
-                              disabled={!guard.allowed || selected?.status !== 'Approved'}
-                              checked={selectedIds.has(i.id)}
-                              onChange={() => toggleItem(i.id)}
-                            />
-                          </td>
-                          <td className="p-2.5">
-                            <div className="font-semibold text-slate-900">{i.employee_name}</div>
-                            <div className="text-[10px] font-mono text-slate-500">
-                              {i.employee_code} • {i.department}
-                            </div>
-                          </td>
-                          <td className="p-2.5">
-                            {bank?.bank_account_no && bank?.bank_ifsc ? (
-                              <div className="text-[11px]">
-                                <div className="font-medium text-slate-800 flex items-center gap-1">
-                                  <Building2 className="w-3 h-3 text-slate-400" />
-                                  {bank.bank_name || 'Bank'} • {maskAccountNumber(bank.bank_account_no)}
-                                </div>
-                                <div className="font-mono text-[10px] text-slate-500">{bank.bank_ifsc}</div>
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-rose-600 font-semibold">Missing Bank/IFSC</span>
-                            )}
-                          </td>
-                          <td className="p-2.5 text-right font-mono">
-                            {i.days_worked}/{i.days_in_month}d
-                            {Number(i.lop_days || 0) > 0 && (
-                              <span className="block text-[10px] text-rose-600">{i.lop_days} LOP</span>
-                            )}
-                          </td>
-                          <td className="p-2.5 text-right font-mono font-bold text-slate-900">
-                            {inr(i.net_salary)}
-                            <span className="block text-[10px] font-normal text-slate-500">
-                              G:{inr(i.gross_salary)}
-                            </span>
-                          </td>
-                          <td className="p-2.5">
-                            {!tr ? (
-                              <Badge variant="outline" className="text-[10px]">Not Initiated</Badge>
-                            ) : (
-                              <div className="space-y-0.5">
-                                <Badge
-                                  variant={
-                                    tr.bankStatus === 'Verified'
-                                      ? 'default'
-                                      : tr.bankStatus === 'Failed'
-                                      ? 'destructive'
-                                      : 'secondary'
-                                  }
-                                  className="text-[10px]"
-                                >
-                                  {tr.bankStatus}
-                                </Badge>
-                                {(tr.utr || tr.payoutId) && (
-                                  <div className="text-[10px] font-mono text-slate-500">
-                                    {tr.utr ? `UTR: ${tr.utr}` : tr.payoutId}
-                                  </div>
-                                )}
-                                {tr.lastError && (
-                                  <div className="text-[10px] text-rose-600">{tr.lastError}</div>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                          <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
-                            {selected?.status === 'Draft' && canPrepare && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-[11px]"
-                                onClick={() => {
-                                  setEditingItem(i);
-                                  setEditAdj({
-                                    special_allowance: String(i.special_allowance ?? 0),
-                                    tds_deduction: String(i.tds_deduction ?? 0),
-                                    other_deductions: String(i.other_deductions ?? 0),
-                                  });
-                                }}
-                              >
-                                <Edit3 className="w-3 h-3 mr-1" />
-                                Adjust
-                              </Button>
-                            )}
-                            {tr && (tr.bankStatus === 'Queued' || tr.bankStatus === 'Processing') && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-[11px] border-indigo-200 text-indigo-700"
-                                disabled={busy}
-                                onClick={() => void handleVerifyWithBank(i, tr)}
-                              >
-                                <ShieldCheck className="w-3 h-3 mr-1" />
-                                Verify Bank
-                              </Button>
-                            )}
-                            {tr && tr.bankStatus === 'Failed' && selected?.status === 'Approved' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-[11px] border-rose-200 text-rose-700"
-                                disabled={busy}
-                                onClick={() => void handleInitiateBankTransfer([i])}
-                              >
-                                <RotateCcw className="w-3 h-3 mr-1" />
-                                Retry
-                              </Button>
-                            )}
-                            <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => void openSlip(i)}>
-                              <Printer className="w-3 h-3 mr-1" />
-                              Payslip
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Audit Trail */}
-          <div className="rounded-xl border bg-white p-4 shadow-sm space-y-2.5">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <History className="w-4 h-4 text-slate-600" />
-              Immutable Payroll &amp; Bank Audit Trail
-            </div>
-            {auditLogs.length === 0 ? (
-              <p className="text-xs text-slate-500">No audit entries recorded yet.</p>
-            ) : (
-              <div className="space-y-1.5 max-h-52 overflow-y-auto">
-                {auditLogs.slice(0, 15).map((log) => (
-                  <div key={log.id} className="flex items-center justify-between rounded-lg border bg-slate-50/70 px-3 py-2 text-xs">
-                    <div>
-                      <span className="font-semibold text-slate-900">{log.action.replace(/_/g, ' ')}</span>
-                      <span className="text-slate-500 ml-2">{log.actor_email || log.actor_role || 'system'}</span>
-                    </div>
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {new Date(log.created_at).toLocaleString()}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* Payslip Modal */}
-      {slip && selected && (
-        <PrintablePayslip
-          item={slip}
-          monthYear={selected.month_year}
-          bank={slipBank}
-          onClose={() => setSlip(null)}
-        />
-      )}
+      {/* Payment History, Monthly Reconciliation, Funds Received & Setup History */}
+      <Tabs defaultValue="history" className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
+        <TabsList className="grid w-full grid-cols-5 h-9">
+          <TabsTrigger value="history" className="text-xs">Employee History</TabsTrigger>
+          <TabsTrigger value="monthly" className="text-xs">Monthly Summary</TabsTrigger>
+          <TabsTrigger value="funds" className="text-xs">Funds Received</TabsTrigger>
+          <TabsTrigger value="setup" className="text-xs">Setup &amp; Bank Log</TabsTrigger>
+          <TabsTrigger value="audit" className="text-xs">Audit Trail</TabsTrigger>
+        </TabsList>
 
-      {/* Rules Modal */}
+        <TabsContent value="history" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-700">
+              All Recorded Transfers ({allTransfers.length})
+            </span>
+            <Select value={historyEmpFilter} onValueChange={setHistoryEmpFilter}>
+              <SelectTrigger className="h-8 w-56 text-xs">
+                <SelectValue placeholder="All Employees" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Employees</SelectItem>
+                {Array.from(new Set(allTransfers.map((t) => `${t.employeeCode}::${t.employeeName}`))).map((key) => {
+                  const [code, name] = key.split('::');
+                  return (
+                    <SelectItem key={code} value={code}>
+                      {code} · {name}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </div>
+          {allTransfers.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No employee salary transfers recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto max-h-64 overflow-y-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-y">
+                  <tr>
+                    <th className="p-2 text-left">Month</th>
+                    <th className="p-2 text-left">Employee</th>
+                    <th className="p-2 text-right">Net Paid</th>
+                    <th className="p-2 text-left">Status</th>
+                    <th className="p-2 text-left">UTR / Test Ref</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allTransfers
+                    .filter((t) => historyEmpFilter === 'ALL' || t.employeeCode === historyEmpFilter)
+                    .slice(0, 100)
+                    .map((t) => (
+                      <tr key={`${t.runId}-${t.itemId}`} className="border-b last:border-0">
+                        <td className="p-2">{t.monthYear || '—'}</td>
+                        <td className="p-2">
+                          <span className="font-medium">{t.employeeName}</span>{' '}
+                          <span className="font-mono text-[10px] text-slate-500">({t.employeeCode})</span>
+                        </td>
+                        <td className="p-2 text-right font-mono font-semibold">{inr(t.amount)}</td>
+                        <td className="p-2">
+                          <Badge variant={t.bankStatus === 'Verified' ? 'default' : t.bankStatus === 'Failed' ? 'destructive' : 'secondary'} className="text-[10px]">
+                            {t.bankStatus}
+                          </Badge>
+                        </td>
+                        <td className="p-2 font-mono text-[10px] text-slate-600">
+                          {t.isSimulation && <span className="text-amber-700 font-semibold mr-1">[SIM]</span>}
+                          {t.utr ? `UTR: ${t.utr}` : t.payoutId || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="monthly" className="space-y-3">
+          {monthlyHistorySummary.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No monthly salary disbursements recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-y">
+                  <tr>
+                    <th className="p-2 text-left">Month</th>
+                    <th className="p-2 text-right">Transfers</th>
+                    <th className="p-2 text-right">Verified Paid</th>
+                    <th className="p-2 text-right">Failed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {monthlyHistorySummary.map((m) => (
+                    <tr key={m.monthYear} className="border-b last:border-0">
+                      <td className="p-2 font-medium">{m.monthYear}</td>
+                      <td className="p-2 text-right font-mono">{m.count}</td>
+                      <td className="p-2 text-right font-mono text-emerald-700 font-semibold">{inr(m.paid)}</td>
+                      <td className="p-2 text-right font-mono text-rose-600">{inr(m.failed)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="funds" className="space-y-2.5">
+          {!fundLedger || fundLedger.entries.filter((e) => e.kind === 'allocation').length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No Finance fund allocations recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto max-h-56 overflow-y-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-y">
+                  <tr>
+                    <th className="p-2 text-left">Date</th>
+                    <th className="p-2 text-left">Reference</th>
+                    <th className="p-2 text-left">Remarks</th>
+                    <th className="p-2 text-right">Amount Credited</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fundLedger.entries
+                    .filter((e) => e.kind === 'allocation')
+                    .map((e) => (
+                      <tr key={e.id} className="border-b last:border-0">
+                        <td className="p-2 font-mono text-[11px]">{new Date(e.createdAt).toLocaleDateString()}</td>
+                        <td className="p-2 font-mono font-semibold">{e.reference}</td>
+                        <td className="p-2 text-slate-600">{e.remarks || 'Finance Allocation'}</td>
+                        <td className="p-2 text-right font-mono text-emerald-700 font-bold">+{inr(e.amount)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="setup" className="space-y-2">
+          {setupHistory.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No salary setup or bank verification events recorded yet.</p>
+          ) : (
+            <div className="space-y-1.5 max-h-52 overflow-y-auto">
+              {setupHistory.slice(0, 30).map((ev) => (
+                <div key={ev.id} className="flex items-center justify-between rounded-lg border bg-slate-50/70 px-3 py-2 text-xs">
+                  <div>
+                    <Badge variant="outline" className="text-[10px] mr-2">{ev.category.replace('_', ' ')}</Badge>
+                    <span className="font-semibold text-slate-900">{ev.employeeName || ev.employeeCode || ''}</span>{' '}
+                    <span className="text-slate-600">{ev.summary}</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400">{new Date(ev.createdAt).toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="audit" className="space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <History className="w-4 h-4 text-slate-600" />
+            Payroll &amp; Bank Audit Trail
+          </div>
+          {auditLogs.length === 0 ? (
+            <p className="text-xs text-slate-500">No audit entries recorded yet.</p>
+          ) : (
+            <div className="space-y-1.5 max-h-52 overflow-y-auto">
+              {auditLogs.slice(0, 15).map((log) => (
+                <div key={log.id} className="flex items-center justify-between rounded-lg border bg-slate-50/70 px-3 py-2 text-xs">
+                  <div>
+                    <span className="font-semibold text-slate-900">{log.action.replace(/_/g, ' ')}</span>
+                    <span className="text-slate-500 ml-2">{log.user_email || log.user_role || 'system'}</span>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {new Date(log.created_at).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* Statutory Rules Dialog */}
       <Dialog open={rulesOpen} onOpenChange={setRulesOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-md bg-white">
           <DialogHeader>
-            <DialogTitle>Statutory &amp; Leave Rules Configuration</DialogTitle>
+            <DialogTitle className="text-base font-bold">Statutory Payroll Deduction Rules</DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Configure EPF, ESI, Professional Tax, and LOP leave types used in monthly salary calculations.
+            </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="space-y-1">
-              <Label>EPF Rate (%)</Label>
-              <Input value={rules.epf} onChange={(e) => setRules({ ...rules, epf: e.target.value })} />
+            <div>
+              <Label className="text-xs">EPF Rate (%)</Label>
+              <Input type="number" step="0.1" value={rules.epf} onChange={(e) => setRules({ ...rules, epf: e.target.value })} />
             </div>
-            <div className="space-y-1">
-              <Label>EPF Wage Ceiling (₹)</Label>
-              <Input value={rules.epfCeiling} onChange={(e) => setRules({ ...rules, epfCeiling: e.target.value })} />
+            <div>
+              <Label className="text-xs">EPF Wage Ceiling (₹)</Label>
+              <Input type="number" value={rules.epfCeiling} onChange={(e) => setRules({ ...rules, epfCeiling: e.target.value })} placeholder="No ceiling" />
             </div>
-            <div className="space-y-1">
-              <Label>ESI Rate (%)</Label>
-              <Input value={rules.esi} onChange={(e) => setRules({ ...rules, esi: e.target.value })} />
+            <div>
+              <Label className="text-xs">ESI Rate (%)</Label>
+              <Input type="number" step="0.05" value={rules.esi} onChange={(e) => setRules({ ...rules, esi: e.target.value })} />
             </div>
-            <div className="space-y-1">
-              <Label>ESI Gross Limit (₹)</Label>
-              <Input value={rules.esiLimit} onChange={(e) => setRules({ ...rules, esiLimit: e.target.value })} />
+            <div>
+              <Label className="text-xs">ESI Gross Limit (₹)</Label>
+              <Input type="number" value={rules.esiLimit} onChange={(e) => setRules({ ...rules, esiLimit: e.target.value })} placeholder="No limit" />
             </div>
-            <div className="space-y-1">
-              <Label>Professional Tax (₹/mo)</Label>
-              <Input value={rules.pt} onChange={(e) => setRules({ ...rules, pt: e.target.value })} />
+            <div>
+              <Label className="text-xs">Professional Tax (₹/mo)</Label>
+              <Input type="number" value={rules.pt} onChange={(e) => setRules({ ...rules, pt: e.target.value })} />
             </div>
-            <div className="space-y-1">
-              <Label>Unpaid / LOP Leave Types</Label>
+            <div>
+              <Label className="text-xs">LOP Leave Types</Label>
               <Input value={rules.lopTypes} onChange={(e) => setRules({ ...rules, lopTypes: e.target.value })} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRulesOpen(false)}>Cancel</Button>
-            <Button onClick={saveRules} disabled={busy}>Save Rules</Button>
+            <Button variant="outline" size="sm" onClick={() => setRulesOpen(false)}>Cancel</Button>
+            <Button size="sm" disabled={busy} onClick={() => void saveRules()}>Save Rules</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Edit Draft Adjustment Modal */}
-      <Dialog open={Boolean(editingItem)} onOpenChange={(o) => !o && setEditingItem(null)}>
-        <DialogContent>
+      <Dialog open={Boolean(breakdownItem)} onOpenChange={(o) => !o && setBreakdownItem(null)}>
+        <DialogContent className="max-w-lg bg-white">
           <DialogHeader>
-            <DialogTitle>Adjust Draft Salary Line</DialogTitle>
+            <DialogTitle className="text-base font-bold">
+              Salary &amp; Deduction Breakdown — {breakdownItem?.employeeName} ({breakdownItem?.employeeCode})
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              {monthLabel} • Applied Rule: {breakdownItem?.effectiveRuleName} (Effective {breakdownItem?.effectiveRuleDate})
+            </DialogDescription>
           </DialogHeader>
-          {editingItem && (
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="space-y-1">
-                <Label>Special Allowance (₹)</Label>
-                <Input type="number" min="0" value={editAdj.special_allowance} onChange={(e) => setEditAdj({ ...editAdj, special_allowance: e.target.value })} />
+          {breakdownItem && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-lg border bg-slate-50 p-3 space-y-1">
+                <div className="font-bold text-slate-700 uppercase text-[10px]">Earnings ({breakdownItem.workingDaysDivisor}d basis)</div>
+                <div className="flex justify-between"><span>Basic Pay</span><span className="font-mono">{inr(breakdownItem.basicPay)}</span></div>
+                <div className="flex justify-between"><span>DA + HRA + Special Allowance</span><span className="font-mono">{inr(breakdownItem.daAmount + breakdownItem.hraAmount + breakdownItem.specialAllowance)}</span></div>
+                {breakdownItem.ruleAllowance > 0 && (
+                  <div className="flex justify-between"><span>Global Rule Allowance</span><span className="font-mono text-emerald-700">+{inr(breakdownItem.ruleAllowance)}</span></div>
+                )}
+                {breakdownItem.overtimePay > 0 && (
+                  <div className="flex justify-between"><span>Overtime ({breakdownItem.overtimeHours} hrs)</span><span className="font-mono text-emerald-700">+{inr(breakdownItem.overtimePay)}</span></div>
+                )}
+                <div className="flex justify-between font-bold border-t pt-1"><span>Monthly Gross</span><span className="font-mono">{inr(breakdownItem.monthlyGross)}</span></div>
               </div>
-              <div className="space-y-1">
-                <Label>TDS Deduction (₹)</Label>
-                <Input type="number" min="0" value={editAdj.tds_deduction} onChange={(e) => setEditAdj({ ...editAdj, tds_deduction: e.target.value })} />
+
+              <div className="rounded-lg border bg-rose-50/40 p-3 space-y-1">
+                <div className="font-bold text-rose-800 uppercase text-[10px]">Attendance, Leave &amp; Statutory Deductions</div>
+                <div className="flex justify-between"><span>Full-Day Absent / LOP ({breakdownItem.effectiveLopDays} d)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.fullDayDeduction)}</span></div>
+                <div className="flex justify-between"><span>Half-Day ({breakdownItem.halfDays} d)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.halfDayDeduction)}</span></div>
+                <div className="flex justify-between"><span>Excess Permission ({breakdownItem.permissionHours} hrs logged)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.permissionDeduction)}</span></div>
+                <div className="flex justify-between"><span>Late Arrivals ({breakdownItem.lateCount} late)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.lateDeduction)}</span></div>
+                <div className="flex justify-between"><span>EPF + ESI + Prof. Tax</span><span className="font-mono text-rose-700">-{inr(breakdownItem.epfDeduction + breakdownItem.esiDeduction + breakdownItem.ptDeduction)}</span></div>
+                <div className="flex justify-between"><span>TDS + Staff Other + Rule Ded.</span><span className="font-mono text-rose-700">-{inr(breakdownItem.tdsDeduction + breakdownItem.otherDeductions + breakdownItem.ruleDeduction)}</span></div>
+                <div className="flex justify-between font-bold border-t pt-1"><span>Total Deductions</span><span className="font-mono text-rose-700">-{inr(breakdownItem.totalDeductions)}</span></div>
               </div>
-              <div className="space-y-1">
-                <Label>Other Deductions (₹)</Label>
-                <Input type="number" min="0" value={editAdj.other_deductions} onChange={(e) => setEditAdj({ ...editAdj, other_deductions: e.target.value })} />
+
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex justify-between items-center font-bold text-sm text-emerald-900">
+                <span>Final Net Payable (Transfer Amount)</span>
+                <span className="font-mono">{inr(breakdownItem.finalNetPayable)}</span>
               </div>
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingItem(null)}>Cancel</Button>
-            <Button onClick={() => void handleSaveAdjustment()} disabled={busy}>Save Adjustment</Button>
+            <Button size="sm" variant="outline" onClick={() => setBreakdownItem(null)}>Close</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(slip)} onOpenChange={(o) => !o && setSlip(null)}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Employee Payslip</DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Official monthly salary slip and deduction breakdown.
+            </DialogDescription>
+          </DialogHeader>
+          {slip && (
+            <PrintablePayslip
+              item={slip}
+              panNumber={slipBank?.pan_number || '—'}
+              uanNumber={slipBank?.pf_uan_number || '—'}
+              bankAccountNo={slipBank?.bank_account_no || '—'}
+              bankIfsc={slipBank?.bank_ifsc || '—'}
+              onClose={() => setSlip(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

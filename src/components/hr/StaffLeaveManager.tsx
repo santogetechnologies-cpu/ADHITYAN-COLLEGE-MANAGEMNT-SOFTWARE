@@ -15,12 +15,20 @@ import {
   RefreshCw, 
   Search,
   FileText,
-  UserX
+  UserX,
+  Settings2,
+  Save
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/services/supabase/database';
 import { supabase } from '@/lib/supabase';
 import { fetchEmployeeDirectory } from '@/services/employeeDirectoryService';
+import {
+  DEFAULT_LEAVE_DEDUCTION_RULES,
+  hrAttendanceLeaveService,
+  type LeaveDeductionRules,
+} from '@/services/hrAttendanceLeaveService';
+import { payrollService, type PayrollSettings } from '@/services/payrollService';
 import { StaffLeaveApplication, Profile } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { askConfirm, askText } from '@/lib/dialogs';
@@ -47,6 +55,10 @@ export function StaffLeaveManager() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deductionRules, setDeductionRules] = useState<LeaveDeductionRules>(DEFAULT_LEAVE_DEDUCTION_RULES);
+  const [lopTypesText, setLopTypesText] = useState(DEFAULT_LEAVE_DEDUCTION_RULES.lopLeaveTypes.join(', '));
+  const [payrollSettings, setPayrollSettings] = useState<PayrollSettings | null>(null);
+  const [savingRules, setSavingRules] = useState(false);
 
   // New leave form state
   const [formData, setFormData] = useState({
@@ -64,13 +76,18 @@ export function StaffLeaveManager() {
   const loadLeaves = useCallback(async () => {
     try {
       setLoading(true);
-      const [leavesData, directory, timetables] = await Promise.all([
+      const [leavesData, directory, timetables, rulesData, pSettings] = await Promise.all([
         db.getStaffLeaveApplications(),
         fetchEmployeeDirectory().catch(() => []),
         db.getTimetables().catch(() => []),
+        hrAttendanceLeaveService.getLeaveDeductionRules().catch(() => DEFAULT_LEAVE_DEDUCTION_RULES),
+        payrollService.settings().catch(() => null),
       ]);
       setLeaves(leavesData || []);
       setStaffProfiles(directory as any[]);
+      setDeductionRules(rulesData);
+      setLopTypesText((rulesData.lopLeaveTypes || []).join(', '));
+      setPayrollSettings(pSettings);
 
       const subjectMap = new Map<string, Set<string>>();
       for (const tt of timetables || []) {
@@ -158,13 +175,13 @@ export function StaffLeaveManager() {
     }
 
     await sb.from('audit_logs').insert({
-      actor_id: IS_UUID(user?.id) ? user?.id : null,
-      actor_email: user?.email || null,
-      actor_role: user?.role || 'hr_manager',
+      user_id: IS_UUID(user?.id) ? user?.id : null,
+      user_email: user?.email || 'system@adhityan.edu',
+      user_role: user?.role || 'hr_manager',
       action: 'substitute_teacher_assigned',
       entity_type: 'timetables',
       entity_id: sub.id,
-      metadata: {
+      new_values: {
         substitute_name: sub.name,
         substitute_emp_id: sub.employeeCode,
         original_staff: leaveApp.staff_name,
@@ -344,6 +361,105 @@ export function StaffLeaveManager() {
           <span className="text-[10px] text-slate-400">Valuation / Seminars</span>
         </div>
       </div>
+
+      {/* Leave & Permission Salary Deduction Rules */}
+      <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Settings2 className="w-4 h-4 text-[#1D61E7]" />
+              Leave &amp; Permission Salary Deduction Rules
+            </CardTitle>
+            <CardDescription className="text-xs text-slate-500">
+              Automatically applied during Monthly Payroll calculation for Absent/LOP days, Half-days, and excess Permission hours.
+            </CardDescription>
+          </div>
+          <Button
+            size="sm"
+            disabled={savingRules}
+            onClick={async () => {
+              try {
+                setSavingRules(true);
+                const types = lopTypesText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const saved = await hrAttendanceLeaveService.saveLeaveDeductionRules(
+                  { ...deductionRules, lopLeaveTypes: types.length > 0 ? types : ['LOP', 'Loss of Pay', 'Unpaid'] },
+                  payrollSettings
+                );
+                setDeductionRules(saved);
+                setLopTypesText(saved.lopLeaveTypes.join(', '));
+                toast.success('Leave & permission salary deduction rules saved to Supabase.');
+              } catch (err: any) {
+                toast.error(err?.message || 'Failed to save deduction rules.');
+              } finally {
+                setSavingRules(false);
+              }
+            }}
+            className="h-8 text-xs bg-[#1D61E7] text-white"
+          >
+            <Save className="w-3.5 h-3.5 mr-1.5" /> {savingRules ? 'Saving...' : 'Save Deduction Rules'}
+          </Button>
+        </CardHeader>
+        <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-700">Full-Day Leave / Absent (% of daily pay)</label>
+            <Input
+              type="number"
+              min={0}
+              max={200}
+              value={deductionRules.fullDayDeductionPct}
+              onChange={(e) => setDeductionRules((prev) => ({ ...prev, fullDayDeductionPct: Number(e.target.value || 0) }))}
+              className="h-8 text-xs font-mono"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-700">Half-Day Leave (% of daily pay)</label>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              value={deductionRules.halfDayDeductionPct}
+              onChange={(e) => setDeductionRules((prev) => ({ ...prev, halfDayDeductionPct: Number(e.target.value || 0) }))}
+              className="h-8 text-xs font-mono"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-700">Free Permission Hours / Month</label>
+            <Input
+              type="number"
+              min={0}
+              max={40}
+              step={0.5}
+              value={deductionRules.permissionFreeHours}
+              onChange={(e) => setDeductionRules((prev) => ({ ...prev, permissionFreeHours: Number(e.target.value || 0) }))}
+              className="h-8 text-xs font-mono"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-700">Excess Permission Ded. (% / hr)</label>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              step={0.5}
+              value={deductionRules.permissionHourlyDeductionPct}
+              onChange={(e) => setDeductionRules((prev) => ({ ...prev, permissionHourlyDeductionPct: Number(e.target.value || 0) }))}
+              className="h-8 text-xs font-mono"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-700">LOP Leave Types (comma-separated)</label>
+            <Input
+              value={lopTypesText}
+              onChange={(e) => setLopTypesText(e.target.value)}
+              placeholder="LOP, Loss of Pay, Unpaid"
+              className="h-8 text-xs"
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Main Table Card */}
       <Card className="bg-white border-slate-200/80 shadow-2xs">
