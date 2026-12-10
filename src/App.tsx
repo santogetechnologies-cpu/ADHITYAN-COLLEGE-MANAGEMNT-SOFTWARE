@@ -73,7 +73,6 @@ const FinanceManagerDashboard = lazy(() => import('@/components/dashboards/Finan
 const TransportDriverDashboard = lazy(() => import('@/components/dashboards/TransportDriverDashboard'));
 const TransportAdminDesk = lazy(() => import('@/components/transport/TransportAdminDesk'));
 const SuperAdminControlCenter = lazy(() => import('@/components/admin/superAdmin/SuperAdminControlCenter'));
-const QATestingCenter = lazy(() => import('@/pages/admin/QATestingCenter'));
 const AccountProvisioningWorkspace = lazy(() => import('@/components/admin/accountProvisioning/AccountProvisioningWorkspace'));
 const SalaryPaymentPage = lazy(() => import('@/pages/hr/SalaryPaymentPage'));
 
@@ -394,7 +393,6 @@ const App = () => (
                   <Route path="analytics" element={<AdminAnalytics />} />
                   <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><AdminSettings /></ProtectedRoute>} />
                   <Route path="control-center" element={<ProtectedRoute allowedRoles={['admin']}><SuperAdminControlCenter /></ProtectedRoute>} />
-                  <Route path="qa-centre" element={<ProtectedRoute allowedRoles={['admin', 'principal']}><QATestingCenter /></ProtectedRoute>} />
                   <Route path="account-provisioning" element={<Navigate to="/admin/users" replace />} />
                   {/* Unified Admin Workspace Routes (keep all Admin modules inside AdminLayout) */}
                   <Route path="admissions" element={<AdmissionManagement />} />

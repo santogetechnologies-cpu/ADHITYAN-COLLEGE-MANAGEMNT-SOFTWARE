@@ -773,8 +773,8 @@ export default function PrincipalDashboard() {
       {/* -------------------------------------------------------------------- */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Top Executive Header Bar */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-2.5 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+        <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
@@ -784,16 +784,16 @@ export default function PrincipalDashboard() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center space-x-2">
-                <span className="text-sm font-bold text-slate-900">
+                <span className="text-base font-bold text-slate-900 truncate">
                   <InstitutionName />
                 </span>
-                <Badge variant="outline" className="hidden sm:inline-flex text-[10px] font-semibold border-blue-200 text-blue-700 bg-blue-50">
+                <Badge variant="outline" className="hidden sm:inline-flex text-xs font-semibold border-blue-200 text-blue-700 bg-blue-50">
                   Principal & Dean
                 </Badge>
               </div>
-              <p className="text-[11px] text-muted-foreground hidden sm:block">
+              <p className="text-xs text-muted-foreground hidden sm:block truncate">
                 Executive Governance • Academic Sanctions • Regulatory Compliance
               </p>
             </div>

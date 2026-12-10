@@ -34,7 +34,7 @@ export function FrontDeskEnquiriesCard({ enquiries, onRefresh }: FrontDeskEnquir
   const pendingCount = enquiries.filter((e) => e.status === 'pending').length;
 
   return (
-    <Card className="border-slate-200/80 shadow-xs bg-white/80 backdrop-blur-sm">
+    <Card className="border-slate-200 shadow-xs bg-white rounded-3xl">
       <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
         <div>
           <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -46,14 +46,14 @@ export function FrontDeskEnquiriesCard({ enquiries, onRefresh }: FrontDeskEnquir
               </Badge>
             )}
           </CardTitle>
-          <CardDescription className="text-xs">
+          <CardDescription className="text-xs text-slate-700">
             Live enquiries logged at the Reception Desk for Admin &amp; Dean review.
           </CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         {enquiries.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500">
+          <div className="py-6 text-center text-xs text-slate-700 font-medium">
             No front-desk enquiries logged yet.
           </div>
         ) : (
@@ -61,7 +61,7 @@ export function FrontDeskEnquiriesCard({ enquiries, onRefresh }: FrontDeskEnquir
             {enquiries.slice(0, 12).map((enq) => (
               <div
                 key={enq.id}
-                className="rounded-xl border border-slate-200/70 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                className="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-sm"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -86,10 +86,10 @@ export function FrontDeskEnquiriesCard({ enquiries, onRefresh }: FrontDeskEnquir
                       {enq.status.replace('_', ' ')}
                     </Badge>
                   </div>
-                  <div className="font-semibold text-slate-800">
-                    {enq.parent_name} • <span className="text-slate-500 font-normal">{enq.grade}</span>
+                  <div className="font-semibold text-slate-900">
+                    {enq.parent_name} • <span className="text-slate-700 font-medium">{enq.grade}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-700 font-medium">
                     <span className="flex items-center gap-1">
                       <Phone className="w-3 h-3" /> {enq.phone}
                     </span>
@@ -102,7 +102,7 @@ export function FrontDeskEnquiriesCard({ enquiries, onRefresh }: FrontDeskEnquir
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 text-[11px]"
+                        className="h-7 text-[11px] bg-white border-slate-200 text-slate-800 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 hover:-translate-y-0.5 transition-all duration-200 font-semibold"
                         disabled={updatingId === enq.id}
                         onClick={() => void handleStatusChange(enq.id, 'in_progress')}
                       >
@@ -112,7 +112,7 @@ export function FrontDeskEnquiriesCard({ enquiries, onRefresh }: FrontDeskEnquir
                     )}
                     <Button
                       size="sm"
-                      className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
+                      className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-600 text-white hover:text-white hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 font-semibold"
                       disabled={updatingId === enq.id}
                       onClick={() => void handleStatusChange(enq.id, 'resolved')}
                     >

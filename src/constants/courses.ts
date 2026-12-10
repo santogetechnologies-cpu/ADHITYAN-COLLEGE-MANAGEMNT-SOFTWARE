@@ -1,3 +1,5 @@
+import { normalizeAcademicCourseKey } from '@/lib/promotionHelpers';
+
 export interface CollegeCourse {
   id: string;
   code: string;
@@ -9,98 +11,7 @@ export interface CollegeCourse {
   description: string;
 }
 
-export const OFFICIAL_COURSES: CollegeCourse[] = [
-  {
-    id: 'bvoc-mlt',
-    code: 'BVOC-MLT',
-    name: 'B.VOC Medical Lab Technology (MLT)',
-    durationYears: 3,
-    type: 'Degree',
-    department: 'B.VOC Medical Lab Technology (MLT)',
-    tuitionFee: 65000,
-    description: '3-Year Bachelor of Vocation in Medical Laboratory Technology'
-  },
-  {
-    id: 'bvoc-dt',
-    code: 'BVOC-DT',
-    name: 'B.VOC Dialysis Technology',
-    durationYears: 3,
-    type: 'Degree',
-    department: 'B.VOC Dialysis Technology',
-    tuitionFee: 70000,
-    description: '3-Year Bachelor of Vocation in Renal Replacement and Dialysis Technology'
-  },
-  {
-    id: 'bvoc-rmit',
-    code: 'BVOC-RMIT',
-    name: 'B.VOC Radiology & Medical Imaging Technology',
-    durationYears: 3,
-    type: 'Degree',
-    department: 'B.VOC Radiology & Medical Imaging Technology',
-    tuitionFee: 75000,
-    description: '3-Year Bachelor of Vocation in Medical Imaging and Radiography'
-  },
-  {
-    id: 'bvoc-cct',
-    code: 'BVOC-CCT',
-    name: 'B.VOC Cardiac Care Technology',
-    durationYears: 3,
-    type: 'Degree',
-    department: 'B.VOC Cardiac Care Technology',
-    tuitionFee: 80000,
-    description: '3-Year Bachelor of Vocation in Cardiovascular Technology'
-  },
-  {
-    id: 'bvoc-ott',
-    code: 'BVOC-OTT',
-    name: 'B.VOC Operation Theatre Technology',
-    durationYears: 3,
-    type: 'Degree',
-    department: 'B.VOC Operation Theatre Technology',
-    tuitionFee: 70000,
-    description: '3-Year Bachelor of Vocation in Surgical and Operation Theatre Technology'
-  },
-  {
-    id: 'bvoc-ha3',
-    code: 'BVOC-HA3',
-    name: 'B.VOC Hospital Administration (3 Years)',
-    durationYears: 3,
-    type: 'Degree',
-    department: 'B.VOC Hospital Administration (3 Years)',
-    tuitionFee: 60000,
-    description: '3-Year Bachelor of Vocation in Healthcare & Hospital Administration'
-  },
-  {
-    id: 'dip-lscm',
-    code: 'DIP-LSCM',
-    name: 'Logistics & Supply Chain Management (1 Year)',
-    durationYears: 1,
-    type: 'Diploma',
-    department: 'Logistics & Supply Chain Management (1 Year)',
-    tuitionFee: 45000,
-    description: '1-Year Professional Diploma in Logistics & Global Supply Chain Management'
-  },
-  {
-    id: 'dip-hm',
-    code: 'DIP-HM',
-    name: 'Hospitality Management (1 Year)',
-    durationYears: 1,
-    type: 'Diploma',
-    department: 'Hospitality Management (1 Year)',
-    tuitionFee: 45000,
-    description: '1-Year Diploma in International Hospitality & Hotel Operations'
-  },
-  {
-    id: 'dip-ha1',
-    code: 'DIP-HA1',
-    name: 'Hospital Administration (1 Year)',
-    durationYears: 1,
-    type: 'Diploma',
-    department: 'Hospital Administration (1 Year)',
-    tuitionFee: 45000,
-    description: '1-Year Executive Diploma in Healthcare & Clinic Administration'
-  }
-];
+export const OFFICIAL_COURSES: CollegeCourse[] = [];
 
 export const OFFICIAL_COURSE_NAMES: string[] = OFFICIAL_COURSES.map(c => c.name);
 
@@ -159,7 +70,7 @@ export async function getCollegeCourses(collegeId?: string): Promise<CollegeCour
       description: c.description || ''
     }));
   } catch {
-    return [...OFFICIAL_COURSES];
+    return [];
   }
 }
 
@@ -171,12 +82,13 @@ export function parseCourseAndSemester(className?: string | null): { course: str
   if (!raw) return { course: '', semester: '' };
   const match = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
   if (match) {
-    return { course: match[1].trim(), semester: match[2].trim() };
+    const cleanCourse = match[1].replace(/\s*-\s*Year\s*\d+\s*$/i, '').trim();
+    return { course: cleanCourse, semester: match[2].trim() };
   }
   if (/^sem(ester)?\s*\d+/i.test(raw) || /^\d+(st|nd|rd|th)\s+year$/i.test(raw)) {
     return { course: '', semester: raw };
   }
-  return { course: raw, semester: '' };
+  return { course: raw.replace(/\s*-\s*Year\s*\d+\s*$/i, '').trim(), semester: '' };
 }
 
 /**
@@ -193,19 +105,22 @@ export function matchesCourseAndSemester(
   const effectiveCourse = (parsed.course || fallbackCourse || '').trim().toLowerCase();
   const effectiveSemester = (parsed.semester || fallbackSemester || '').trim().toLowerCase();
 
-  const sCourse = (studentCourse || '').trim().toLowerCase();
-  const sSem = (studentSemester || '').trim().toLowerCase();
+  const parsedStu = parseCourseAndSemester(studentSemester);
+  const sCourse = (studentCourse || parsedStu.course || '').trim().toLowerCase();
+  const sSem = (parsedStu.semester || studentSemester || '').trim().toLowerCase();
 
   if (effectiveCourse && effectiveCourse !== 'all') {
-    if (!sCourse || (!effectiveCourse.includes(sCourse) && !sCourse.includes(effectiveCourse))) {
+    const effKey = normalizeAcademicCourseKey(effectiveCourse);
+    const stuKey = normalizeAcademicCourseKey(sCourse);
+    if (!stuKey || (effKey !== stuKey && effectiveCourse !== sCourse)) {
       return false;
     }
   }
 
   if (effectiveSemester && effectiveSemester !== 'all') {
     if (!sSem) return false;
-    const normEff = effectiveSemester.replace(/^semester\s*/i, '').trim();
-    const normStu = sSem.replace(/^semester\s*/i, '').trim();
+    const normEff = effectiveSemester.replace(/^semester\s*/i, '').replace(/^sem\s*/i, '').trim();
+    const normStu = sSem.replace(/^semester\s*/i, '').replace(/^sem\s*/i, '').trim();
     if (effectiveSemester !== sSem && normEff !== normStu) {
       return false;
     }

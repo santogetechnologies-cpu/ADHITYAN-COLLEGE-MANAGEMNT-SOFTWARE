@@ -22,11 +22,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
 import { findMissingRequiredColumns } from '@/lib/importValidation';
 import { toast } from 'sonner';
 
-const PARENT_IMPORT_COLUMNS: ImportColumnSpec[] = [
+const PARENT_PREVIEW_COLUMNS = [
   { name: 'Student ID', format: 'Enrolled Student ID e.g. STU-YYYY-NNN', required: true },
   { name: 'Parent Name', format: 'Full Name', required: true },
   { name: 'Parent Email', format: 'Valid Email Address', required: true },
@@ -215,12 +214,32 @@ export function ParentBulkImportTab({ onSuccess }: ParentBulkImportTabProps) {
           </div>
         </div>
 
-        <div className="mt-4">
-          <ImportSchemaGuide
-            title="Parent Account Import — Required CSV Columns"
-            columns={PARENT_IMPORT_COLUMNS}
-            missingColumns={missingColumns}
-          />
+        {/* Column-Structure Preview (Headers & Formats Only) */}
+        <div className="mt-4 space-y-1">
+          <div className="text-[11px] font-semibold text-slate-600">Column-Structure Preview (Headers &amp; Formats Only)</div>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-[11px]">
+              <thead className="bg-slate-100 text-slate-800 border-b">
+                <tr>
+                  {PARENT_PREVIEW_COLUMNS.map((c) => (
+                    <th key={c.name} className="px-2.5 py-1.5 text-left font-semibold whitespace-nowrap border-r last:border-r-0">
+                      {c.name}
+                      {c.required && <span className="text-rose-600 ml-0.5">*</span>}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="text-slate-400 italic">
+                  {PARENT_PREVIEW_COLUMNS.map((c) => (
+                    <td key={c.name} className="px-2.5 py-1.5 whitespace-nowrap border-r last:border-r-0">
+                      &lt;{c.format}&gt;
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 

@@ -171,7 +171,14 @@ export function StudentFeesTab() {
             <CreditCard className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900">Academic Fees, Receipts & Scholarships</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-base font-bold text-slate-900">Academic Fees, Receipts & Scholarships</h3>
+              {(user?.current_semester || user?.class_name) && (
+                <Badge variant="outline" className="text-[11px] bg-blue-50 text-blue-700 border-blue-200 font-semibold">
+                  Year {Math.ceil((user?.current_semester || 1) / 2)} • Semester {user?.current_semester || 1}{user?.class_name ? ` • ${user.class_name}` : ''}
+                </Badge>
+              )}
+            </div>
             <p className="text-xs text-slate-500">Official college fee ledger, instant downloadable receipts, and concession schemes</p>
           </div>
         </div>
@@ -183,6 +190,7 @@ export function StudentFeesTab() {
             size="sm"
             variant="outline"
             onClick={() => setScholarshipModalOpen(true)}
+            disabled={Boolean(user?.is_graduated)}
             className="h-8 text-xs font-bold text-amber-700 hover:bg-amber-50 border-amber-300"
           >
             <Award className="w-3.5 h-3.5 mr-1 text-amber-600" /> Apply Scholarship
@@ -190,7 +198,7 @@ export function StudentFeesTab() {
           <Button
             size="sm"
             onClick={() => setPayModalOpen(true)}
-            disabled={totalFeeDue <= 0}
+            disabled={totalFeeDue <= 0 || Boolean(user?.is_graduated)}
             className="h-8 text-xs font-bold bg-[#1D61E7] hover:bg-blue-700 text-white rounded-xl shadow-xs"
           >
             <CreditCard className="w-3.5 h-3.5 mr-1" /> How to Pay

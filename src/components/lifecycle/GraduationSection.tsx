@@ -20,7 +20,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/services/supabase/database';
 import { campusOpsService } from '@/services/campusOpsService';
-import { evaluatePromotionEligibility } from '@/lib/promotionHelpers';
+import { buildPromotedClassName, evaluatePromotionEligibility } from '@/lib/promotionHelpers';
 import type { CollegeCourse } from '@/constants/courses';
 import { Award, CheckCircle2, GraduationCap, Loader2, Search } from 'lucide-react';
 import type { LifecycleStudentRow } from './types';
@@ -114,6 +114,26 @@ export function GraduationSection({ students, courses, loading, onRefresh }: Gra
         finalSemester,
         academicYear.trim() || undefined
       );
+
+      const syncPayloads = confirmIds
+        .map((sid) => {
+          const st = students.find((x) => x.id === sid);
+          if (!st) return null;
+          return {
+            studentId: st.id,
+            userId: st.user_id,
+            email: st.email,
+            semester: st.current_semester,
+            className: buildPromotedClassName(st.class_name, st.department, st.current_semester),
+            department: st.department,
+            status: 'graduated',
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (syncPayloads.length > 0) {
+        await campusOpsService.syncStudentSemesters(syncPayloads);
+      }
 
       await Promise.all(
         confirmIds.map((sid) => {

@@ -2,6 +2,201 @@ import { createClient } from '@supabase/supabase-js';
 
 const isUuidStr = (u?: unknown): u is string => typeof u === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u);
 
+/** Normalize student class_name to canonical `<Course> (Semester <N>)` matching timetables & RLS. */
+function canonicalizeStudentClassName(rawClass?: string | null, department?: string | null, fallbackSem = 1): string {
+  const dept = (department || '').trim();
+  const raw = (rawClass || '').trim();
+  const semMatch = raw.match(/(?:semester|sem)\s*(\d+)/i);
+  const sem = semMatch ? Number(semMatch[1]) : fallbackSem;
+  if (!raw || /^sem(?:ester)?\s*\d+$/i.test(raw) || (dept && raw.toLowerCase() === dept.toLowerCase())) {
+    return dept ? `${dept} (Semester ${sem})` : `Semester ${sem}`;
+  }
+  const stripped = raw
+    .replace(/\s*-\s*Year\s+\d+\s*(?:\([^)]*\))?/gi, '')
+    .replace(/\s*\(?\s*Semester\s+\d+\s*\)?/gi, '')
+    .trim();
+  const base = stripped || dept;
+  return base ? `${base} (Semester ${sem})` : raw;
+}
+
+interface VerifiedAdmissionLookup {
+  student_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  department: string;
+  course: string;
+  academic_year: string;
+  current_semester: number;
+  class_name: string;
+  admission_status: string;
+  admission_id: string | null;
+  student_record_id: string | null;
+  verifiedAdmission: any;
+  verifiedStudentRecord: any;
+}
+
+async function resolveApprovedAdmissionForStudentId(
+  supabaseAdmin: any,
+  rawStudentId: string
+): Promise<{ ok: true; data: VerifiedAdmissionLookup } | { ok: false; status: number; code: string; error: string }> {
+  const cleanId = String(rawStudentId || '').trim();
+  if (!cleanId) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'STUDENT_ID_REQUIRED',
+      error: 'Student ID is required and must match an existing approved admission record.',
+    };
+  }
+
+  const [{ data: matchedApps }, { data: matchedStudents }] = await Promise.all([
+    supabaseAdmin
+      .from('admission_applications')
+      .select('*')
+      .ilike('application_number', cleanId)
+      .limit(2),
+    supabaseAdmin
+      .from('students')
+      .select('*')
+      .or(`student_id.ilike.${cleanId},roll_number.ilike.${cleanId}`)
+      .limit(2),
+  ]);
+
+  let verifiedAdmission =
+    (matchedApps || []).find(
+      (a: any) => String(a.application_number || '').trim().toLowerCase() === cleanId.toLowerCase()
+    ) || null;
+
+  let verifiedStudentRecord =
+    (matchedStudents || []).find(
+      (s: any) =>
+        String(s.student_id || '').trim().toLowerCase() === cleanId.toLowerCase() ||
+        String(s.roll_number || '').trim().toLowerCase() === cleanId.toLowerCase()
+    ) || null;
+
+  if (!verifiedStudentRecord && verifiedAdmission?.student_record_id) {
+    const { data: linkedStu } = await supabaseAdmin
+      .from('students')
+      .select('*')
+      .eq('id', verifiedAdmission.student_record_id)
+      .maybeSingle();
+    if (linkedStu) verifiedStudentRecord = linkedStu;
+  }
+
+  if (!verifiedAdmission && verifiedStudentRecord?.id) {
+    const { data: linkedApp } = await supabaseAdmin
+      .from('admission_applications')
+      .select('*')
+      .eq('student_record_id', verifiedStudentRecord.id)
+      .maybeSingle();
+    if (linkedApp) verifiedAdmission = linkedApp;
+  }
+
+  if (!verifiedAdmission && !verifiedStudentRecord) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_STUDENT_ID',
+      error: `Student ID "${cleanId}" was not found in Admission or Student records. Only students with an approved admission can receive a login account.`,
+    };
+  }
+
+  const allowedAdmissionStatuses = ['approved', 'admitted', 'offered', 'enrolled'];
+  if (verifiedAdmission) {
+    const appStatus = String(verifiedAdmission.status || '').trim().toLowerCase();
+    if (!allowedAdmissionStatuses.includes(appStatus)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'ADMISSION_NOT_APPROVED',
+        error: `Cannot create student account: admission "${verifiedAdmission.application_number || cleanId}" has status "${verifiedAdmission.status}". Only approved admissions are eligible.`,
+      };
+    }
+  } else if (verifiedStudentRecord) {
+    const stuStatus = String(verifiedStudentRecord.status || 'active').trim().toLowerCase();
+    if (['withdrawn', 'discontinued', 'rejected', 'pending'].includes(stuStatus)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'ADMISSION_NOT_APPROVED',
+        error: `Cannot create student account: student "${cleanId}" has status "${verifiedStudentRecord.status}".`,
+      };
+    }
+  }
+
+  const canonicalId = String(
+    verifiedAdmission?.application_number ||
+      verifiedStudentRecord?.student_id ||
+      verifiedStudentRecord?.roll_number ||
+      ''
+  ).trim();
+
+  if (!canonicalId || canonicalId.toLowerCase() !== cleanId.toLowerCase()) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'STUDENT_ID_MISMATCH',
+      error: `Student ID mismatch: expected "${canonicalId || 'valid ID'}".`,
+    };
+  }
+
+  const { data: existingProfileWithId } = await supabaseAdmin
+    .from('profiles')
+    .select('id, name, student_id, roll_number')
+    .or(`student_id.eq.${canonicalId},roll_number.eq.${canonicalId}`)
+    .limit(1);
+
+  if (existingProfileWithId && existingProfileWithId.length > 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'DUPLICATE_STUDENT_ID',
+      error: `A Student Portal account already exists for Student ID "${canonicalId}" (${existingProfileWithId[0].name}).`,
+    };
+  }
+
+  if (verifiedStudentRecord?.user_id) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'DUPLICATE_LOGIN',
+      error: `Student ID "${canonicalId}" is already linked to an active login account.`,
+    };
+  }
+
+  const dept = String(verifiedStudentRecord?.department || verifiedAdmission?.class_name || '').trim();
+  const course = String(verifiedAdmission?.class_name || verifiedStudentRecord?.department || '').trim();
+  const currentSemester = Number(verifiedStudentRecord?.current_semester) || 1;
+  const className = canonicalizeStudentClassName(verifiedStudentRecord?.class_name, dept || course, currentSemester);
+  const academicYear = String(
+    verifiedAdmission?.academic_year || verifiedStudentRecord?.entry_academic_year || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
+  ).trim();
+  const name = String(verifiedStudentRecord?.name || verifiedAdmission?.applicant_name || '').trim();
+  const phone = String(verifiedStudentRecord?.phone || verifiedAdmission?.phone || '').trim();
+  const email = String(verifiedAdmission?.email || verifiedStudentRecord?.email || '').trim().toLowerCase();
+
+  return {
+    ok: true,
+    data: {
+      student_id: canonicalId,
+      name,
+      phone,
+      email,
+      department: dept,
+      course,
+      academic_year: academicYear,
+      current_semester: currentSemester,
+      class_name: className,
+      admission_status: String(verifiedAdmission?.status || verifiedStudentRecord?.status || 'Approved'),
+      admission_id: verifiedAdmission?.id || null,
+      student_record_id: verifiedStudentRecord?.id || null,
+      verifiedAdmission,
+      verifiedStudentRecord,
+    },
+  };
+}
+
 try {
   if (typeof process !== 'undefined' && typeof (process as any).loadEnvFile === 'function') {
     (process as any).loadEnvFile();
@@ -108,6 +303,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
     'apply_merit_decisions',
     'resolve_login_id',
     'check_student_id_availability',
+    'lookup_approved_student_by_id',
     'list_unprovisioned_approved_students',
     'provision_student_account',
     'list_students_for_parent_linking',
@@ -341,14 +537,29 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const studentIds = links.map(l => l.student_id).filter(Boolean);
         const { data: studentProfiles } = await supabaseAdmin
           .from('profiles')
-          .select('id, name, email, roll_number, class_name, department, phone, avatar_url, preferences')
+          .select('id, name, email, roll_number, class_name, department, phone, avatar_url, preferences, status')
           .in('id', studentIds);
 
-        const profileMap = new Map((studentProfiles || []).map(p => [p.id, {
-          ...p,
-          student_id: (p as any).student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-          roll_number: p.roll_number || (p as any).student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        }]));
+        const { data: canonicalStudents } = await supabaseAdmin
+          .from('students')
+          .select('user_id, email, current_semester, class_name, department, status')
+          .in('user_id', studentIds);
+        const canonByUid = new Map((canonicalStudents || []).map((st: any) => [st.user_id, st]));
+
+        const profileMap = new Map((studentProfiles || []).map((p: any) => {
+          const canon = canonByUid.get(p.id);
+          const resolvedSem = Number(canon?.current_semester ?? p.preferences?.current_semester ?? 1) || 1;
+          return [p.id, {
+            ...p,
+            class_name: canon?.class_name || p.class_name,
+            department: canon?.department || p.department,
+            current_semester: resolvedSem,
+            current_year: Math.ceil(resolvedSem / 2),
+            status: canon?.status || p.status,
+            student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+          }];
+        }));
 
         const enrichedLinks = links.map(link => ({
           ...link,
@@ -851,19 +1062,42 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         return { status: 200, body: data };
       }
 
+      case 'lookup_approved_student_by_id': {
+        const lookup = await resolveApprovedAdmissionForStudentId(supabaseAdmin, body.student_id || '');
+        if (!lookup.ok) {
+          return { status: lookup.status, body: { error: lookup.error, code: lookup.code } };
+        }
+        const { verifiedAdmission: _a, verifiedStudentRecord: _s, ...studentInfo } = lookup.data;
+        return { status: 200, body: { success: true, student: studentInfo } };
+      }
+
       case 'list_unprovisioned_approved_students': {
-        // Find approved admissions whose student_id is NOT yet in profiles (role = 'student')
+        // Find approved/enrolled admissions whose student_id does NOT yet have a linked portal login
         const { data: studentProfiles } = await supabaseAdmin
           .from('profiles')
-          .select('id, email, roll_number')
+          .select('id, email, roll_number, student_id')
           .eq('role', 'student');
 
-        const registeredStudentIds = new Set(
-          (studentProfiles || []).map(p => (p.roll_number || '').trim().toLowerCase()).filter(Boolean)
-        );
-        const registeredEmails = new Set(
-          (studentProfiles || []).map(p => (p.email || '').trim().toLowerCase()).filter(Boolean)
-        );
+        const { data: linkedStudents } = await supabaseAdmin
+          .from('students')
+          .select('id, user_id, student_id, roll_number, class_name, current_semester');
+
+        const studentByRecordId = new Map<string, any>();
+        const studentByCode = new Map<string, any>();
+        for (const st of (linkedStudents || [])) {
+          if (st.id) studentByRecordId.set(st.id, st);
+          if (st.student_id) studentByCode.set(String(st.student_id).trim().toLowerCase(), st);
+          if (st.roll_number) studentByCode.set(String(st.roll_number).trim().toLowerCase(), st);
+        }
+
+        const profileIdSet = new Set((studentProfiles || []).map(p => p.id));
+        const registeredStudentIds = new Set<string>();
+        const registeredEmails = new Set<string>();
+        for (const p of (studentProfiles || [])) {
+          if (p.roll_number) registeredStudentIds.add(String(p.roll_number).trim().toLowerCase());
+          if ((p as any).student_id) registeredStudentIds.add(String((p as any).student_id).trim().toLowerCase());
+          if (p.email) registeredEmails.add(String(p.email).trim().toLowerCase());
+        }
 
         const unprovisioned: any[] = [];
         const seenIds = new Set<string>();
@@ -910,35 +1144,43 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           }
         } catch (e) { }
 
-        // Check admission_applications table
+        // Check admission_applications table (Approved, Offered, Admitted, Enrolled without user_id)
         try {
           const { data: approvedApps } = await supabaseAdmin
             .from('admission_applications')
             .select('*')
-            .in('status', ['Approved', 'Admitted'])
+            .in('status', ['Approved', 'Admitted', 'Offered', 'Enrolled'])
             .order('created_at', { ascending: false });
 
           for (const app of (approvedApps || [])) {
-            const sId = (app.student_id || app.application_number || '').trim();
-            const sEmail = (app.email || '').trim().toLowerCase();
+            const linkedStu =
+              (app.student_record_id ? studentByRecordId.get(app.student_record_id) : undefined) ||
+              (app.application_number ? studentByCode.get(String(app.application_number).trim().toLowerCase()) : undefined);
+
+            const sId = (linkedStu?.student_id || linkedStu?.roll_number || app.application_number || '').trim();
+            const sEmail = (linkedStu?.email || app.email || '').trim().toLowerCase();
+            if (linkedStu?.user_id && profileIdSet.has(linkedStu.user_id)) continue;
             if (sId && registeredStudentIds.has(sId.toLowerCase())) continue;
             if (sEmail && registeredEmails.has(sEmail)) continue;
 
-            if (!seenIds.has(app.id)) {
+            if (!seenIds.has(app.id) && sId) {
               seenIds.add(app.id);
+              const dept = (linkedStu?.department || app.class_name || 'Paramedical Sciences').trim();
+              const cls = canonicalizeStudentClassName(linkedStu?.class_name, dept, Number(linkedStu?.current_semester) || 1);
               unprovisioned.push({
                 id: app.id,
                 student_id: sId,
+                student_record_id: linkedStu?.id || app.student_record_id || null,
                 name: app.applicant_name,
-                email: app.email,
-                phone: app.phone,
+                email: linkedStu?.email || app.email || '',
+                phone: app.phone || '',
                 parent_name: app.parent_name,
                 parent_phone: app.parent_phone,
                 parent_email: app.parent_email,
-                department: app.class_name,
-                class_name: 'Semester 1',
+                department: dept,
+                class_name: cls,
                 status: app.status,
-                approved_at: app.updated_at || app.created_at,
+                approved_at: app.status_updated_at || app.updated_at || app.created_at,
                 remarks: app.remarks
               });
             }
@@ -958,26 +1200,129 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const cleanEmail = email.trim().toLowerCase();
         const cleanName = name.trim();
         const cleanDepartment = (department || 'Paramedical Sciences').trim();
-        const cleanClass = (class_name || 'Semester 1').trim();
+        const cleanClass = canonicalizeStudentClassName(class_name, cleanDepartment, 1);
         const cleanPhone = (phone || '').trim();
+        const semMatch = cleanClass.match(/(?:semester|sem)\s*(\d+)/i);
+        const targetSem = semMatch ? Number(semMatch[1]) : 1;
 
         if (password.length < 6) {
           return { status: 400, body: { error: 'Temporary password must be at least 6 characters long.', code: 'WEAK_PASSWORD' } };
         }
 
-        // 1. Verify student_id uniqueness in profiles
+        // 0. Validate admission approval & exact Student ID mapping when admission_id is supplied
+        let appData: any = null;
+        if (admission_id) {
+          const { data: fetchedApp } = await supabaseAdmin
+            .from('admission_applications')
+            .select('*')
+            .eq('id', admission_id)
+            .maybeSingle();
+
+          if (fetchedApp) {
+            appData = fetchedApp;
+            const allowedStatuses = ['approved', 'admitted', 'offered', 'enrolled'];
+            if (!allowedStatuses.includes(String(fetchedApp.status || '').trim().toLowerCase())) {
+              return {
+                status: 400,
+                body: {
+                  error: `Cannot create login account: admission "${fetchedApp.application_number || admission_id}" has status "${fetchedApp.status}". Only approved or enrolled admissions can be provisioned.`,
+                  code: 'ADMISSION_NOT_APPROVED'
+                }
+              };
+            }
+            const expectedStudentId = String(fetchedApp.application_number || '').trim();
+            if (!expectedStudentId) {
+              return {
+                status: 400,
+                body: {
+                  error: 'Cannot create login account: approved admission has no Student ID.',
+                  code: 'STUDENT_ID_REQUIRED'
+                }
+              };
+            }
+            if (cleanStudentId.toLowerCase() !== expectedStudentId.toLowerCase()) {
+              return {
+                status: 400,
+                body: {
+                  error: `Student ID mismatch: login account must use the exact admission Student ID "${expectedStudentId}", not "${cleanStudentId}".`,
+                  code: 'STUDENT_ID_MISMATCH'
+                }
+              };
+            }
+          } else {
+            // Check APPLICATION_METADATA fallback
+            const { data: metaDocs } = await supabaseAdmin
+              .from('admission_document_verifications')
+              .select('*')
+              .eq('document_type', 'APPLICATION_METADATA');
+            const matchedMetaDoc = (metaDocs || []).find((d: any) => {
+              try {
+                const m = JSON.parse(d.document_url || '{}');
+                return d.id === admission_id || m.id === admission_id || m.application_id === admission_id;
+              } catch { return false; }
+            });
+            if (matchedMetaDoc) {
+              const meta = JSON.parse(matchedMetaDoc.document_url || '{}');
+              const allowedStatuses = ['approved', 'admitted', 'offered', 'enrolled'];
+              if (!allowedStatuses.includes(String(meta.status || '').trim().toLowerCase())) {
+                return {
+                  status: 400,
+                  body: {
+                    error: `Cannot create login account: admission status is "${meta.status || 'Unknown'}".`,
+                    code: 'ADMISSION_NOT_APPROVED'
+                  }
+                };
+              }
+              const expectedMetaId = String(meta.student_id || meta.studentId || meta.application_no || meta.application_number || '').trim();
+              if (expectedMetaId && cleanStudentId.toLowerCase() !== expectedMetaId.toLowerCase()) {
+                return {
+                  status: 400,
+                  body: {
+                    error: `Student ID mismatch: must match admission Student ID "${expectedMetaId}".`,
+                    code: 'STUDENT_ID_MISMATCH'
+                  }
+                };
+              }
+            }
+          }
+        }
+
+        // 1. Verify student_id uniqueness in profiles & students (prevent duplicate login accounts)
         const { data: existingWithId } = await supabaseAdmin
           .from('profiles')
-          .select('id, name, roll_number')
-          .eq('roll_number', cleanStudentId)
-          .maybeSingle();
+          .select('id, name, roll_number, student_id')
+          .or(`roll_number.eq.${cleanStudentId},student_id.eq.${cleanStudentId}`)
+          .limit(1);
 
-        if (existingWithId) {
+        if (existingWithId && existingWithId.length > 0) {
           return {
             status: 409,
             body: {
-              error: `Student ID "${cleanStudentId}" is already assigned to active student ${existingWithId.name}.`,
+              error: `Student ID "${cleanStudentId}" is already assigned to active student ${existingWithId[0].name}.`,
               code: 'DUPLICATE_STUDENT_ID'
+            }
+          };
+        }
+
+        const { data: existingStuRows } = await supabaseAdmin
+          .from('students')
+          .select('id, user_id, name, student_id, roll_number')
+          .or(`student_id.eq.${cleanStudentId},roll_number.eq.${cleanStudentId}`)
+          .limit(2);
+
+        const existingStudentRecord =
+          (appData?.student_record_id
+            ? (await supabaseAdmin.from('students').select('*').eq('id', appData.student_record_id).maybeSingle()).data
+            : null) ||
+          (existingStuRows && existingStuRows[0]) ||
+          null;
+
+        if (existingStudentRecord?.user_id) {
+          return {
+            status: 409,
+            body: {
+              error: `A Student Portal login account is already linked to Student ID "${cleanStudentId}".`,
+              code: 'DUPLICATE_LOGIN'
             }
           };
         }
@@ -1009,8 +1354,10 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             name: cleanName,
             role: 'student',
             student_id: cleanStudentId,
+            roll_number: cleanStudentId,
             department: cleanDepartment,
             class_name: cleanClass,
+            current_semester: targetSem,
             phone: cleanPhone,
             status: 'active'
           }
@@ -1028,7 +1375,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
         const newStudentUserId = authCreated.user.id;
 
-        // 4. Create record in public.profiles
+        // 4. Create record in public.profiles with exact Student ID
         const { error: profileErr } = await supabaseAdmin
           .from('profiles')
           .upsert({
@@ -1036,11 +1383,12 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             email: cleanEmail,
             name: cleanName,
             role: 'student',
+            student_id: cleanStudentId,
             roll_number: cleanStudentId,
             department: cleanDepartment,
             class_name: cleanClass,
             phone: cleanPhone || null,
-            preferences: { status: 'active', student_id: cleanStudentId },
+            preferences: { status: 'active', student_id: cleanStudentId, current_semester: targetSem },
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString()
           }, { onConflict: 'id' });
@@ -1056,18 +1404,85 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           };
         }
 
-        // 5. Initialize student fee account so Finance module connects immediately
+        // 4b. Link Auth UUID to existing students record (or create/enroll if missing) without changing Student ID
+        let linkedStudentRecordId: string | null = existingStudentRecord?.id || null;
+        if (linkedStudentRecordId) {
+          await supabaseAdmin
+            .from('students')
+            .update({
+              user_id: newStudentUserId,
+              student_id: cleanStudentId,
+              roll_number: cleanStudentId,
+              email: cleanEmail,
+              department: cleanDepartment,
+              class_name: cleanClass,
+              current_semester: Number(existingStudentRecord.current_semester) || targetSem,
+              year_of_study: Math.ceil((Number(existingStudentRecord.current_semester) || targetSem) / 2),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', linkedStudentRecordId);
+        } else {
+          if (appData && ['Approved', 'Offered'].includes(appData.status)) {
+            const { data: enrollRes } = await supabaseAdmin.rpc('admission_enroll', {
+              p_application_id: appData.id,
+              p_actor: callerUser.id,
+              p_department: cleanDepartment,
+              p_class_name: cleanClass,
+            });
+            linkedStudentRecordId = enrollRes?.student_record_id || null;
+          }
+          if (linkedStudentRecordId) {
+            await supabaseAdmin
+              .from('students')
+              .update({
+                user_id: newStudentUserId,
+                student_id: cleanStudentId,
+                roll_number: cleanStudentId,
+                email: cleanEmail,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', linkedStudentRecordId);
+          } else {
+            const { data: createdStu } = await supabaseAdmin
+              .from('students')
+              .insert({
+                user_id: newStudentUserId,
+                name: cleanName,
+                email: cleanEmail,
+                student_id: cleanStudentId,
+                roll_number: cleanStudentId,
+                department: cleanDepartment,
+                class_name: cleanClass,
+                current_semester: targetSem,
+                year_of_study: Math.ceil(targetSem / 2),
+                status: 'active',
+                phone: cleanPhone || null,
+              })
+              .select('id')
+              .maybeSingle();
+            linkedStudentRecordId = createdStu?.id || null;
+          }
+        }
+
+        // 5. Initialize student fee account only if none exists yet
         try {
-          await supabaseAdmin.from('student_fees').insert({
-            student_id: newStudentUserId,
-            student_name: cleanName,
-            class_name: cleanClass,
-            total_due: 65000,
-            paid_amount: 0,
-            due_date: new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0],
-            status: 'pending',
-            created_at: new Date().toISOString()
-          });
+          const { data: existingFee } = await supabaseAdmin
+            .from('student_fees')
+            .select('id')
+            .eq('student_id', newStudentUserId)
+            .limit(1);
+          if (!existingFee || existingFee.length === 0) {
+            await supabaseAdmin.from('student_fees').insert({
+              student_id: newStudentUserId,
+              student_name: cleanName,
+              class_name: cleanClass,
+              total_due: 65000,
+              paid_amount: 0,
+              due_date: new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0],
+              status: 'pending',
+              created_at: new Date().toISOString()
+            });
+          }
         } catch (fe) { }
 
         // 6. Update admission metadata to flag as provisioned and resolve parent details
@@ -1079,25 +1494,24 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
         if (admission_id) {
           try {
-            const { data: appData } = await supabaseAdmin
-              .from('admission_applications')
-              .select('*')
-              .eq('id', admission_id)
-              .maybeSingle();
-
             if (appData) {
               if (!parentNameCandidate) parentNameCandidate = appData.parent_name || '';
               if (!parentPhoneCandidate) parentPhoneCandidate = appData.parent_phone || '';
-              if (!parentEmailCandidate) parentEmailCandidate = appData.email || '';
-            }
+              if (!parentEmailCandidate) parentEmailCandidate = appData.parent_email || appData.email || '';
 
-            await supabaseAdmin
-              .from('admission_applications')
-              .update({
-                student_id: cleanStudentId,
-                remarks: `Portal account provisioned on ${new Date().toLocaleDateString()}`
-              })
-              .eq('id', admission_id);
+              const appPatch: Record<string, any> = {
+                remarks: appData.remarks
+                  ? `${appData.remarks} | Portal login provisioned on ${new Date().toLocaleDateString()}`
+                  : `Portal login provisioned on ${new Date().toLocaleDateString()}`,
+              };
+              if (linkedStudentRecordId && !appData.student_record_id) {
+                appPatch.student_record_id = linkedStudentRecordId;
+              }
+              await supabaseAdmin
+                .from('admission_applications')
+                .update(appPatch)
+                .eq('id', admission_id);
+            }
           } catch (ae) { }
 
           try {
@@ -1440,42 +1854,56 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
         for (let idx = 0; idx < rows.length; idx++) {
           const item = rows[idx];
-          const cleanName = (item.name || item.student_name || '').trim();
-          const cleanId = (item.student_id || item.studentId || item.roll_number || '').trim();
-          const cleanEmail = (item.email || item.student_email || '').trim().toLowerCase();
+          const cleanId = String(item.student_id || item.studentId || item.roll_number || '').trim();
+          const cleanEmail = String(item.email || item.student_email || '').trim().toLowerCase();
           const rawPassword = item.password || item.initial_password || item.student_password;
-          const cleanPassword = (rawPassword ? String(rawPassword).trim() : `Edu@${cleanId || 'Pass123'}`);
+          const cleanPassword = rawPassword ? String(rawPassword).trim() : '';
 
-          // Validate required fields
-          if (!cleanName || !cleanId || !cleanEmail) {
-            results.push({ index: idx, row: item, success: false, message: 'Missing required field: Name, Student ID, or Email.' });
-            failedRows.push({ ...item, failure_reason: 'Missing Name, Student ID, or Email' });
+          // Validate required fields: Student ID, Email, Password
+          if (!cleanId || !cleanEmail || !cleanPassword) {
+            const msg = 'Missing required field: Student ID, Email, and Password are all required.';
+            results.push({ index: idx, row: item, success: false, message: msg });
+            failedRows.push({ ...item, failure_reason: msg });
             failureCount++;
             continue;
           }
 
           if (cleanPassword.length < 6) {
-            results.push({ index: idx, row: item, success: false, message: 'Password must be at least 6 characters long.' });
-            failedRows.push({ ...item, failure_reason: 'Password too short (< 6 chars)' });
+            const msg = 'Password must be at least 6 characters long.';
+            results.push({ index: idx, row: item, success: false, message: msg });
+            failedRows.push({ ...item, failure_reason: msg });
             failureCount++;
             continue;
           }
 
-          // Check if student ID already assigned in profiles
-          const { data: existingId } = await supabaseAdmin
-            .from('profiles')
-            .select('id, name')
-            .eq('roll_number', cleanId)
-            .maybeSingle();
-
-          if (existingId) {
-            results.push({ index: idx, row: item, success: false, message: `Student ID "${cleanId}" is already assigned to active user "${existingId.name}".` });
-            failedRows.push({ ...item, failure_reason: `Duplicate Student ID assigned to ${existingId.name}` });
+          // Validate Student ID against existing approved Admission/Student record
+          const lookup = await resolveApprovedAdmissionForStudentId(supabaseAdmin, cleanId);
+          if (!lookup.ok) {
+            results.push({ index: idx, row: item, success: false, message: lookup.error });
+            failedRows.push({ ...item, failure_reason: lookup.error });
             failureCount++;
             continue;
           }
 
-          // Check if email already registered
+          const adm = lookup.data;
+          if (!adm.email) {
+            const msg = `Approved admission "${adm.student_id}" has no email recorded on file.`;
+            results.push({ index: idx, row: item, success: false, message: msg });
+            failedRows.push({ ...item, failure_reason: msg });
+            failureCount++;
+            continue;
+          }
+
+          // Verify entered Email exactly matches Admission Email
+          if (cleanEmail !== adm.email.toLowerCase()) {
+            const msg = `Email mismatch for Student ID "${adm.student_id}": entered "${cleanEmail}", expected admission email "${adm.email}".`;
+            results.push({ index: idx, row: item, success: false, message: msg });
+            failedRows.push({ ...item, failure_reason: msg });
+            failureCount++;
+            continue;
+          }
+
+          // Check if email already registered in profiles
           const { data: existingEmail } = await supabaseAdmin
             .from('profiles')
             .select('id, name')
@@ -1483,52 +1911,67 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             .maybeSingle();
 
           if (existingEmail) {
-            results.push({ index: idx, row: item, success: false, message: `Email "${cleanEmail}" is already registered to user "${existingEmail.name}".` });
-            failedRows.push({ ...item, failure_reason: `Duplicate email registered to ${existingEmail.name}` });
+            const msg = `Email "${cleanEmail}" is already registered to user "${existingEmail.name}".`;
+            results.push({ index: idx, row: item, success: false, message: msg });
+            failedRows.push({ ...item, failure_reason: msg });
             failureCount++;
             continue;
           }
 
           try {
-            // Create Supabase Auth user
             const { data: authCreated, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+              app_metadata: { erp_provisioned: true },
               email: cleanEmail,
               password: cleanPassword,
               email_confirm: true,
               user_metadata: {
-                name: cleanName,
+                name: adm.name,
                 role: 'student',
-                student_id: cleanId,
+                student_id: adm.student_id,
+                roll_number: adm.student_id,
+                department: adm.department,
+                course: adm.course,
+                academic_year: adm.academic_year,
+                current_semester: adm.current_semester,
+                class_name: adm.class_name,
+                phone: adm.phone,
+                status: 'active',
                 is_first_login: true,
-                require_password_change: true
-              }
+                require_password_change: true,
+              },
             });
 
             if (authErr || !authCreated?.user) {
-              results.push({ index: idx, row: item, success: false, message: authErr?.message || 'Auth account creation failed' });
-              failedRows.push({ ...item, failure_reason: authErr?.message || 'Auth creation failed' });
+              const msg = authErr?.message || 'Auth account creation failed';
+              results.push({ index: idx, row: item, success: false, message: msg });
+              failedRows.push({ ...item, failure_reason: msg });
               failureCount++;
               continue;
             }
 
             const newUserId = authCreated.user.id;
 
-            // Upsert into profiles
             const { error: profileErr } = await supabaseAdmin
               .from('profiles')
               .upsert({
                 id: newUserId,
                 email: cleanEmail,
-                name: cleanName,
+                name: adm.name,
                 role: 'student',
-                roll_number: cleanId,
-                department: item.department || 'Paramedical Sciences',
-                class_name: item.class_name || 'Semester 1',
-                phone: item.phone || null,
-                preferences: { status: 'active', student_id: cleanId, is_first_login: true },
+                student_id: adm.student_id,
+                roll_number: adm.student_id,
+                department: adm.department,
+                class_name: adm.class_name,
+                phone: adm.phone || null,
+                preferences: {
+                  status: 'active',
+                  student_id: adm.student_id,
+                  current_semester: adm.current_semester,
+                  academic_year: adm.academic_year,
+                  is_first_login: true,
+                },
                 created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
+                updated_at: new Date().toISOString(),
               }, { onConflict: 'id' });
 
             if (profileErr) {
@@ -1539,8 +1982,64 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               continue;
             }
 
-            // Note: Does NOT approve admission and does NOT change Total Students count!
-            results.push({ index: idx, row: item, success: true, message: 'Student login provisioned successfully.', accountId: newUserId });
+            // Link Auth UUID to existing students record (or enroll via admission_enroll if Approved/Offered)
+            let linkedStuId: string | null = adm.student_record_id;
+            if (linkedStuId) {
+              await supabaseAdmin
+                .from('students')
+                .update({
+                  user_id: newUserId,
+                  student_id: adm.student_id,
+                  roll_number: adm.student_id,
+                  email: cleanEmail,
+                  department: adm.department,
+                  class_name: adm.class_name,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', linkedStuId);
+            } else if (adm.verifiedAdmission && ['Approved', 'Offered'].includes(adm.verifiedAdmission.status)) {
+              const { data: enrollRes } = await supabaseAdmin.rpc('admission_enroll', {
+                p_application_id: adm.verifiedAdmission.id,
+                p_actor: callerUser.id,
+                p_department: adm.department,
+                p_class_name: adm.class_name,
+              });
+              linkedStuId = enrollRes?.student_record_id || null;
+              if (linkedStuId) {
+                await supabaseAdmin
+                  .from('students')
+                  .update({
+                    user_id: newUserId,
+                    student_id: adm.student_id,
+                    roll_number: adm.student_id,
+                    email: cleanEmail,
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq('id', linkedStuId);
+              }
+            }
+
+            if (adm.verifiedAdmission) {
+              try {
+                const patch: Record<string, any> = {
+                  remarks: adm.verifiedAdmission.remarks
+                    ? `${adm.verifiedAdmission.remarks} | Bulk portal login provisioned on ${new Date().toLocaleDateString()}`
+                    : `Bulk portal login provisioned on ${new Date().toLocaleDateString()}`,
+                };
+                if (linkedStuId && !adm.verifiedAdmission.student_record_id) {
+                  patch.student_record_id = linkedStuId;
+                }
+                await supabaseAdmin.from('admission_applications').update(patch).eq('id', adm.verifiedAdmission.id);
+              } catch { }
+            }
+
+            results.push({
+              index: idx,
+              row: { ...item, name: adm.name, department: adm.department, class_name: adm.class_name, current_semester: adm.current_semester },
+              success: true,
+              message: `Linked & provisioned for ${adm.name} (${adm.class_name}).`,
+              accountId: newUserId,
+            });
             successCount++;
           } catch (err: any) {
             results.push({ index: idx, row: item, success: false, message: err.message || 'Server error' });
@@ -2072,11 +2571,12 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
       case 'create_user': {
         const { user: newUser } = body;
-        if (!newUser?.email || !newUser?.password || !newUser?.role) {
+        if (!newUser?.password || !newUser?.role) {
+          return { status: 400, body: { error: 'Password and role are required.', code: 'VALIDATION_ERROR' } };
+        }
+        if (newUser.role !== 'student' && !newUser?.email) {
           return { status: 400, body: { error: 'Email, password, and role are required.', code: 'VALIDATION_ERROR' } };
         }
-
-        const cleanEmail = newUser.email.trim().toLowerCase();
 
         if (!ALLOWED_ROLES.includes(newUser.role)) {
           return { status: 400, body: { error: `Invalid role "${newUser.role}". Must be one of: ${ALLOWED_ROLES.join(', ')}`, code: 'INVALID_ROLE' } };
@@ -2085,6 +2585,33 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         if (newUser.password.length < 6) {
           return { status: 400, body: { error: 'Password must be at least 6 characters long.', code: 'WEAK_PASSWORD' } };
         }
+
+        // For student manual creation: resolve & verify approved Admission/Student record FIRST
+        let cleanStudentId = newUser.student_id ? newUser.student_id.trim() : undefined;
+        let verifiedAdmission: any = null;
+        let verifiedStudentRecord: any = null;
+        let verifiedLookup: VerifiedAdmissionLookup | null = null;
+
+        if (newUser.role === 'student') {
+          const lookup = await resolveApprovedAdmissionForStudentId(supabaseAdmin, cleanStudentId || '');
+          if (!lookup.ok) {
+            return { status: lookup.status, body: { error: lookup.error, code: lookup.code } };
+          }
+          verifiedLookup = lookup.data;
+          cleanStudentId = verifiedLookup.student_id;
+          verifiedAdmission = verifiedLookup.verifiedAdmission;
+          verifiedStudentRecord = verifiedLookup.verifiedStudentRecord;
+          if (!verifiedLookup.email) {
+            return {
+              status: 400,
+              body: { error: `Approved admission "${cleanStudentId}" has no email recorded on file.`, code: 'EMAIL_REQUIRED' }
+            };
+          }
+        }
+
+        const cleanEmail = newUser.role === 'student' && verifiedLookup
+          ? verifiedLookup.email
+          : String(newUser.email || '').trim().toLowerCase();
 
         // Check for duplicate accounts in Supabase Auth
         const { data: allUsersData, error: listCheckError } = await supabaseAdmin.auth.admin.listUsers();
@@ -2103,12 +2630,64 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           };
         }
 
-        // Create Auth user in Supabase Auth
-        const cleanStudentId = newUser.student_id ? newUser.student_id.trim() : undefined;
+        const cleanTeacherId = String(newUser.login_id ?? newUser.teacher_id ?? newUser.employee_id ?? '').trim();
+        if (newUser.role === 'teacher' && cleanTeacherId.length < 3) {
+          return {
+            status: 400,
+            body: {
+              error: 'Teacher ID is required (minimum 3 characters).',
+              code: 'TEACHER_ID_REQUIRED'
+            }
+          };
+        }
+        if (cleanTeacherId && cleanTeacherId.length < 3) {
+          return {
+            status: 400,
+            body: {
+              error: 'ID must be at least 3 characters.',
+              code: 'VALIDATION_ERROR'
+            }
+          };
+        }
+        if (cleanTeacherId) {
+          const { data: existingByLogin } = await supabaseAdmin
+            .from('profiles')
+            .select('id')
+            .ilike('login_id', cleanTeacherId)
+            .limit(1);
+          const { data: existingByPref } = await supabaseAdmin
+            .from('profiles')
+            .select('id')
+            .ilike('preferences->>employee_id', cleanTeacherId)
+            .limit(1);
+          if ((existingByLogin && existingByLogin.length > 0) || (existingByPref && existingByPref.length > 0)) {
+            return {
+              status: 409,
+              body: {
+                error: `Teacher ID "${cleanTeacherId}" is already assigned to another account.`,
+                code: 'DUPLICATE_TEACHER_ID'
+              }
+            };
+          }
+        }
+
         const rawAssignedClasses = newUser.assigned_classes !== undefined ? newUser.assigned_classes : newUser.assignedClasses;
         const assignedClassesList: string[] = Array.isArray(rawAssignedClasses) ? rawAssignedClasses : [];
-        const primaryClass = assignedClassesList.length > 0 ? assignedClassesList[0] : (newUser.class_name || '');
-        const teacherDept = newUser.role === 'teacher' ? (newUser.department || 'Paramedical Faculty') : (newUser.department || '');
+        const teacherDept = newUser.role === 'student'
+          ? (verifiedStudentRecord?.department || verifiedAdmission?.class_name || newUser.department || '')
+          : (newUser.department || '');
+        const primaryClass = assignedClassesList.length > 0
+          ? assignedClassesList[0]
+          : (newUser.role === 'student'
+              ? canonicalizeStudentClassName(
+                  verifiedStudentRecord?.class_name || newUser.class_name,
+                  teacherDept,
+                  Number(verifiedStudentRecord?.current_semester) || 1
+                )
+              : (newUser.class_name || ''));
+        const resolvedName = newUser.role === 'student'
+          ? (verifiedStudentRecord?.name || verifiedAdmission?.applicant_name || newUser.name?.trim() || cleanEmail.split('@')[0])
+          : (newUser.name?.trim() || cleanEmail.split('@')[0]);
 
         const { data: createdData, error: createError } = await supabaseAdmin.auth.admin.createUser({
           app_metadata: { erp_provisioned: true },
@@ -2116,14 +2695,16 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           password: newUser.password,
           email_confirm: true,
           user_metadata: {
-            name: newUser.name?.trim() || cleanEmail.split('@')[0],
+            name: resolvedName,
             role: newUser.role,
-            student_id: cleanStudentId,
+            ...(cleanTeacherId ? { teacher_id: cleanTeacherId, employee_id: cleanTeacherId, login_id: cleanTeacherId } : {}),
+            ...(cleanStudentId ? { student_id: cleanStudentId, roll_number: cleanStudentId } : {}),
             department: teacherDept,
             class_name: primaryClass,
+            ...(newUser.role === 'student' ? { current_semester: Number(verifiedStudentRecord?.current_semester) || 1 } : {}),
             assigned_classes: assignedClassesList,
             classes: assignedClassesList,
-            phone: newUser.phone || '',
+            phone: newUser.phone || verifiedStudentRecord?.phone || verifiedAdmission?.phone || '',
             status: 'active'
           }
         });
@@ -2146,15 +2727,19 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           .upsert({
             id: authUser.id,
             email: cleanEmail,
-            name: newUser.name?.trim() || cleanEmail.split('@')[0],
+            name: resolvedName,
             role: newUser.role,
+            login_id: cleanTeacherId || null,
+            student_id: cleanStudentId || null,
             roll_number: cleanStudentId || null,
             department: teacherDept || null,
             class_name: primaryClass || null,
-            phone: newUser.phone || null,
+            phone: newUser.phone || verifiedStudentRecord?.phone || verifiedAdmission?.phone || null,
             preferences: {
               status: 'active',
+              ...(cleanTeacherId ? { employee_id: cleanTeacherId, login_id: cleanTeacherId } : {}),
               student_id: cleanStudentId,
+              ...(newUser.role === 'student' ? { current_semester: Number(verifiedStudentRecord?.current_semester) || 1 } : {}),
               role: newUser.role,
               assigned_classes: assignedClassesList
             },
@@ -2171,12 +2756,14 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               email: cleanEmail,
               name: newUser.name?.trim() || cleanEmail.split('@')[0],
               role: 'admin',
+              login_id: cleanTeacherId || null,
               roll_number: cleanStudentId || null,
               department: teacherDept || null,
               class_name: primaryClass || null,
               phone: newUser.phone || null,
               preferences: {
                 status: 'active',
+                ...(cleanTeacherId ? { employee_id: cleanTeacherId, login_id: cleanTeacherId } : {}),
                 student_id: cleanStudentId,
                 role: newUser.role,
                 assigned_classes: assignedClassesList
@@ -2190,16 +2777,78 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         }
 
         if (newUser.role === 'student') {
-          try {
-            await supabaseAdmin.from('student_fees').insert({
-              student_id: authUser.id,
-              total_amount: 65000,
-              paid_amount: 0,
-              due_amount: 65000,
-              status: 'Pending',
-              academic_year: '2026-2027',
-              created_at: new Date().toISOString()
+          // Link Auth UUID & profile to the exact existing student record (never create a new student record)
+          let linkedStudentId: string | null = verifiedStudentRecord?.id || null;
+          if (linkedStudentId) {
+            await supabaseAdmin
+              .from('students')
+              .update({
+                user_id: authUser.id,
+                student_id: cleanStudentId,
+                roll_number: cleanStudentId,
+                email: cleanEmail,
+                department: teacherDept || verifiedStudentRecord.department,
+                class_name: primaryClass || verifiedStudentRecord.class_name,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', linkedStudentId);
+          } else if (verifiedAdmission && ['Approved', 'Offered'].includes(verifiedAdmission.status)) {
+            const { data: enrollRes } = await supabaseAdmin.rpc('admission_enroll', {
+              p_application_id: verifiedAdmission.id,
+              p_actor: callerUser.id,
+              p_department: teacherDept,
+              p_class_name: primaryClass,
             });
+            linkedStudentId = enrollRes?.student_record_id || null;
+            if (linkedStudentId) {
+              await supabaseAdmin
+                .from('students')
+                .update({
+                  user_id: authUser.id,
+                  student_id: cleanStudentId,
+                  roll_number: cleanStudentId,
+                  email: cleanEmail,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', linkedStudentId);
+            }
+          }
+
+          if (verifiedAdmission) {
+            try {
+              const appPatch: Record<string, any> = {
+                remarks: verifiedAdmission.remarks
+                  ? `${verifiedAdmission.remarks} | Portal login linked on ${new Date().toLocaleDateString()}`
+                  : `Portal login linked on ${new Date().toLocaleDateString()}`,
+              };
+              if (linkedStudentId && !verifiedAdmission.student_record_id) {
+                appPatch.student_record_id = linkedStudentId;
+              }
+              await supabaseAdmin
+                .from('admission_applications')
+                .update(appPatch)
+                .eq('id', verifiedAdmission.id);
+            } catch { }
+          }
+
+          try {
+            const { data: existingFees } = await supabaseAdmin
+              .from('student_fees')
+              .select('id')
+              .eq('student_id', authUser.id)
+              .limit(1);
+            if (!existingFees || existingFees.length === 0) {
+              await supabaseAdmin.from('student_fees').insert({
+                student_id: authUser.id,
+                student_name: resolvedName,
+                class_name: primaryClass,
+                total_due: 65000,
+                paid_amount: 0,
+                due_date: new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0],
+                status: 'pending',
+                created_at: new Date().toISOString()
+              });
+            }
           } catch (fe) { }
         }
 
@@ -2258,20 +2907,79 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         let updatedPreferences = { ...currentPrefs };
         let assignedClassesList: string[] | undefined = undefined;
 
+        const rawTeacherIdUpdate =
+          updates.login_id !== undefined
+            ? updates.login_id
+            : updates.teacher_id !== undefined
+              ? updates.teacher_id
+              : updates.employee_id;
+        const cleanTeacherIdUpdate =
+          rawTeacherIdUpdate !== undefined ? String(rawTeacherIdUpdate ?? '').trim() : undefined;
+        const effectiveRole = updates.role || existingProfile?.role || targetUser.user.user_metadata?.role;
+
+        if (cleanTeacherIdUpdate !== undefined) {
+          if (effectiveRole === 'teacher' && cleanTeacherIdUpdate.length < 3) {
+            return {
+              status: 400,
+              body: { error: 'Teacher ID is required (minimum 3 characters).', code: 'TEACHER_ID_REQUIRED' }
+            };
+          }
+          if (cleanTeacherIdUpdate && cleanTeacherIdUpdate.length < 3) {
+            return {
+              status: 400,
+              body: { error: 'ID must be at least 3 characters.', code: 'VALIDATION_ERROR' }
+            };
+          }
+          if (cleanTeacherIdUpdate) {
+            const { data: dupByLogin } = await supabaseAdmin
+              .from('profiles')
+              .select('id')
+              .ilike('login_id', cleanTeacherIdUpdate)
+              .neq('id', userId)
+              .limit(1);
+            const { data: dupByPref } = await supabaseAdmin
+              .from('profiles')
+              .select('id')
+              .ilike('preferences->>employee_id', cleanTeacherIdUpdate)
+              .neq('id', userId)
+              .limit(1);
+            if ((dupByLogin && dupByLogin.length > 0) || (dupByPref && dupByPref.length > 0)) {
+              return {
+                status: 409,
+                body: {
+                  error: `Teacher ID "${cleanTeacherIdUpdate}" is already assigned to another account.`,
+                  code: 'DUPLICATE_TEACHER_ID'
+                }
+              };
+            }
+          }
+          updatedPreferences.employee_id = cleanTeacherIdUpdate || null;
+          updatedPreferences.login_id = cleanTeacherIdUpdate || null;
+        }
+
         const rawAssigned = updates.assigned_classes !== undefined ? updates.assigned_classes : updates.assignedClasses;
         if (rawAssigned !== undefined) {
           assignedClassesList = Array.isArray(rawAssigned) ? rawAssigned : [];
           updatedPreferences.assigned_classes = assignedClassesList;
         }
 
-        const primaryClass = assignedClassesList !== undefined
+        const rawPrimaryClass = assignedClassesList !== undefined
           ? (assignedClassesList.length > 0 ? assignedClassesList[0] : null)
           : (updates.class_name !== undefined ? updates.class_name : existingProfile?.class_name);
+        const effectiveDept = updates.department !== undefined ? updates.department : (targetUser.user.user_metadata?.department || '');
+        const primaryClass = effectiveRole === 'student' && rawPrimaryClass !== undefined && rawPrimaryClass !== null
+          ? canonicalizeStudentClassName(rawPrimaryClass, effectiveDept, 1)
+          : rawPrimaryClass;
 
         const mergedMeta: any = {
           ...targetUser.user.user_metadata,
           ...updates
         };
+        if (cleanTeacherIdUpdate !== undefined) {
+          mergedMeta.teacher_id = cleanTeacherIdUpdate || null;
+          mergedMeta.employee_id = cleanTeacherIdUpdate || null;
+          mergedMeta.login_id = cleanTeacherIdUpdate || null;
+        }
         if (assignedClassesList !== undefined) {
           mergedMeta.assigned_classes = assignedClassesList;
           mergedMeta.classes = assignedClassesList;
@@ -2296,6 +3004,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         };
         if (updates.name !== undefined) profileUpdateFields.name = updates.name;
         if (updates.role !== undefined) profileUpdateFields.role = updates.role;
+        if (cleanTeacherIdUpdate !== undefined) profileUpdateFields.login_id = cleanTeacherIdUpdate || null;
         if (updates.department !== undefined) profileUpdateFields.department = updates.department;
         if (primaryClass !== undefined) profileUpdateFields.class_name = primaryClass;
         if (updates.phone !== undefined) profileUpdateFields.phone = updates.phone;
@@ -2314,7 +3023,127 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             .eq('id', userId);
         }
 
+        if (effectiveRole === 'student') {
+          try {
+            const stuPatch: Record<string, any> = { updated_at: new Date().toISOString() };
+            if (updates.name !== undefined) stuPatch.full_name = updates.name;
+            if (updates.department !== undefined) stuPatch.department = updates.department;
+            if (primaryClass !== undefined && primaryClass !== null) {
+              stuPatch.class_name = primaryClass;
+              const semMatch = String(primaryClass).match(/(?:semester|sem)\s*(\d+)/i);
+              if (semMatch) {
+                const semNum = Number(semMatch[1]);
+                stuPatch.current_semester = semNum;
+                stuPatch.year_of_study = Math.ceil(semNum / 2);
+              }
+            }
+            if (updates.phone !== undefined) stuPatch.phone = updates.phone;
+            await supabaseAdmin
+              .from('students')
+              .update(stuPatch)
+              .eq('user_id', userId);
+          } catch { }
+        }
+
         return { status: 200, body: { success: true, user: updatedData.user } };
+      }
+
+      case 'sync_student_semester': {
+        const rawUpdates = Array.isArray(body.updates) ? body.updates : [];
+        if (rawUpdates.length === 0) {
+          return { status: 400, body: { error: 'updates array is required.', code: 'VALIDATION_ERROR' } };
+        }
+
+        const synced: string[] = [];
+        for (const item of rawUpdates) {
+          const studentRowId = item.studentId || item.id;
+          const semester = Number(item.semester);
+          const className = String(item.className || '').trim();
+          const department = item.department ? String(item.department).trim() : undefined;
+          const userId = item.userId ? String(item.userId) : undefined;
+          const email = item.email ? String(item.email).trim().toLowerCase() : undefined;
+
+          if (!studentRowId || Number.isNaN(semester) || semester < 1 || !className) {
+            continue;
+          }
+
+          // 1. Update canonical students table
+          const studentPatch: Record<string, any> = {
+            current_semester: semester,
+            class_name: className,
+            updated_at: new Date().toISOString(),
+          };
+          if (department !== undefined) studentPatch.department = department;
+          if (item.status) studentPatch.status = item.status;
+
+          await supabaseAdmin.from('students').update(studentPatch).eq('id', studentRowId);
+
+          // 2. Locate matching profile by user_id or email
+          let profileRow: any = null;
+          if (userId) {
+            const { data } = await supabaseAdmin
+              .from('profiles')
+              .select('id, preferences')
+              .eq('id', userId)
+              .maybeSingle();
+            profileRow = data;
+          }
+          if (!profileRow && email) {
+            const { data } = await supabaseAdmin
+              .from('profiles')
+              .select('id, preferences')
+              .ilike('email', email)
+              .maybeSingle();
+            profileRow = data;
+          }
+
+          if (profileRow?.id) {
+            const currentYear = Math.ceil(semester / 2);
+            const nextPrefs = {
+              ...(profileRow.preferences || {}),
+              current_semester: semester,
+              semester,
+              current_year: currentYear,
+              year: currentYear,
+              year_label: `Year ${currentYear}`,
+              class_name: className,
+            };
+            const profilePatch: Record<string, any> = {
+              class_name: className,
+              preferences: nextPrefs,
+              updated_at: new Date().toISOString(),
+            };
+            if (department !== undefined) profilePatch.department = department;
+            if (item.status) profilePatch.status = item.status;
+
+            await supabaseAdmin.from('profiles').update(profilePatch).eq('id', profileRow.id);
+
+            // 3. Synchronize Supabase Auth user_metadata
+            try {
+              const { data: authTarget } = await supabaseAdmin.auth.admin.getUserById(profileRow.id);
+              if (authTarget?.user) {
+                await supabaseAdmin.auth.admin.updateUserById(profileRow.id, {
+                  user_metadata: {
+                    ...(authTarget.user.user_metadata || {}),
+                    class_name: className,
+                    current_semester: semester,
+                    semester,
+                    current_year: currentYear,
+                    year: currentYear,
+                    year_label: `Year ${currentYear}`,
+                    ...(department !== undefined ? { department } : {}),
+                  },
+                });
+              }
+            } catch {
+              // Non-fatal if auth user does not exist for legacy student rows
+            }
+          }
+
+          synced.push(studentRowId);
+        }
+
+        return { status: 200, body: { success: true, syncedCount: synced.length, synced } };
       }
 
       case 'assign_teacher_classes': {
@@ -2777,11 +3606,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const cleanStudentEmail = student.email.trim().toLowerCase();
         const cleanStudentPhone = (student.phone || '').trim();
         const cleanDepartment = student.department.trim();
-        let rawClass = (student.class_name || '').trim();
-        let cleanClass = rawClass;
-        if (!cleanClass || cleanClass === 'Semester 1' || cleanClass === cleanDepartment) {
-          cleanClass = `${cleanDepartment} - Year 1 (Semester 1)`;
-        }
+        const cleanClass = canonicalizeStudentClassName(student.class_name, cleanDepartment, 1);
 
         const cleanParentName = parent.name.trim();
         const cleanRelationship = (parent.relationship || 'Father').trim();

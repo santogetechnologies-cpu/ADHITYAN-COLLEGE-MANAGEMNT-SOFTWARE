@@ -10,6 +10,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/context/AuthContext';
+import { ChangePasswordCard } from '@/components/shared/ChangePasswordCard';
+import { InstitutionContactsDirectory } from '@/components/shared/InstitutionContactsDirectory';
 import { toast } from '@/hooks/use-toast';
 import { storageService } from '@/services/supabase/storage';
 
@@ -191,6 +193,7 @@ export function AccountSettingsPanel() {
   const initials = (name || user.email || 'U').split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase();
 
   return (
+    <div className="space-y-6">
     <Tabs defaultValue="profile" className="w-full space-y-4">
       <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4">
         <TabsTrigger value="profile">Profile</TabsTrigger>
@@ -260,6 +263,24 @@ export function AccountSettingsPanel() {
                     <Input value={user.department} disabled className="bg-muted cursor-not-allowed" />
                   </div>
                 )}
+                {user.role === 'student' && (user.current_semester || user.class_name) && (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label>Current Year &amp; Semester</Label>
+                      <Input
+                        value={`Year ${Math.ceil((user.current_semester || 1) / 2)} • Semester ${user.current_semester || 1}`}
+                        disabled
+                        className="bg-muted font-semibold cursor-not-allowed"
+                      />
+                    </div>
+                    {user.class_name && (
+                      <div className="space-y-1.5">
+                        <Label>Current Class / Term</Label>
+                        <Input value={user.class_name} disabled className="bg-muted cursor-not-allowed" />
+                      </div>
+                    )}
+                  </>
+                )}
                 {(user.login_id || user.student_id) && (
                   <div className="space-y-1.5">
                     <Label>Institutional ID</Label>
@@ -273,9 +294,9 @@ export function AccountSettingsPanel() {
                 <Input id="asp-bio" value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Short profile bio..." />
               </div>
 
-              <Button type="submit" disabled={isSaving}>
+              <Button type="submit" disabled={isSaving || Boolean(user?.is_graduated)}>
                 {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                {isSaving ? 'Saving...' : 'Save Profile Changes'}
+                {user?.is_graduated ? 'Read-Only (Graduated)' : isSaving ? 'Saving...' : 'Save Profile Changes'}
               </Button>
             </form>
           </CardContent>
@@ -378,30 +399,7 @@ export function AccountSettingsPanel() {
       </TabsContent>
 
       <TabsContent value="security" className="space-y-4">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <KeyRound className="w-4 h-4" /> Change Password
-            </CardTitle>
-            <CardDescription>Update your Supabase login password (minimum 6 characters).</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handlePasswordChange} className="space-y-3 max-w-md">
-              <div className="space-y-1.5">
-                <Label htmlFor="asp-new-pwd">New Password</Label>
-                <Input id="asp-new-pwd" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="asp-confirm-pwd">Confirm Password</Label>
-                <Input id="asp-confirm-pwd" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
-              </div>
-              <Button type="submit" disabled={updatingPassword}>
-                {updatingPassword ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                {updatingPassword ? 'Updating...' : 'Update Password'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+        <ChangePasswordCard />
 
         <Card>
           <CardHeader>
@@ -435,5 +433,7 @@ export function AccountSettingsPanel() {
         </Card>
       </TabsContent>
     </Tabs>
+    <InstitutionContactsDirectory department={user?.department} />
+    </div>
   );
 }

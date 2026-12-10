@@ -1,6 +1,18 @@
 import { supabase } from '@/lib/supabase';
+import { apiUrl } from '@/lib/apiBase';
+import { invalidateRequestCache } from '@/lib/requestCache';
 
 const sb: any = supabase;
+
+export interface StudentSemesterSyncPayload {
+  studentId: string;
+  userId?: string | null;
+  email?: string | null;
+  semester: number;
+  className: string;
+  department?: string | null;
+  status?: string | null;
+}
 
 async function rpc<T = any>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(fn, args ?? {});
@@ -62,11 +74,72 @@ export const campusOpsService = {
   discontinue: async (student: string, type: string, reason: string, effective: string, force: boolean) => {
     const res = await rpc('student_discontinue', { p_student: student, p_type: type, p_reason: reason, p_effective: effective || null, p_force: force });
     if (res?.code === 'DUES_PENDING') { const e: any = new Error(res.error); e.code = 'DUES_PENDING'; e.dues = res.dues; throw e; }
-    return ok(res);
+    const out = ok(res);
+    invalidateRequestCache('db:all-students');
+    try {
+      const { data: stRow } = await sb.from('students').select('id,user_id,email,current_semester,class_name,department,status').eq('id', student).maybeSingle();
+      if (stRow?.class_name) {
+        await campusOpsService.syncStudentSemesters([{
+          studentId: stRow.id,
+          userId: stRow.user_id,
+          email: stRow.email,
+          semester: Number(stRow.current_semester) || 1,
+          className: stRow.class_name,
+          department: stRow.department,
+          status: stRow.status || 'withdrawn',
+        }]);
+      }
+    } catch { }
+    return out;
   },
-  reinstate: async (student: string, reason: string) => ok(await rpc('student_reinstate', { p_student: student, p_reason: reason })),
-  transfer: async (student: string, department: string, className: string, reason: string, semester?: number | null) =>
-    ok(await rpc('student_transfer', { p_student: student, p_department: department || null, p_class: className || null, p_reason: reason, p_semester: semester ?? null })),
+  reinstate: async (student: string, reason: string) => {
+    const out = ok(await rpc('student_reinstate', { p_student: student, p_reason: reason }));
+    invalidateRequestCache('db:all-students');
+    try {
+      const { data: stRow } = await sb.from('students').select('id,user_id,email,current_semester,class_name,department,status').eq('id', student).maybeSingle();
+      if (stRow?.class_name) {
+        await campusOpsService.syncStudentSemesters([{
+          studentId: stRow.id,
+          userId: stRow.user_id,
+          email: stRow.email,
+          semester: Number(stRow.current_semester) || 1,
+          className: stRow.class_name,
+          department: stRow.department,
+          status: stRow.status || 'active',
+        }]);
+      }
+    } catch { }
+    return out;
+  },
+  transfer: async (student: string, department: string, className: string, reason: string, semester?: number | null) => {
+    const res = ok(await rpc('student_transfer', { p_student: student, p_department: department || null, p_class: className || null, p_reason: reason, p_semester: semester ?? null }));
+    try {
+      const { data: stRow } = await sb
+        .from('students')
+        .select('id,user_id,email,current_semester,class_name,department')
+        .eq('id', student)
+        .maybeSingle();
+      if (stRow) {
+        const targetSem = semester ?? (Number(stRow.current_semester) || 1);
+        const targetClass = className || stRow.class_name || '';
+        if (targetClass) {
+          await campusOpsService.syncStudentSemesters([
+            {
+              studentId: stRow.id,
+              userId: stRow.user_id,
+              email: stRow.email,
+              semester: targetSem,
+              className: targetClass,
+              department: department || stRow.department,
+            },
+          ]);
+        }
+      }
+    } catch {
+      // non-fatal sync fallback
+    }
+    return res;
+  },
 
   leaveApply: async (type: string, from: string, to: string, reason: string) => ok(await rpc('student_leave_apply', { p_type: type, p_from: from, p_to: to, p_reason: reason })),
   leaveCancel: async (id: string) => ok(await rpc('student_leave_cancel', { p_id: id })),
@@ -115,6 +188,99 @@ export const campusOpsService = {
     ok(await rpc('students_promote', { p_student_ids: ids, p_action: action, p_max_semester: maxSemester, p_academic_year: academicYear || null })),
   promotionUndo: async (batch: string) => ok(await rpc('students_promotion_undo', { p_batch: batch })),
   promotionHistory: async (): Promise<PromotionBatch[]> => (await rpc('promotion_history'))?.items ?? [],
+  syncStudentSemesters: async (updates: StudentSemesterSyncPayload[]): Promise<void> => {
+    if (!updates || updates.length === 0) return;
+
+    // Try adminBackend first (updates students + profiles + Supabase Auth user_metadata atomically)
+    let backendSynced = false;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (token && typeof fetch === 'function') {
+        const response = await fetch(apiUrl('/api/admin/users'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ action: 'sync_student_semester', updates }),
+        });
+        if (response.ok) {
+          backendSynced = true;
+        }
+      }
+    } catch {
+      // Fallback to direct Supabase updates below
+    }
+
+    if (!backendSynced) {
+      await Promise.all(
+        updates.map(async (item) => {
+          await sb
+            .from('students')
+            .update({
+              current_semester: item.semester,
+              class_name: item.className,
+              ...(item.department ? { department: item.department } : {}),
+              ...(item.status ? { status: item.status } : {}),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', item.studentId);
+
+          let targetProfileId = item.userId || null;
+          let existingPrefs: Record<string, any> = {};
+          if (targetProfileId) {
+            const { data: prof } = await sb
+              .from('profiles')
+              .select('id, preferences')
+              .eq('id', targetProfileId)
+              .maybeSingle();
+            if (prof) existingPrefs = prof.preferences || {};
+            else targetProfileId = null;
+          }
+          if (!targetProfileId && item.email) {
+            const { data: prof } = await sb
+              .from('profiles')
+              .select('id, preferences')
+              .ilike('email', item.email.trim())
+              .maybeSingle();
+            if (prof?.id) {
+              targetProfileId = prof.id;
+              existingPrefs = prof.preferences || {};
+            }
+          }
+
+          if (targetProfileId) {
+            const currentYear = Math.ceil(item.semester / 2);
+            await sb
+              .from('profiles')
+              .update({
+                class_name: item.className,
+                ...(item.department ? { department: item.department } : {}),
+                ...(item.status ? { status: item.status } : {}),
+                preferences: {
+                  ...existingPrefs,
+                  current_semester: item.semester,
+                  semester: item.semester,
+                  current_year: currentYear,
+                  year: currentYear,
+                  year_label: `Year ${currentYear}`,
+                  class_name: item.className,
+                },
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', targetProfileId);
+          }
+        })
+      );
+    }
+
+    invalidateRequestCache('db:all-students');
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('student-semester-updated', { detail: { updates } }));
+    }
+  },
 
   auditSearch: async (f: { query?: string; entity?: string; from?: string; to?: string; limit?: number; offset?: number }): Promise<{ total: number; items: AuditRow[] }> => {
     const r: any = await rpc('audit_log_search', { p_query: f.query || null, p_entity: f.entity || null, p_from: f.from || null, p_to: f.to || null, p_limit: f.limit ?? 100, p_offset: f.offset ?? 0 });

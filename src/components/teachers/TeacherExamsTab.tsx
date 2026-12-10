@@ -29,6 +29,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { departmentSubjectsService } from '@/services/departmentSubjectsService';
 import { examService } from '@/services/examService';
 import { useAuth } from '@/context/AuthContext';
 import { Exam, ExamResult, ExamSchedule, Profile } from '@/types/database.types';
@@ -77,6 +78,8 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
 
   const [assignedClasses, setAssignedClasses] = useState<string[]>([]);
   const [assignedSubjects, setAssignedSubjects] = useState<string[]>([]);
+  const [assignedPairs, setAssignedPairs] = useState<Array<{ className: string; subject: string }>>([]);
+  const [courseMgmtSubjects, setCourseMgmtSubjects] = useState<string[]>([]);
   const [loadingAssignments, setLoadingAssignments] = useState(true);
 
   // Selected filters
@@ -112,6 +115,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
       const data = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
       setAssignedClasses(data.assignedClasses);
       setAssignedSubjects(data.assignedSubjects);
+      setAssignedPairs(data.classSubjectPairs || []);
 
       if (data.assignedClasses.length > 0) {
         setSelectedClass(prev => data.assignedClasses.includes(prev) ? prev : data.assignedClasses[0]);
@@ -156,6 +160,25 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
   useRealtimeSubscription({ table: 'exam_schedules', onChange: loadExams, onReconnect: loadExams });
   useRealtimeSubscription({ table: 'timetables', onChange: loadTeacherAssignments, onReconnect: loadTeacherAssignments });
 
+  const loadCourseMgmtSubjects = useCallback(() => {
+    if (!selectedClass) {
+      setCourseMgmtSubjects([]);
+      return;
+    }
+    void departmentSubjectsService
+      .getSubjectsForCourse(selectedClass)
+      .then(setCourseMgmtSubjects)
+      .catch(() => setCourseMgmtSubjects([]));
+  }, [selectedClass]);
+
+  useEffect(() => {
+    loadCourseMgmtSubjects();
+    window.addEventListener('department_subjects_updated', loadCourseMgmtSubjects);
+    return () => window.removeEventListener('department_subjects_updated', loadCourseMgmtSubjects);
+  }, [loadCourseMgmtSubjects]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadCourseMgmtSubjects, onReconnect: loadCourseMgmtSubjects });
+
   // Merge assigned classes & subjects with Admin-scheduled exam papers for the selected exam/class
   const availableClasses = React.useMemo(() => {
     const set = new Set(assignedClasses);
@@ -169,18 +192,32 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
   }, [assignedClasses, examSchedules, selectedExamId, user?.role]);
 
   const availableSubjects = React.useMemo(() => {
+    const isAdminLike = ['admin', 'principal', 'coe'].includes(user?.role ?? '');
     const set = new Set<string>();
     const scheduledForSelection = examSchedules.filter((p) => {
       if (selectedExamId && p.exam_id !== selectedExamId) return false;
       if (!selectedClass) return true;
       return classMatches(selectedClass, p.class_name);
     });
-    scheduledForSelection.forEach((p) => {
-      if (p.subject) set.add(p.subject);
-    });
-    assignedSubjects.forEach((s) => set.add(s));
+
+    if (isAdminLike) {
+      scheduledForSelection.forEach((p) => {
+        if (p.subject) set.add(p.subject);
+      });
+      courseMgmtSubjects.forEach((s) => set.add(s));
+      assignedSubjects.forEach((s) => set.add(s));
+      return Array.from(set);
+    }
+
+    // For Teachers: strictly subjects assigned to this teacher for the selected class
+    const pairsForClass = assignedPairs.filter(
+      (p) => !selectedClass || classMatches(selectedClass, p.className)
+    );
+    const teacherClassSubjects = pairsForClass.map((p) => p.subject).filter(Boolean);
+    const baseAssigned = teacherClassSubjects.length > 0 ? teacherClassSubjects : assignedSubjects;
+    baseAssigned.forEach((s) => set.add(s));
     return Array.from(set);
-  }, [assignedSubjects, examSchedules, selectedExamId, selectedClass]);
+  }, [assignedSubjects, assignedPairs, courseMgmtSubjects, examSchedules, selectedExamId, selectedClass, user?.role]);
 
   useEffect(() => {
     if (availableClasses.length > 0 && !availableClasses.includes(selectedClass)) {

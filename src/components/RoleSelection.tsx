@@ -164,9 +164,9 @@ export function RoleSelection({ onSelectRole }: RoleSelectionProps) {
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="border-b bg-card/80 backdrop-blur sticky top-0 z-50 shadow-sm">
-        <div className="container mx-auto px-4 py-3">
-          <div className="flex items-center justify-between">
+      <header className="w-full border-b bg-card/80 backdrop-blur sticky top-0 z-50 shadow-sm">
+        <div className="w-full px-2.5 sm:px-4 py-2.5">
+          <div className="w-full flex items-center justify-between gap-2">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 rounded-lg flex items-center justify-center p-1 bg-primary/10">
                 <img 

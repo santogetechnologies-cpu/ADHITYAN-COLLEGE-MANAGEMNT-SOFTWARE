@@ -129,51 +129,81 @@ All colors MUST be HSL for consistency.
     @apply border-border;
   }
 
+  html {
+    font-size: 16px;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 17px;
+    }
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  header,
+  nav {
+    max-width: 100%;
   }
 }
 
 @layer components {
+
   /* Admin section typography boost for enhanced readability */
   .admin-layout-root {
-    font-size: 0.9375rem; /* 15px base */
+    font-size: 0.9375rem;
+    /* 15px base */
     line-height: 1.5;
   }
 
   .admin-layout-root h1 {
-    font-size: 1.625rem; /* ~26px */
+    font-size: 1.625rem;
+    /* ~26px */
     letter-spacing: -0.02em;
   }
 
   .admin-layout-root h2 {
-    font-size: 1.375rem; /* ~22px */
+    font-size: 1.375rem;
+    /* ~22px */
     letter-spacing: -0.015em;
   }
 
   .admin-layout-root h3 {
-    font-size: 1.125rem; /* ~18px */
+    font-size: 1.125rem;
+    /* ~18px */
     letter-spacing: -0.01em;
   }
 
   .admin-layout-root label {
-    font-size: 0.875rem; /* 14px */
+    font-size: 0.875rem;
+    /* 14px */
     font-weight: 500;
   }
 
   .admin-layout-root table {
-    font-size: 0.875rem; /* 14px */
+    font-size: 0.875rem;
+    /* 14px */
   }
 
   .admin-layout-root th {
-    font-size: 0.8125rem; /* 13px */
+    font-size: 0.8125rem;
+    /* 13px */
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
 
   .admin-layout-root td {
-    font-size: 0.875rem; /* 14px */
+    font-size: 0.875rem;
+    /* 14px */
   }
 
   /* Remove native up/down spinner arrows on all numeric inputs across all 20 ERP roles */

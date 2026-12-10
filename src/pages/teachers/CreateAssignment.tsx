@@ -15,6 +15,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { departmentSubjectsService } from '@/services/departmentSubjectsService';
+import { SubjectCombobox } from '@/components/shared/SubjectCombobox';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useNavigate } from 'react-router-dom';
 import { 
   BookOpen, 
@@ -56,44 +58,70 @@ export default function CreateAssignment() {
     }
   };
 
-  useEffect(() => {
-    async function loadDynamicClasses() {
-      if (!user?.id) return;
-      try {
-        const [assignmentData, deptSubjects] = await Promise.all([
-          db.getTeacherAssignedClassesAndSubjects(user.id, user.name),
-          departmentSubjectsService.getSubjectsForCourse(user.department || '').catch(() => []),
-        ]);
-        const classList = assignmentData.assignedClasses;
-        const mergedSubjects = Array.from(
-          new Set([...(assignmentData.assignedSubjects || []), ...(deptSubjects || [])].filter(Boolean))
-        );
-        setAvailableSubjects(mergedSubjects);
+  const loadDynamicClasses = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const assignmentData = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
+      const classList = assignmentData.assignedClasses;
+      const mapped = classList.map((c, i) => ({
+        id: `cls-${i}`,
+        name: c,
+        subject: assignmentData.assignedSubjects[0] || '',
+      }));
+      setAvailableClasses(mapped);
 
-        if (classList.length > 0) {
-          const mapped = classList.map((c, i) => ({
-            id: `cls-${i}`,
-            name: c,
-            subject: mergedSubjects[0] || user.department || 'Curriculum',
-          }));
-          setAvailableClasses(mapped);
-          setSelectedClasses([mapped[0].id]);
-          if (mergedSubjects.length > 0) {
-            setSubject(mergedSubjects[0]);
-          }
-        } else {
-          setAvailableClasses([]);
-          setSelectedClasses([]);
-          if (mergedSubjects.length > 0) {
-            setSubject(mergedSubjects[0]);
-          }
-        }
-      } catch (err) {
-        console.warn('Load dynamic classes notice:', err);
+      const activeClassNames = selectedClasses
+        .map((id) => mapped.find((c) => c.id === id)?.name)
+        .filter(Boolean) as string[];
+      const targetClasses = activeClassNames.length > 0 ? activeClassNames : mapped.slice(0, 1).map((m) => m.name);
+      const targetSet = new Set(targetClasses.map((c) => c.trim().toLowerCase()));
+
+      // Strictly show subjects explicitly assigned to this teacher for the selected class(es)
+      const scopedSubjects = Array.from(
+        new Set(
+          (assignmentData.classSubjectPairs || [])
+            .filter((p) => targetSet.size === 0 || targetSet.has(String(p.className || '').trim().toLowerCase()))
+            .map((p) => p.subject)
+            .filter(Boolean)
+        )
+      );
+      const finalSubjects =
+        scopedSubjects.length > 0 ? scopedSubjects : (assignmentData.assignedSubjects || []);
+      setAvailableSubjects(finalSubjects);
+
+      if (mapped.length > 0 && selectedClasses.every((id) => !mapped.some((m) => m.id === id))) {
+        setSelectedClasses([mapped[0].id]);
+      } else if (mapped.length === 0) {
+        setSelectedClasses([]);
       }
+
+      if (finalSubjects.length > 0) {
+        setSubject((prev) => (prev && finalSubjects.includes(prev) ? prev : finalSubjects[0]));
+      } else {
+        setSubject('');
+      }
+    } catch (err) {
+      console.warn('Load dynamic classes notice:', err);
     }
-    loadDynamicClasses();
-  }, [user]);
+  }, [user?.id, user?.name, selectedClasses]);
+
+  useEffect(() => {
+    void loadDynamicClasses();
+  }, [loadDynamicClasses]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      void loadDynamicClasses();
+    };
+    window.addEventListener('department_subjects_updated', handleSync);
+    window.addEventListener('teacher-assignments-changed', handleSync);
+    return () => {
+      window.removeEventListener('department_subjects_updated', handleSync);
+      window.removeEventListener('teacher-assignments-changed', handleSync);
+    };
+  }, [loadDynamicClasses]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadDynamicClasses, onReconnect: loadDynamicClasses });
 
   const handleClassToggle = (classId: string) => {
     setSelectedClasses(prev => 
@@ -214,24 +242,14 @@ export default function CreateAssignment() {
 
                 <div>
                   <Label htmlFor="subject">Subject</Label>
-                  <Select value={subject} onValueChange={setSubject}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select subject" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableSubjects.length === 0 ? (
-                        <SelectItem value="none" disabled>
-                          No Admin-assigned subjects found
-                        </SelectItem>
-                      ) : (
-                        availableSubjects.map((subj) => (
-                          <SelectItem key={subj} value={subj}>
-                            {subj}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
+                  <SubjectCombobox
+                    value={subject}
+                    onChange={setSubject}
+                    subjects={availableSubjects}
+                    onSubjectsChange={setAvailableSubjects}
+                    placeholder="Select subject"
+                    emptyMessage="No Admin-assigned subjects found for selected class."
+                  />
                 </div>
 
                 <div>

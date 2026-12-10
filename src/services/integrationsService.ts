@@ -2,7 +2,14 @@ import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
-export interface FieldDef { key: string; label: string; required: boolean; help?: string; type?: 'text' | 'email' | 'tel' | 'number' }
+export interface FieldDef {
+  key: string;
+  label: string;
+  required: boolean;
+  help?: string;
+  type?: 'text' | 'email' | 'tel' | 'number' | 'select';
+  options?: Array<{ value: string; label: string }>;
+}
 export interface ProviderDef { id: string; label: string; docs?: string; publicFields: FieldDef[]; secretFields: FieldDef[] }
 export type Catalog = Record<string, { label: string; help: string; providers: ProviderDef[] }>;
 export interface IntegrationItem { kind: string; provider: string; enabled: boolean; public_config: Record<string, string>; secret_keys: string[]; updated_at: string; last_test_at: string | null; last_test_ok: boolean | null; last_test_message: string | null }

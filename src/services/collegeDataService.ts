@@ -138,20 +138,17 @@ class CollegeDataService {
       }
 
       const mappedCourses = Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
-      if (mappedCourses.length > 0) {
-        this.coursesCache.set(cid, mappedCourses);
-        this.syncWithOfficialCoursesConstants(mappedCourses);
-        return mappedCourses;
-      }
+      this.coursesCache.set(cid, mappedCourses);
+      this.syncWithOfficialCoursesConstants(mappedCourses);
+      return mappedCourses;
     } catch (err) {
       console.warn('CollegeDataService: Could not fetch remote courses, falling back to cache:', err);
     }
 
-    if (this.coursesCache.has(cid) && this.coursesCache.get(cid)!.length > 0) {
+    if (this.coursesCache.has(cid)) {
       return this.coursesCache.get(cid)!;
     }
-    this.initDefaultCoursesCache();
-    return this.coursesCache.get(cid) || [];
+    return [];
   }
 
   public async getCourseById(courseId: string, collegeId?: string): Promise<Course | null> {
@@ -443,8 +440,8 @@ class CollegeDataService {
           institution_name: data.institution_name || 'Adithyan Group of Institutions',
           institution_code: data.institution_code || 'ADH-AGI-2026',
           academic_year: data.academic_year || '2026-2027',
-          contact_email: data.contact_email || 'admin@adithyan.edu.in',
-          contact_phone: data.contact_phone || '+91 (044) 2876-4100',
+          contact_email: data.contact_email || '',
+          contact_phone: data.contact_phone || '',
           address: data.address || 'Adithyan Nagar, Coimbatore, Tamil Nadu, India',
           min_attendance_percentage: data.min_attendance_percentage || 75,
           passing_marks_percentage: data.passing_marks_percentage || 40,
@@ -463,8 +460,8 @@ class CollegeDataService {
       institution_name: 'Adithyan College of Allied Health Sciences',
       institution_code: 'ADH-COLLEGE',
       academic_year: '2026-2027',
-      contact_email: 'admin@adithyan.edu.in',
-      contact_phone: '+91 (044) 2876-4100',
+      contact_email: '',
+      contact_phone: '',
       address: 'Adithyan Nagar, Coimbatore, Tamil Nadu, India',
       min_attendance_percentage: 75,
       passing_marks_percentage: 40,

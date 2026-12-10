@@ -12,6 +12,10 @@ import { FeedbackSystem } from '@/components/admin/FeedbackSystem';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import {
+  semesterWorkingDaysService,
+  calculateCohortWorkingDayAttendance,
+} from '@/services/semesterWorkingDaysService';
 import { 
   Shield, 
   Users, 
@@ -85,14 +89,15 @@ export function AdminDashboard() {
   const loadAdminData = useCallback(async () => {
     try {
       const pingStart = performance.now();
-      const [profiles, attendance, transactions, fees, depts, events, notifs] = await Promise.all([
+      const [profiles, attendance, transactions, fees, depts, events, notifs, wdConfig] = await Promise.all([
         db.getAllProfiles(),
         db.getStudentAttendance(),
         db.getFinanceTransactions(),
         db.getStudentFees(),
         db.getDepartments(),
         db.getCalendarEvents(),
-        user?.id ? db.getNotifications(user.id) : Promise.resolve([])
+        user?.id ? db.getNotifications(user.id) : Promise.resolve([]),
+        semesterWorkingDaysService.getConfig().catch(() => ({ byCourse: {}, courseLabels: {} })),
       ]);
       const pingEnd = performance.now();
       setLatency(Math.round(pingEnd - pingStart));
@@ -108,11 +113,8 @@ export function AdminDashboard() {
         ['receptionist', 'store_manager', 'finance_manager', 'transport_driver', 'driver', 'storekeeper', 'accountant', 'financier', 'admin', 'principal', 'naac_coordinator', 'hr_manager', 'librarian', 'hostel_warden', 'placement_officer'].includes(p.role)
       );
 
-      let attRate = 0;
-      if (attendance.length > 0) {
-        const presentCount = attendance.filter(a => a.status === 'present').length;
-        attRate = Math.round((presentCount / attendance.length) * 1000) / 10;
-      }
+      const cohortAtt = calculateCohortWorkingDayAttendance(attendance, students, wdConfig);
+      const attRate = cohortAtt.rate;
 
       const collectedFees = fees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
       const txIncome = transactions
@@ -216,6 +218,14 @@ export function AdminDashboard() {
   useRealtimeSubscription('student_fees', loadAdminData);
   useRealtimeSubscription('finance_transactions', loadAdminData);
   useRealtimeSubscription('notifications', loadAdminData);
+  useRealtimeSubscription('student_attendance', loadAdminData);
+  useRealtimeSubscription('app_settings', loadAdminData);
+
+  useEffect(() => {
+    const onWorkingDaysUpdated = () => { loadAdminData(); };
+    window.addEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+    return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+  }, [loadAdminData]);
 
   return (
     <div className="space-y-6">

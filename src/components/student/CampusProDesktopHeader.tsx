@@ -1,250 +1,260 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
-import { 
-  Search, 
-  Bell, 
-  ChevronDown, 
-  User, 
-  LogOut, 
-  Settings,
-  Home,
-  Clock,
-  Calendar,
-  Sparkles,
-  FileText,
-  BarChart3,
-  GraduationCap,
-  CreditCard,
-  ShoppingBag,
-  Bus,
-  AlertCircle,
-  ArrowRight,
-  X
-} from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
-  DropdownMenuLabel, 
-  DropdownMenuSeparator, 
-  DropdownMenuTrigger 
-} from '@/components/ui/dropdown-menu';
+import React, { useState, useRef, useEffect } from 'react';
+import { Search, Settings, LogOut, ChevronDown, X, ArrowRight } from 'lucide-react';
 import { NotificationCenter } from '@/components/NotificationCenter';
 
-interface HeaderProps {
+interface DesktopHeaderProps {
   studentName: string;
-  studentRole?: string;
-  avatarUrl?: string;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
-  onNavigate?: (view: string) => void;
-  onOpenSettings: () => void;
+  studentRoll: string;
+  studentDepartment: string;
+  avatarUrl?: string | null;
+  currentView: string;
+  onSelectView: (view: string) => void;
   onLogout: () => void;
 }
 
 const SEARCHABLE_MODULES = [
-  { id: 'dashboard', label: 'Dashboard Overview', desc: 'Home metrics, today session mood & quick alerts', icon: Home, keywords: ['home', 'dashboard', 'overview', 'stats', 'welcome'] },
-  { id: 'attendance', label: 'Academic Attendance', desc: 'Live attendance ledger, subject breakdown & monthly reports', icon: Clock, keywords: ['attendance', 'present', 'absent', 'sessions', 'shortage', 'percentage'] },
-  { id: 'timetable', label: 'Class Timetable', desc: 'Weekly lecture, laboratory & clinical schedules', icon: Calendar, keywords: ['timetable', 'schedule', 'class', 'period', 'room', 'timing'] },
-  { id: 'learning', label: 'AI Learning Tutor', desc: 'Medical & allied health intelligent revision tutor', icon: Sparkles, keywords: ['ai', 'tutor', 'learning', 'assistant', 'study', 'revision', 'questions'] },
-  { id: 'assignments', label: 'Assignments & Homework', desc: 'View coursework, deadlines & hand in submissions', icon: FileText, keywords: ['assignment', 'homework', 'task', 'submission', 'coursework', 'due'] },
-  { id: 'performance', label: 'Performance Analytics', desc: 'GPA analysis, subject mastery & attendance compliance', icon: BarChart3, keywords: ['performance', 'analytics', 'grade', 'marks', 'average', 'progress'] },
-  { id: 'exams', label: 'Upcoming Exams & Marks', desc: 'Exam schedules, hall tickets & semester marks cards', icon: GraduationCap, keywords: ['exam', 'examination', 'hall ticket', 'marks', 'results', 'semester', 'test'] },
-  { id: 'fees', label: 'Academic Fees & Receipts', desc: 'Tuition balances, verified receipts & scholarship portal', icon: CreditCard, keywords: ['fee', 'fees', 'tuition', 'receipt', 'scholarship', 'payment', 'due', 'paid'] },
-  { id: 'store', label: 'Campus Store', desc: 'Official textbooks, uniforms, lab aprons & equipment', icon: ShoppingBag, keywords: ['store', 'shop', 'books', 'uniform', 'order', 'purchase', 'stationery', 'lab'] },
-  { id: 'transport', label: 'Campus Bus Tracking', desc: 'Bus route, stop arrival timings & transit logs', icon: Bus, keywords: ['bus', 'transport', 'route', 'stop', 'driver', 'transit', 'vehicle'] },
-  { id: 'complaints', label: 'Grievance & Concerns Desk', desc: 'Lodge formal complaints & track administration replies', icon: AlertCircle, keywords: ['complaint', 'concern', 'grievance', 'issue', 'ticket', 'support', 'help'] },
-  { id: 'settings', label: 'Student Profile & Settings', desc: 'Update profile photo, contact details & notification toggles', icon: Settings, keywords: ['settings', 'profile', 'notifications', 'email', 'phone', 'avatar', 'preferences'] },
+  { id: 'dashboard', label: 'Dashboard Overview', category: 'Home', keywords: 'home summary overview stats' },
+  { id: 'attendance', label: 'Attendance Register', category: 'Academics', keywords: 'present absent leave percentage' },
+  { id: 'timetable', label: 'Class Timetable', category: 'Academics', keywords: 'schedule periods classes weekly' },
+  { id: 'assignments', label: 'Assignments & Homework', category: 'Academics', keywords: 'tasks homework submit pending' },
+  { id: 'fees', label: 'Fees & Payments', category: 'Finance', keywords: 'tuition payment receipt due' },
+  { id: 'learning', label: 'AI Study Assistant', category: 'Academics', keywords: 'ai tutor chat study assistant' },
+  { id: 'daily-updates', label: 'Daily Teaching Updates', category: 'Academics', keywords: 'topics taught today faculty notes' },
+  { id: 'performance', label: 'Performance Analytics', category: 'Academics', keywords: 'grades gpa marks analytics' },
+  { id: 'exams', label: 'Exams & Results', category: 'Academics', keywords: 'hall ticket marksheet schedule' },
+  { id: 'store', label: 'Campus Store', category: 'Services', keywords: 'books uniform stationery' },
+  { id: 'transport', label: 'Bus Tracking', category: 'Services', keywords: 'bus route driver transport' },
+  { id: 'hostel', label: 'Hostel & Mess', category: 'Services', keywords: 'room mess food outpass' },
+  { id: 'placement', label: 'Placement Cell', category: 'Careers', keywords: 'jobs internship resume' },
+  { id: 'complaints', label: 'Student Helpdesk', category: 'Support', keywords: 'grievance ticket issue support' },
+  { id: 'settings', label: 'Account Settings', category: 'Account', keywords: 'profile password theme' },
 ];
 
-export function CampusProDesktopHeader({
+export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
   studentName,
-  studentRole = 'Student',
+  studentRoll,
+  studentDepartment,
   avatarUrl,
-  searchQuery,
-  onSearchChange,
-  onNavigate,
-  onOpenSettings,
-  onLogout
-}: HeaderProps) {
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
+  currentView,
+  onSelectView,
+  onLogout,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
-  // Close search dropdown on outside click
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-        setIsSearchFocused(false);
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setIsSearchOpen(false);
       }
-    }
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setIsProfileOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setIsSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        setIsSearchOpen(false);
+        setIsProfileOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  // Filtered Modules matching search query
-  const matchingModules = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return SEARCHABLE_MODULES.filter(m => 
-      m.label.toLowerCase().includes(q) ||
-      m.desc.toLowerCase().includes(q) ||
-      m.keywords.some(k => k.includes(q))
-    );
-  }, [searchQuery]);
+  const filteredModules = searchQuery.trim()
+    ? SEARCHABLE_MODULES.filter((m) =>
+      `${m.label} ${m.category} ${m.keywords}`.toLowerCase().includes(searchQuery.toLowerCase()),
+    )
+    : SEARCHABLE_MODULES.slice(0, 6);
 
-  // Clean initials fallback
-  const initials = useMemo(() => {
-    if (!studentName) return 'ST';
-    const parts = studentName.trim().split(/\s+/);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return studentName.slice(0, 2).toUpperCase();
-  }, [studentName]);
+  const initials = (studentName || 'ST')
+    .split(' ')
+    .filter(Boolean)
+    .map((n) => n[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
-  const handleSelectModule = (viewId: string) => {
-    if (onNavigate) {
-      onNavigate(viewId);
-    }
-    onSearchChange('');
-    setIsSearchFocused(false);
-  };
+  const currentModuleLabel =
+    SEARCHABLE_MODULES.find((m) => m.id === currentView)?.label || 'Student Portal';
 
   return (
-    <header className="h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-20 shadow-2xs">
-      {/* Search Input Bar with Working Interactive Dropdown */}
-      <div ref={searchContainerRef} className="relative w-72 sm:w-80 lg:w-96">
+    <header className="hidden lg:flex items-center justify-between gap-4 px-6 py-3.5 bg-white border-b border-blue-100 sticky top-0 z-20">
+      {/* Left: Current section breadcrumb */}
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#1D61E7] shrink-0" />
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-bold text-slate-900 truncate">{currentModuleLabel}</h2>
+          <p className="text-[11.5px] font-medium text-slate-600 truncate">
+            {studentDepartment || 'Academic Session'}
+          </p>
+        </div>
+      </div>
+
+      {/* Center: Quick Module Search */}
+      <div className="relative flex-1 max-w-md" ref={searchRef}>
         <div className="relative">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <Input
+          <Search className="w-4 h-4 text-[#1D61E7] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            ref={searchInputRef}
             type="text"
-            placeholder="Search modules, exams, attendance, fees..."
             value={searchQuery}
+            onFocus={() => setIsSearchOpen(true)}
             onChange={(e) => {
-              onSearchChange(e.target.value);
-              setIsSearchFocused(true);
+              setSearchQuery(e.target.value);
+              setIsSearchOpen(true);
             }}
-            onFocus={() => setIsSearchFocused(true)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && matchingModules.length > 0) {
-                handleSelectModule(matchingModules[0].id);
-              } else if (e.key === 'Escape') {
-                setIsSearchFocused(false);
+              if (e.key === 'Enter' && filteredModules.length > 0) {
+                onSelectView(filteredModules[0].id);
+                setIsSearchOpen(false);
+                setSearchQuery('');
               }
             }}
-            className="pl-9 pr-8 py-2 h-9 text-xs rounded-full bg-[#F1F5F9] border-0 text-slate-800 placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-[#1D61E7]"
+            placeholder="Search attendance, timetable, assignments, fees..."
+            aria-label="Search student portal modules"
+            className="w-full h-10 pl-10 pr-16 rounded-xl bg-[#F4F8FE] border border-blue-200/80 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:bg-white focus:border-[#1D61E7] focus:ring-2 focus:ring-blue-500/15 transition-all"
           />
-          {searchQuery && (
+          {searchQuery ? (
             <button
-              onClick={() => onSearchChange('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-600 hover:text-slate-900 hover:bg-blue-100/60"
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          ) : (
+            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white border border-blue-200 text-[10px] font-bold text-slate-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+              Ctrl K
+            </kbd>
           )}
         </div>
 
-        {/* Live Search Suggestions Dropdown */}
-        {isSearchFocused && searchQuery.trim().length > 0 && (
-          <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200/90 shadow-xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-            <div className="p-2 border-b border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-400 px-3">
-              <span>Matching Modules ({matchingModules.length})</span>
-              <span className="text-[10px] text-slate-400">Press Enter to open</span>
+        {isSearchOpen && (
+          <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-blue-100 shadow-xl shadow-blue-950/10 py-2 z-50 max-h-80 overflow-y-auto">
+            <div className="px-3.5 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+              {searchQuery ? 'Matching Modules' : 'Quick Jump'}
             </div>
-
-            <div className="max-h-72 overflow-y-auto p-1.5 space-y-1">
-              {matchingModules.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  No matching portal features found for "{searchQuery}".
-                </div>
-              ) : (
-                matchingModules.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => handleSelectModule(item.id)}
-                      className="w-full text-left p-2.5 rounded-xl hover:bg-slate-50 transition-colors flex items-center justify-between group cursor-pointer"
-                    >
-                      <div className="flex items-center space-x-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#1D61E7] flex items-center justify-center shrink-0 group-hover:bg-[#1D61E7] group-hover:text-white transition-colors">
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 group-hover:text-[#1D61E7] transition-colors truncate">
-                            {item.label}
-                          </div>
-                          <div className="text-[10px] text-slate-400 truncate">
-                            {item.desc}
-                          </div>
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D61E7] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
-                    </button>
-                  );
-                })
-              )}
-            </div>
+            {filteredModules.length > 0 ? (
+              filteredModules.map((mod) => (
+                <button
+                  key={mod.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectView(mod.id);
+                    setIsSearchOpen(false);
+                    setSearchQuery('');
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-[#EFF6FF] transition-colors"
+                >
+                  <div>
+                    <p className="text-[13px] font-semibold text-slate-900">{mod.label}</p>
+                    <p className="text-[11px] font-medium text-slate-600">{mod.category}</p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-[#1D61E7]" />
+                </button>
+              ))
+            ) : (
+              <div className="px-4 py-5 text-center text-[13px] font-medium text-slate-600">
+                No modules found for &ldquo;{searchQuery}&rdquo;
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Right User Actions */}
-      <div className="flex items-center space-x-4">
-        {/* Real-time Notification Center */}
-        <NotificationCenter />
+      {/* Right: Notifications, Settings, Profile */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center justify-center rounded-xl bg-[#F4F8FE] border border-blue-100 p-1">
+          <NotificationCenter />
+        </div>
 
-        {/* User Profile Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="flex items-center space-x-3 p-1 rounded-xl hover:bg-slate-50 transition-colors focus:outline-hidden cursor-pointer">
-              {/* Clean Initials Avatar Fallback (Zero stock / Unsplash photos) */}
-              <div className="w-9 h-9 rounded-full overflow-hidden border-2 border-slate-200 shrink-0 bg-slate-100 flex items-center justify-center">
-                {avatarUrl && !avatarError ? (
-                  <img 
-                    src={avatarUrl} 
-                    alt={studentName} 
-                    className="w-full h-full object-cover"
-                    onError={() => setAvatarError(true)}
-                  />
-                ) : (
-                  <div className="w-full h-full bg-gradient-to-tr from-[#0F3774] to-[#1D61E7] text-white font-bold text-xs flex items-center justify-center uppercase select-none">
-                    {initials}
-                  </div>
-                )}
-              </div>
-              <div className="text-left hidden md:block">
-                <div className="text-xs font-bold text-slate-900 leading-tight flex items-center">
-                  <span>{studentName}</span>
-                  <ChevronDown className="w-3.5 h-3.5 ml-1 text-slate-400" />
-                </div>
-                <div className="text-[11px] font-medium text-slate-400 leading-none mt-0.5">
-                  {studentRole}
-                </div>
-              </div>
-            </button>
-          </DropdownMenuTrigger>
+        <button
+          type="button"
+          onClick={() => onSelectView('settings')}
+          aria-label="Open student settings"
+          className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all ${currentView === 'settings'
+            ? 'bg-[#1D61E7] border-[#1D61E7] text-white'
+            : 'bg-[#F4F8FE] border-blue-100 text-slate-700 hover:border-[#1D61E7] hover:text-[#1D61E7]'
+            }`}
+        >
+          <Settings className="w-4.5 h-4.5" />
+        </button>
 
-          <DropdownMenuContent align="end" className="w-52 bg-white text-xs">
-            <DropdownMenuLabel className="font-semibold text-slate-900">
-              {studentName}
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onOpenSettings} className="cursor-pointer">
-              <User className="w-3.5 h-3.5 mr-2 text-slate-500" />
-              <span>Student Profile</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onOpenSettings} className="cursor-pointer">
-              <Settings className="w-3.5 h-3.5 mr-2 text-slate-500" />
-              <span>Preferences</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onLogout} className="cursor-pointer text-rose-600 focus:text-rose-600">
-              <LogOut className="w-3.5 h-3.5 mr-2 text-rose-500" />
-              <span>Sign Out</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {/* Student Profile Dropdown */}
+        <div className="relative" ref={profileRef}>
+          <button
+            type="button"
+            onClick={() => setIsProfileOpen((prev) => !prev)}
+            className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#F4F8FE] border border-blue-100 hover:border-[#1D61E7] transition-all"
+          >
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={studentName}
+                className="w-8 h-8 rounded-lg object-cover border border-blue-200"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-[#1D61E7] text-white text-xs font-bold flex items-center justify-center">
+                {initials}
+              </div>
+            )}
+            <div className="text-left max-w-[140px]">
+              <p className="text-[12.5px] font-bold text-slate-900 truncate leading-tight">
+                {studentName || 'Student'}
+              </p>
+              <p className="text-[11px] font-semibold text-[#1D61E7] truncate leading-tight">
+                {studentRoll || 'ID Pending'}
+              </p>
+            </div>
+            <ChevronDown className="w-4 h-4 text-slate-600" />
+          </button>
+
+          {isProfileOpen && (
+            <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-blue-100 shadow-xl shadow-blue-950/10 py-2 z-50">
+              <div className="px-4 py-2.5 border-b border-blue-50">
+                <p className="text-[13px] font-bold text-slate-900 truncate">{studentName}</p>
+                <p className="text-[11.5px] font-medium text-slate-600 truncate">{studentRoll}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsProfileOpen(false);
+                  onSelectView('settings');
+                }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold text-slate-800 hover:bg-[#EFF6FF] hover:text-[#1D61E7] transition-colors"
+              >
+                <Settings className="w-4 h-4 text-[#1D61E7]" />
+                <span>Profile &amp; Settings</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsProfileOpen(false);
+                  onLogout();
+                }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold text-rose-700 hover:bg-rose-50 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
-}
+};

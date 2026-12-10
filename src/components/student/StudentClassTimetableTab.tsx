@@ -14,6 +14,7 @@ import {
 import { db } from '@/services/supabase/database';
 import { TimetableSlot } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
+import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { BoxTimetableSlot, WeeklyTimetableBoxTable } from '@/components/shared/WeeklyTimetableBoxTable';
@@ -122,7 +123,7 @@ export function StudentClassTimetableTab() {
             <span className="text-slate-300">•</span>
             <span className="flex items-center">
               <BookOpen className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
-              Semester: <strong className="ml-1 text-slate-800">{studentClass}</strong>
+              Term: <strong className="ml-1 text-slate-800">{(() => { const sem = user?.current_semester || extractSemesterNumber(studentClass, 1); return `Year ${Math.ceil(sem / 2)} • Semester ${sem} • ${studentClass}`; })()}</strong>
             </span>
             <span className="text-slate-300">•</span>
             <span className="font-mono text-slate-500">ID: {studentId}</span>

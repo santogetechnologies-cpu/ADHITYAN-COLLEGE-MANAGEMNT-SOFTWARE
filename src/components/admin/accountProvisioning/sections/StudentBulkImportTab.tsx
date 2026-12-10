@@ -22,18 +22,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { ImportSchemaGuide, ImportColumnSpec } from '@/components/shared/ImportSchemaGuide';
 import { findMissingRequiredColumns } from '@/lib/importValidation';
 import { toast } from 'sonner';
 
-const STUDENT_IMPORT_COLUMNS: ImportColumnSpec[] = [
-  { name: 'Student Name', format: 'Full Name', required: true },
-  { name: 'Student ID', format: 'Institutional ID e.g. STU-YYYY-NNN', required: true },
-  { name: 'Student Email', format: 'Valid Email Address', required: true },
-  { name: 'Initial Password', format: 'Min 8 chars (auto-generated if blank)', required: false },
-  { name: 'Department', format: 'Course / Department Name', required: false },
-  { name: 'Class Name', format: 'Semester / Class Label', required: false },
-  { name: 'Phone', format: '10-digit Mobile Number', required: false },
+const STUDENT_PREVIEW_COLUMNS = [
+  { name: 'Student ID', format: 'Exact Approved Admission Student ID', required: true },
+  { name: 'Email', format: 'Must exactly match Admission Email', required: true },
+  { name: 'Password', format: 'Minimum 6 characters', required: true },
 ];
 
 interface StudentBulkImportTabProps {
@@ -62,9 +57,9 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
         const text = event.target?.result as string;
         const firstLine = (text.split(/\r?\n/)[0] || '').split(',').map((h) => h.replace(/^"|"$/g, '').trim());
         const missing = findMissingRequiredColumns(firstLine, [
-          { label: 'Student Name', aliases: ['student_name', 'name', 'full_name'] },
           { label: 'Student ID', aliases: ['student_id', 'studentid', 'roll_number', 'roll_no', 'id'] },
-          { label: 'Student Email', aliases: ['student_email', 'email', 'institutional_email'] },
+          { label: 'Email', aliases: ['student_email', 'email', 'institutional_email'] },
+          { label: 'Password', aliases: ['password', 'initial_password', 'temp_password', 'student_password'] },
         ]);
         setMissingColumns(missing);
         if (missing.length > 0) {
@@ -82,13 +77,9 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
         }
 
         const mapped: StudentBulkImportRow[] = parsed.map(p => ({
-          name: p.student_name || p.name || p.full_name || '',
           studentId: p.student_id || p.studentid || p.roll_number || p.roll_no || p.id || '',
           email: p.student_email || p.email || p.institutional_email || '',
-          password: p.initial_password || p.password || p.temp_password || '',
-          department: p.department || p.course || 'Paramedical Sciences',
-          className: p.class_name || p.class || p.semester || 'Semester 1',
-          phone: p.phone || p.mobile || ''
+          password: p.initial_password || p.password || p.temp_password || p.student_password || '',
         }));
 
         setRawRows(mapped);
@@ -115,20 +106,16 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Run Bulk Provisioning Execution
+  // Run Bulk Provisioning Execution (sends all uploaded rows so backend enforces and reports individual success/failure)
   const handleExecuteImport = async () => {
-    const validItems = validationResults
-      .filter(v => v.status !== 'invalid')
-      .map(v => v.row);
-
-    if (validItems.length === 0) {
-      toast.error('No valid rows available to import.');
+    if (rawRows.length === 0) {
+      toast.error('No rows available to process.');
       return;
     }
 
     setIsProcessing(true);
     try {
-      const res = await bulkAccountProvisioningService.executeStudentBulkImport(validItems);
+      const res = await bulkAccountProvisioningService.executeStudentBulkImport(rawRows);
       setExecutionResult(res);
 
       if (res.failureCount === 0) {
@@ -219,12 +206,32 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
           </div>
         </div>
 
-        <div className="mt-4">
-          <ImportSchemaGuide
-            title="Student Login Import — Required CSV Columns"
-            columns={STUDENT_IMPORT_COLUMNS}
-            missingColumns={missingColumns}
-          />
+        {/* Column-Structure Preview (Headers & Formats Only) */}
+        <div className="mt-4 space-y-1">
+          <div className="text-[11px] font-semibold text-slate-600">Column-Structure Preview (Headers &amp; Formats Only)</div>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-[11px]">
+              <thead className="bg-slate-100 text-slate-800 border-b">
+                <tr>
+                  {STUDENT_PREVIEW_COLUMNS.map((c) => (
+                    <th key={c.name} className="px-2.5 py-1.5 text-left font-semibold whitespace-nowrap border-r last:border-r-0">
+                      {c.name}
+                      {c.required && <span className="text-rose-600 ml-0.5">*</span>}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="text-slate-400 italic">
+                  {STUDENT_PREVIEW_COLUMNS.map((c) => (
+                    <td key={c.name} className="px-2.5 py-1.5 whitespace-nowrap border-r last:border-r-0">
+                      &lt;{c.format}&gt;
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -266,7 +273,7 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
 
               <Button
                 size="sm"
-                disabled={validCount === 0 || isProcessing}
+                disabled={rawRows.length === 0 || isProcessing}
                 onClick={handleExecuteImport}
                 className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
               >
@@ -276,7 +283,7 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Provision {validCount} Accounts
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Process {rawRows.length} Rows ({validCount} Valid)
                   </>
                 )}
               </Button>
@@ -289,10 +296,10 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold uppercase text-[10px]">
                 <tr>
                   <th className="p-2.5 w-12 text-center">Row</th>
-                  <th className="p-2.5">Student Name</th>
                   <th className="p-2.5">Student ID</th>
-                  <th className="p-2.5">Email Address</th>
-                  <th className="p-2.5">Initial Password</th>
+                  <th className="p-2.5">Entered Email</th>
+                  <th className="p-2.5">Fetched Admission Details</th>
+                  <th className="p-2.5">Password</th>
                   <th className="p-2.5">Validation Status</th>
                 </tr>
               </thead>
@@ -300,11 +307,20 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
                 {filteredPreview.map((item) => (
                   <tr key={item.index} className={item.status === 'invalid' ? 'bg-rose-50/40' : 'hover:bg-slate-50'}>
                     <td className="p-2.5 text-center font-mono text-slate-400 text-[11px]">{item.index + 1}</td>
-                    <td className="p-2.5 font-bold text-slate-900">{item.row.name || <span className="text-rose-500">Missing</span>}</td>
                     <td className="p-2.5 font-mono text-indigo-700 font-semibold">{item.row.studentId || <span className="text-rose-500">Missing</span>}</td>
                     <td className="p-2.5 text-slate-600">{item.row.email || <span className="text-rose-500">Missing</span>}</td>
+                    <td className="p-2.5 text-slate-700">
+                      {item.matchedStudent ? (
+                        <div>
+                          <div className="font-semibold text-slate-900">{item.matchedStudent.name}</div>
+                          <div className="text-[10px] text-slate-500">{item.matchedStudent.class_name}</div>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 italic">Not matched</span>
+                      )}
+                    </td>
                     <td className="p-2.5 font-mono text-slate-500 text-[11px]">
-                      {item.row.password ? '••••••••' : <span className="text-amber-600 italic">Auto-generated</span>}
+                      {item.row.password ? '••••••••' : <span className="text-rose-500">Missing</span>}
                     </td>
                     <td className="p-2.5">
                       {item.status === 'valid' ? (

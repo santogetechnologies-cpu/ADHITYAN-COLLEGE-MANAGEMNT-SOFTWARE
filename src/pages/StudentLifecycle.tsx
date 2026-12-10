@@ -21,6 +21,7 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { supabase } from '@/lib/supabase';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { campusOpsService, type LifecycleEvent, type PromotionBatch } from '@/services/campusOpsService';
+import { buildPromotedClassName } from '@/lib/promotionHelpers';
 import { exportToCSV, printDocument } from '@/lib/exportUtils';
 import { PromotionSection } from '@/components/lifecycle/PromotionSection';
 import { DiscontinuationSection } from '@/components/lifecycle/DiscontinuationSection';
@@ -130,7 +131,35 @@ export default function StudentLifecycle() {
     if (!undoBatch || undoBusy) return;
     setUndoBusy(true);
     try {
+      const { data: batchRows } = await supabase
+        .from('student_promotions' as any)
+        .select('student_id, from_semester, from_status')
+        .eq('batch_id', undoBatch.batch_id)
+        .in('action', ['promote', 'graduate']);
+
       const res = await campusOpsService.promotionUndo(undoBatch.batch_id);
+
+      const restorePayloads = ((batchRows as any[]) || [])
+        .map((row) => {
+          const st = students.find((x) => x.id === row.student_id);
+          const restoredSem = Number(row.from_semester) || st?.current_semester || 1;
+          if (!st) return null;
+          return {
+            studentId: st.id,
+            userId: st.user_id,
+            email: st.email,
+            semester: restoredSem,
+            className: buildPromotedClassName(st.class_name, st.department, restoredSem),
+            department: st.department,
+            status: row.from_status || 'active',
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (restorePayloads.length > 0) {
+        await campusOpsService.syncStudentSemesters(restorePayloads);
+      }
+
       toast({
         title: 'Promotion Batch Undone',
         description: `${res.restored} student record(s) restored to previous semester/status.`,

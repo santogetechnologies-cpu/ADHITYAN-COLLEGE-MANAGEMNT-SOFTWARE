@@ -104,7 +104,7 @@ async function openContext(browser, role) {
       user: { id: `qa-${role}`, email: `${role}@qa.isolated.test`, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} },
     };
     await ctx.addInitScript((s) => {
-      try { localStorage.setItem('adhityan-edu-auth-token', JSON.stringify(s)); } catch {}
+      try { localStorage.setItem('adhityan-edu-auth-token', JSON.stringify(s)); } catch { }
     }, session);
   }
   const page = await ctx.newPage();

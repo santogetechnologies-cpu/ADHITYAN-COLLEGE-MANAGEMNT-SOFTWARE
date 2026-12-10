@@ -3,8 +3,9 @@
 
 import { serviceClient } from "../_shared/auth.ts";
 import { loadPayoutGatewayConfig, verifyPayoutWebhookSignature } from "../_shared/payoutGateway.ts";
+import { withEdgeHandler } from "../_shared/http.ts";
 
-Deno.serve(async (req) => {
+Deno.serve(withEdgeHandler("corporate-payout-webhook", async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const raw = await req.text();
   if (raw.length > 200_000) return new Response("Too large", { status: 413 });
@@ -62,4 +63,4 @@ Deno.serve(async (req) => {
   }
 
   return new Response("ok", { status: 200 });
-});
+}));

@@ -25,6 +25,7 @@ import { db } from '@/services/supabase/database';
 import { useAuth } from '@/context/AuthContext';
 import { Profile, TimetableSlot } from '@/types/database.types';
 import { matchesStudentClass } from '@/config/academicClassRegistry';
+import { areClassNamesEquivalent } from '@/lib/promotionHelpers';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { timetableTimingService, formatTimeRange12h, type CommonClassTiming } from '@/services/timetableTimingService';
@@ -42,6 +43,45 @@ interface PeriodAttendanceDeskProps {
   initialClassName?: string;
 }
 
+function getLocalDateIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeRosterStatus(raw?: string | null): 'Present' | 'Absent' | 'Late' | 'On_Duty' {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'absent') return 'Absent';
+  if (s === 'late') return 'Late';
+  if (s === 'on_duty' || s === 'on duty' || s === 'leave' || s === 'excused') return 'On_Duty';
+  return 'Present';
+}
+
+const toMinutes = (timeStr?: string | null): number => {
+  if (!timeStr) return -1;
+  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return -1;
+  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+};
+
+const getDayOfWeekFromIso = (isoDate: string): string => {
+  const parts = String(isoDate || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return '';
+  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+  return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dt.getDay()] || '';
+};
+
+const extractPeriodNumber = (label: string | undefined, fallbackIndex: number): number => {
+  const m = String(label || '').match(/(\d+)/);
+  if (m) {
+    const parsed = parseInt(m[1], 10);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return fallbackIndex + 1;
+};
+
 export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskProps = {}) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -55,13 +95,14 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
   // Selection states
   const [className, setClassName] = useState<string>(initialClassName || '');
   const [subjectTitle, setSubjectTitle] = useState<string>('');
-  const [sessionDate, setSessionDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [sessionDate, setSessionDate] = useState<string>(() => getLocalDateIso());
   const [periodNumber, setPeriodNumber] = useState<number>(1);
   const [periodTimings, setPeriodTimings] = useState<CommonClassTiming[]>([]);
+  const [rosterError, setRosterError] = useState<string | null>(null);
 
-  const loadPeriodTimings = useCallback(async () => {
+  const loadPeriodTimings = useCallback(async (force = false) => {
     try {
-      const timings = await timetableTimingService.getCommonTimings();
+      const timings = await timetableTimingService.getClassTimings(force);
       const periods = (timings || []).filter((t) => t.kind === 'period');
       setPeriodTimings(periods);
     } catch {
@@ -71,9 +112,20 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
 
   useEffect(() => {
     void loadPeriodTimings();
+    const handleTimingsUpdated = () => {
+      void loadPeriodTimings(true);
+    };
+    window.addEventListener('timetable_timings_updated', handleTimingsUpdated);
+    return () => {
+      window.removeEventListener('timetable_timings_updated', handleTimingsUpdated);
+    };
   }, [loadPeriodTimings]);
 
-  useRealtimeSubscription({ table: 'app_settings', onChange: loadPeriodTimings, onReconnect: loadPeriodTimings });
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: () => void loadPeriodTimings(true),
+    onReconnect: () => void loadPeriodTimings(true),
+  });
 
   useEffect(() => {
     if (initialClassName) {
@@ -116,7 +168,7 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
     } finally {
       setLoadingAssignments(false);
     }
-  }, [user]);
+  }, [user?.id, user?.name]);
 
   useEffect(() => {
     loadTeacherAssignments();
@@ -145,18 +197,125 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
     };
   }, [loadTeacherAssignments]);
 
-  // 2. Load Attendance & Check Duplicate Submission for selected (class, date, period)
+  // Derive subjects assigned specifically for the selected class from timetable slots
+  const subjectsForSelectedClass = useMemo(() => {
+    if (!className) return assignedSubjects;
+    const slotSubjects = Array.from(
+      new Set(
+        assignedSlots
+          .filter((s) => areClassNamesEquivalent(s.class_name, className))
+          .map((s) => s.subject)
+          .filter(Boolean)
+      )
+    );
+    return slotSubjects;
+  }, [assignedSlots, assignedSubjects, className]);
+
+  useEffect(() => {
+    if (subjectsForSelectedClass.length > 0 && !subjectsForSelectedClass.includes(subjectTitle)) {
+      setSubjectTitle(subjectsForSelectedClass[0]);
+    }
+  }, [subjectsForSelectedClass, subjectTitle]);
+
+  // Derive period numbers and timings from the Admin-published timetable + class timings
+  const periodOptions = useMemo(() => {
+    const subjLow = subjectTitle.trim().toLowerCase();
+    const dayName = getDayOfWeekFromIso(sessionDate).toLowerCase();
+
+    const classSubjectSlots = assignedSlots.filter((s) => {
+      if (className && !areClassNamesEquivalent(s.class_name, className)) return false;
+      if (subjLow && String(s.subject || '').trim().toLowerCase() !== subjLow) return false;
+      return true;
+    });
+
+    const dayMatchedSlots = dayName
+      ? classSubjectSlots.filter((s) => String(s.day_of_week || '').trim().toLowerCase() === dayName)
+      : [];
+    const relevantSlots = dayMatchedSlots.length > 0 ? dayMatchedSlots : classSubjectSlots;
+
+    const slotMatchesTiming = (slot: TimetableSlot, pt: CommonClassTiming): boolean => {
+      const sStart = toMinutes(slot.start_time);
+      const sEnd = toMinutes(slot.end_time);
+      const pStart = toMinutes(pt.startTime);
+      const pEnd = toMinutes(pt.endTime);
+      if (sStart < 0 || pStart < 0) return false;
+      if (sStart === pStart) return true;
+      return sEnd > 0 && pEnd > 0 && sStart < pEnd && sEnd > pStart;
+    };
+
+    if (periodTimings.length > 0) {
+      return periodTimings.map((pt, idx) => {
+        const num = extractPeriodNumber(pt.label, idx);
+        const isScheduled = relevantSlots.some((s) => slotMatchesTiming(s, pt));
+        const timeText = formatTimeRange12h(pt.startTime, pt.endTime);
+        return {
+          num,
+          startTime: pt.startTime,
+          endTime: pt.endTime,
+          isScheduled,
+          label: `${pt.label}${timeText ? ` (${timeText})` : ''}${isScheduled ? ' • Scheduled' : ''}`,
+        };
+      });
+    }
+
+    if (relevantSlots.length > 0) {
+      const uniqueByTime = Array.from(
+        new Map(
+          [...relevantSlots]
+            .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time))
+            .map((s) => [`${s.start_time}-${s.end_time}`, s])
+        ).values()
+      );
+      return uniqueByTime.map((s, idx) => {
+        const num = idx + 1;
+        const timeText = formatTimeRange12h(s.start_time, s.end_time);
+        return {
+          num,
+          startTime: s.start_time,
+          endTime: s.end_time,
+          isScheduled: true,
+          label: `Period ${num}${timeText ? ` (${timeText})` : ''} • Scheduled`,
+        };
+      });
+    }
+
+    return [];
+  }, [assignedSlots, className, subjectTitle, sessionDate, periodTimings]);
+
+  // Auto-select the scheduled period from Admin timetable when class, subject, or date changes
+  useEffect(() => {
+    if (periodOptions.length === 0) return;
+    const firstScheduled = periodOptions.find((opt) => opt.isScheduled);
+    if (firstScheduled) {
+      setPeriodNumber(firstScheduled.num);
+    } else if (!periodOptions.some((opt) => opt.num === periodNumber)) {
+      setPeriodNumber(periodOptions[0].num);
+    }
+  }, [className, subjectTitle, sessionDate, periodOptions]);
+
+  // 2. Load Attendance & Check Duplicate Submission for selected (class, subject, date, period)
   const checkSessionAndLoadRoster = useCallback(async () => {
     if (!className) {
       setRoster([]);
+      setRosterError(null);
       setLoadingRoster(false);
       return;
     }
 
     setLoadingRoster(true);
+    setRosterError(null);
     try {
-      // Check if session has already been recorded for this period
-      const existing = await db.getClassAttendanceSession(className, sessionDate, periodNumber);
+      // Load existing session (if any) and current active class students in parallel
+      const [existing, directStudents] = await Promise.all([
+        db.getClassAttendanceSession(className, sessionDate, periodNumber, subjectTitle),
+        db.getStudentsByClass(className),
+      ]);
+
+      let allStudents = directStudents;
+      if ((!allStudents || allStudents.length === 0) && user?.id) {
+        const teacherStudents = await db.getStudentsForTeacher(user.id, user.name);
+        allStudents = teacherStudents.filter(s => matchesStudentClass(className, s));
+      }
 
       if (existing.session) {
         setAlreadySubmitted(true);
@@ -168,48 +327,68 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
           totalAbsent: existing.session.total_absent,
         });
 
-        // Map existing recorded roster
-        if (existing.records && existing.records.length > 0) {
-          const mappedExisting: StudentRosterItem[] = existing.records.map((r: any) => ({
+        const existingByStudentId = new Map<string, any>();
+        for (const r of existing.records || []) {
+          if (r?.student_id) existingByStudentId.set(r.student_id, r);
+        }
+
+        const mergedRoster: StudentRosterItem[] = [];
+        const seenIds = new Set<string>();
+
+        // 1. Preserve all recorded students with normalized statuses
+        for (const r of existing.records || []) {
+          if (!r?.student_id) continue;
+          seenIds.add(r.student_id);
+          mergedRoster.push({
             id: r.student_id,
             name: r.student_name,
             roll_number: r.roll_number,
             department: className,
-            status: r.status,
+            status: normalizeRosterStatus(r.status),
             remarks: r.remarks || '',
-          }));
-          setRoster(mappedExisting);
-          setLoadingRoster(false);
-          return;
+          });
         }
-      } else {
-        setAlreadySubmitted(false);
-        setSubmittedSessionInfo(null);
+
+        // 2. Include any newly enrolled active students in this class
+        (allStudents || []).forEach((s, idx) => {
+          if (seenIds.has(s.id)) return;
+          mergedRoster.push({
+            id: s.id,
+            name: s.name,
+            roll_number: s.roll_number || s.student_id || `STU-${String(idx + 1001).padStart(4, '0')}`,
+            department: s.department || className,
+            status: 'Present',
+            remarks: '',
+          });
+        });
+
+        mergedRoster.sort((a, b) => a.name.localeCompare(b.name));
+        setRoster(mergedRoster);
+        return;
       }
 
-      // Not yet submitted: load enrolled students for this class only
-      let allStudents = await db.getStudentsByClass(className);
-      if ((!allStudents || allStudents.length === 0) && user?.id) {
-        const teacherStudents = await db.getStudentsForTeacher(user.id, user.name);
-        allStudents = teacherStudents.filter(s => matchesStudentClass(className, s));
-      }
+      setAlreadySubmitted(false);
+      setSubmittedSessionInfo(null);
 
-      const mappedStudents: StudentRosterItem[] = allStudents.map((s, idx) => ({
-        id: s.id,
-        name: s.name,
-        roll_number: s.roll_number || s.student_id || `STU-${String(idx + 1001).padStart(4, '0')}`,
-        department: s.department || className,
-        status: 'Present',
-        remarks: ''
-      }));
+      const mappedStudents: StudentRosterItem[] = (allStudents || [])
+        .map((s, idx) => ({
+          id: s.id,
+          name: s.name,
+          roll_number: s.roll_number || s.student_id || `STU-${String(idx + 1001).padStart(4, '0')}`,
+          department: s.department || className,
+          status: 'Present' as const,
+          remarks: '',
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name));
 
       setRoster(mappedStudents);
-    } catch (err) {
+    } catch (err: any) {
       console.warn('checkSessionAndLoadRoster notice:', err);
+      setRosterError(err?.message || 'Unable to load student roster or attendance session from Supabase.');
     } finally {
       setLoadingRoster(false);
     }
-  }, [className, sessionDate, periodNumber]);
+  }, [className, sessionDate, periodNumber, subjectTitle, user?.id, user?.name]);
 
   useEffect(() => {
     checkSessionAndLoadRoster();
@@ -262,13 +441,29 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
 
     setSubmitting(true);
     try {
+      const trimmedSubject = subjectTitle.trim();
+      const matchedSlot =
+        assignedSlots.find(
+          (s) =>
+            s.teacher_id === user?.id &&
+            areClassNamesEquivalent(s.class_name, className) &&
+            String(s.subject || '').trim().toLowerCase() === trimmedSubject.toLowerCase()
+        ) ||
+        assignedSlots.find(
+          (s) =>
+            areClassNamesEquivalent(s.class_name, className) &&
+            String(s.subject || '').trim().toLowerCase() === trimmedSubject.toLowerCase()
+        );
+      const canonicalClassName = matchedSlot?.class_name || className;
+      const canonicalSubject = matchedSlot?.subject || trimmedSubject;
+
       const sessionData = {
         teacher_id: user?.id,
         teacher_name: user?.name || 'Class Advisor',
-        class_name: className,
-        department: user?.department || className,
-        subject_code: subjectTitle.split(' ')[0] || 'SUBJ',
-        subject_title: subjectTitle,
+        class_name: canonicalClassName,
+        department: user?.department || canonicalClassName,
+        subject_code: canonicalSubject,
+        subject_title: canonicalSubject,
         session_date: sessionDate,
         period_number: periodNumber,
         total_enrolled: roster.length,
@@ -285,17 +480,23 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
         remarks: r.remarks || undefined,
       }));
 
-      const res = await db.createClassAttendanceSession(sessionData, records);
+      const res = await db.createClassAttendanceSession(sessionData, records, {
+        mode: alreadySubmitted ? 'update' : 'create',
+      });
       if (res.success) {
         toast({
-          title: "Period Attendance Recorded",
-          description: `Period ${periodNumber} (${subjectTitle}) logged: ${presentCount} present, ${absentCount} absent. Student and Parent portals have been updated.`,
+          title: alreadySubmitted ? "Period Attendance Updated" : "Period Attendance Recorded",
+          description: `Period ${periodNumber} (${trimmedSubject}) logged: ${presentCount} present, ${absentCount} absent. Student and Parent portals have been updated.`,
         });
+        window.dispatchEvent(new CustomEvent('teacher-attendance-updated'));
         await checkSessionAndLoadRoster();
       } else {
+        if (res.isDuplicate) {
+          await checkSessionAndLoadRoster();
+        }
         toast({
           title: "Attendance Submission Failed",
-          description: res.error || "Could not record attendance. Duplicate submissions are disabled.",
+          description: res.error || "Could not record attendance.",
           variant: "destructive"
         });
       }
@@ -432,7 +633,7 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
                 <SelectValue placeholder="Select assigned subject" />
               </SelectTrigger>
               <SelectContent>
-                {assignedSubjects.map(sub => (
+                {subjectsForSelectedClass.map(sub => (
                   <SelectItem key={sub} value={sub}>{sub}</SelectItem>
                 ))}
               </SelectContent>
@@ -441,16 +642,16 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
 
           <div>
             <Label className="text-[11px] font-bold text-slate-500">Period Slot (Admin Timetable)</Label>
-            <Select value={String(periodNumber)} onValueChange={(val) => setPeriodNumber(Number(val))}>
-              <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>
+            <Select
+              value={String(periodNumber)}
+              onValueChange={(val) => setPeriodNumber(Number(val))}
+              disabled={periodOptions.length === 0}
+            >
+              <SelectTrigger className="h-8 text-xs mt-1">
+                <SelectValue placeholder={periodOptions.length === 0 ? 'No timetable periods found' : 'Select period'} />
+              </SelectTrigger>
               <SelectContent>
-                {(periodTimings.length > 0
-                  ? periodTimings.map((pt, idx) => ({
-                      num: idx + 1,
-                      label: `${pt.label} (${formatTimeRange12h(pt.startTime, pt.endTime)})`,
-                    }))
-                  : [1, 2, 3, 4, 5, 6].map((n) => ({ num: n, label: `Period ${n}` }))
-                ).map((opt) => (
+                {periodOptions.map((opt) => (
                   <SelectItem key={opt.num} value={String(opt.num)}>
                     {opt.label}
                   </SelectItem>
@@ -490,6 +691,13 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
       </div>
 
       {/* Student Roster Table */}
+      {rosterError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle className="text-xs font-bold">Failed to Load Roster</AlertTitle>
+          <AlertDescription className="text-xs">{rosterError}</AlertDescription>
+        </Alert>
+      )}
       {loadingRoster ? (
         <div className="flex items-center justify-center py-12 bg-white rounded-2xl border border-slate-200">
           <Loader2 className="w-6 h-6 animate-spin text-[#1D61E7]" />

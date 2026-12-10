@@ -4,16 +4,16 @@
 //   save    -> { kind, provider, enabled, public_config:{}, secrets:{} }   (a blank secret keeps the saved value)
 //   test    -> { kind, to? }      e-mail goes to the signed-in admin unless `to` is given; SMS/WhatsApp need `to` (a phone number)
 //   clear   -> { kind }
-import { json, preflight, readJson } from "../_shared/http.ts";
+import { fetchWithTimeout, json, preflight, readJson, withEdgeHandler } from "../_shared/http.ts";
 import { authenticate, requireRole, rateLimit, audit } from "../_shared/auth.ts";
-import { CATALOG, decryptSecrets, encryptSecrets, encryptionReady, providerDef, validateSave } from "../_shared/integrations.ts";
+import { CATALOG, decryptSecrets, encryptSecrets, encryptionReady, loadIntegration, providerDef, validateSave } from "../_shared/integrations.ts";
 import { loadChannelConfig, sendEmail, sendSms, sendWhatsApp } from "../_shared/channels.ts";
 import { loadGatewayConfig } from "../_shared/gateway.ts";
 
 const env = (k: string) => Deno.env.get(k);
 const KINDS = ["payments", "email", "sms", "whatsapp"];
 
-Deno.serve(async (req) => {
+Deno.serve(withEdgeHandler("integrations-admin", async (req) => {
   const pre = preflight(req); if (pre) return pre;
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
@@ -64,11 +64,73 @@ Deno.serve(async (req) => {
     let ok = false, message = "";
     try {
       if (kind === "payments") {
-        const cfg = await loadGatewayConfig(admin, env);
-        if (!cfg) throw new Error("Save and enable the payment keys first.");
-        const res = await fetch("https://api.razorpay.com/v1/orders?count=1", { headers: { Authorization: "Basic " + btoa(`${cfg.keyId}:${cfg.keySecret}`) } });
-        if (!res.ok) throw new Error(res.status === 401 ? "The gateway rejected these keys (check the Key ID and secret, and that they are for the same mode)." : `The gateway answered ${res.status}.`);
-        message = `Connected as ${cfg.keyId.startsWith("rzp_live") ? "LIVE" : "test"} account.`;
+        const saved = await loadIntegration(admin, "payments", env, { allowDisabled: true });
+        const cfg = saved?.provider === "razorpay" && saved.publicConfig.key_id && saved.secrets.key_secret
+          ? { keyId: saved.publicConfig.key_id, keySecret: saved.secrets.key_secret, mode: saved.publicConfig.mode }
+          : await loadGatewayConfig(admin, env).then(g => g ? { keyId: g.keyId, keySecret: g.keySecret, mode: g.keyId.startsWith("rzp_live_") ? "live" : "test" } : null);
+        if (!cfg) throw new Error("Save Razorpay Key ID and Key Secret first.");
+        const res = await fetchWithTimeout("https://api.razorpay.com/v1/orders?count=1", { headers: { Authorization: "Basic " + btoa(`${cfg.keyId}:${cfg.keySecret}`) } }, 10_000);
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          const apiMsg = errBody?.error?.description;
+          throw new Error(res.status === 401 ? "Razorpay rejected these keys (verify Key ID, Key Secret, and Test/Live mode)." : apiMsg || `Razorpay answered ${res.status}.`);
+        }
+        const detectedMode = cfg.keyId.startsWith("rzp_live_") ? "Live Mode" : "Test Mode";
+        message = `Connected to Razorpay (${detectedMode}).`;
+      } else if (kind === "whatsapp") {
+        const saved = await loadIntegration(admin, "whatsapp", env, { allowDisabled: true });
+        const { data: inst } = await admin.from("institutional_settings").select("institution_name").limit(1).maybeSingle();
+        const name = inst?.institution_name ?? "Your institution";
+        if (saved?.provider === "meta_whatsapp" || (!saved && (await loadChannelConfig(admin, env)).whatsapp?.provider === "meta_whatsapp")) {
+          const phoneId = saved?.publicConfig.phone_number_id || "";
+          const wabaId = saved?.publicConfig.waba_id || "";
+          const token = saved?.secrets.access_token || "";
+          if (!phoneId || !token) throw new Error("Save Phone Number ID and Access Token first.");
+
+          const phoneRes = await fetchWithTimeout(`https://graph.facebook.com/v19.0/${encodeURIComponent(phoneId)}?fields=id,display_phone_number,verified_name,quality_rating`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }, 10_000);
+          const phoneBody = await phoneRes.json().catch(() => ({}));
+          if (!phoneRes.ok || !phoneBody?.id) {
+            throw new Error(phoneBody?.error?.message || `Meta WhatsApp API returned ${phoneRes.status}.`);
+          }
+          if (wabaId) {
+            const wabaRes = await fetchWithTimeout(`https://graph.facebook.com/v19.0/${encodeURIComponent(wabaId)}?fields=id,name`, {
+              headers: { Authorization: `Bearer ${token}` },
+            }, 10_000);
+            const wabaBody = await wabaRes.json().catch(() => ({}));
+            if (!wabaRes.ok || !wabaBody?.id) {
+              throw new Error(wabaBody?.error?.message || `Meta WABA verification failed (${wabaRes.status}).`);
+            }
+          }
+          const verifiedLabel = phoneBody.verified_name || phoneBody.display_phone_number || phoneId;
+          if (to) {
+            const num = to.replace(/[\s-]/g, "");
+            if (!/^\+?[0-9]{10,15}$/.test(num)) throw new Error("Give a valid phone number with country code, e.g. +91...");
+            await sendWhatsApp({ provider: "meta_whatsapp", token, phoneId, template: saved?.publicConfig.template_name, language: saved?.publicConfig.language }, num, `${name}: WhatsApp Business API test message.`);
+            message = `Connected (${verifiedLabel}) and test message sent to ${num}.`;
+          } else {
+            message = `Connected to WhatsApp Business API (${verifiedLabel}).`;
+          }
+        } else {
+          const cfg = await loadChannelConfig(admin, env);
+          const wa = saved?.provider === "twilio_whatsapp" && saved.publicConfig.account_sid && saved.secrets.auth_token && saved.publicConfig.from
+            ? { provider: "twilio_whatsapp" as const, sid: saved.publicConfig.account_sid, token: saved.secrets.auth_token, from: saved.publicConfig.from }
+            : cfg.whatsapp;
+          if (!wa || wa.provider !== "twilio_whatsapp") throw new Error("Save WhatsApp Business API settings first.");
+          const accRes = await fetchWithTimeout(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(wa.sid)}.json`, {
+            headers: { Authorization: "Basic " + btoa(`${wa.sid}:${wa.token}`) },
+          }, 10_000);
+          if (!accRes.ok) throw new Error(`Twilio rejected credentials (${accRes.status}).`);
+          if (to) {
+            const num = to.replace(/[\s-]/g, "");
+            if (!/^\+?[0-9]{10,15}$/.test(num)) throw new Error("Give a valid phone number with country code, e.g. +91...");
+            await sendWhatsApp(wa, num, `${name}: test message. WhatsApp delivery works.`);
+            message = `Connected and test message sent to ${num}.`;
+          } else {
+            message = "Connected to Twilio WhatsApp API.";
+          }
+        }
       } else {
         const cfg = await loadChannelConfig(admin, env);
         const { data: inst } = await admin.from("institutional_settings").select("institution_name").limit(1).maybeSingle();
@@ -82,8 +144,8 @@ Deno.serve(async (req) => {
         } else {
           if (!/^\+?[0-9]{10,15}$/.test(to.replace(/[\s-]/g, ""))) throw new Error("Give the phone number to send the test to (with country code, e.g. +91…).");
           const num = to.replace(/[\s-]/g, "");
-          if (kind === "sms") { if (!cfg.sms) throw new Error("Save and enable the SMS settings first."); await sendSms(cfg.sms, num, `${name}: test message. SMS delivery works.`); }
-          else { if (!cfg.whatsapp) throw new Error("Save and enable the WhatsApp settings first."); await sendWhatsApp(cfg.whatsapp, num, `${name}: test message. WhatsApp delivery works.`); }
+          if (!cfg.sms) throw new Error("Save and enable the SMS settings first.");
+          await sendSms(cfg.sms, num, `${name}: test message. SMS delivery works.`);
           message = `Test message sent to ${num}.`;
         }
       }
@@ -95,4 +157,4 @@ Deno.serve(async (req) => {
   }
 
   return json(req, 400, { error: "Unknown action.", code: "VALIDATION_ERROR" });
-});
+}));

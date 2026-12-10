@@ -5,39 +5,79 @@ import { Progress } from '@/components/ui/progress';
 import { Calendar, CheckCircle2, XCircle, Clock, AlertTriangle, Loader2 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { StudentAttendance } from '@/types/database.types';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 
 interface ParentAttendanceViewProps {
   studentId: string;
   studentName: string;
+  className?: string;
+  department?: string;
+  currentSemester?: number;
 }
 
-export function ParentAttendanceView({ studentId, studentName }: ParentAttendanceViewProps) {
+export function ParentAttendanceView({
+  studentId,
+  studentName,
+  className,
+  department,
+  currentSemester,
+}: ParentAttendanceViewProps) {
   const [loading, setLoading] = useState(true);
   const [attendanceRecords, setAttendanceRecords] = useState<StudentAttendance[]>([]);
+  const [summary, setSummary] = useState<{
+    presentDays: number;
+    lateDays: number;
+    absentDays: number;
+    workingDays: number | null;
+    recordedDays: number;
+    percentage: number;
+  }>({
+    presentDays: 0,
+    lateDays: 0,
+    absentDays: 0,
+    workingDays: null,
+    recordedDays: 0,
+    percentage: 0,
+  });
 
   const loadAttendance = useCallback(async () => {
     if (!studentId) return;
     setLoading(true);
     try {
-      const data = await db.getStudentAttendance(studentId);
-      setAttendanceRecords(data || []);
+      const res = await db.getStudentAttendanceSummary(studentId, className, department, currentSemester);
+      setAttendanceRecords(res.records || []);
+      setSummary({
+        presentDays: res.presentDays,
+        lateDays: res.totalLate,
+        absentDays: res.totalAbsent,
+        workingDays: res.workingDays,
+        recordedDays: res.recordedDays,
+        percentage: res.percentage,
+      });
     } catch (err) {
       console.warn('Failed to load student attendance:', err);
     } finally {
       setLoading(false);
     }
-  }, [studentId]);
+  }, [studentId, className, department, currentSemester]);
 
   useEffect(() => {
     loadAttendance();
   }, [loadAttendance]);
 
-  const total = attendanceRecords.length;
-  const presentCount = attendanceRecords.filter(r => r.status?.toLowerCase() === 'present').length;
-  const lateCount = attendanceRecords.filter(r => r.status?.toLowerCase() === 'late').length;
-  const absentCount = attendanceRecords.filter(r => r.status?.toLowerCase() === 'absent').length;
+  useRealtimeSubscription({ table: 'student_attendance', onChange: loadAttendance, onReconnect: loadAttendance });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadAttendance, onReconnect: loadAttendance });
 
-  const percentage = total > 0 ? Math.round(((presentCount + lateCount * 0.5) / total) * 100) : 0;
+  useEffect(() => {
+    const onWorkingDaysUpdated = () => { loadAttendance(); };
+    window.addEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+    return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+  }, [loadAttendance]);
+
+  const presentCount = summary.presentDays;
+  const lateCount = summary.lateDays;
+  const absentCount = summary.absentDays;
+  const percentage = summary.percentage;
 
   return (
     <div className="space-y-6">

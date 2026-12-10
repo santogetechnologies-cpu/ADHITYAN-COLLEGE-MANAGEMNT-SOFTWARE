@@ -112,10 +112,10 @@ export function AdminExecutiveNavbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full pt-3 sm:pt-4 px-3 sm:px-6">
-        <div className="max-w-screen-2xl mx-auto rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.05)]">
+      <header className="sticky top-0 z-40 w-full bg-white/85 backdrop-blur-2xl border-b border-slate-200/80 shadow-xs">
+        <div className="w-full">
           {/* Top Bar */}
-          <div className="flex h-16 items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 border-b border-slate-200/50">
+          <div className="flex h-16 items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 lg:px-8 border-b border-slate-200/50">
             {/* Left: Logo & Admin Overview Title */}
             <NavLink to="/admin" className="flex items-center gap-3 shrink-0 group">
               <div className="relative">
@@ -127,8 +127,8 @@ export function AdminExecutiveNavbar() {
                 <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
               </div>
               <div className="hidden sm:flex flex-col leading-tight">
-                <span className="text-sm font-bold text-slate-900 tracking-tight">Admin Overview</span>
-                <span className="text-[11px] text-slate-500">Executive Command</span>
+                <span className="text-base font-bold text-slate-900 tracking-tight">Admin Overview</span>
+                <span className="text-xs text-slate-500">Executive Command</span>
               </div>
             </NavLink>
 
@@ -240,10 +240,10 @@ export function AdminExecutiveNavbar() {
             </div>
           </div>
 
-          {/* Below Top Nav: Centered Responsive Module Strip */}
+          {/* Below Top Nav: Full-Width Responsive Module Strip */}
           <nav
             aria-label="Admin Top Module Navigation"
-            className="w-full px-4 sm:px-6 py-2.5 overflow-x-auto no-scrollbar"
+            className="w-full px-4 sm:px-6 lg:px-8 py-2.5 overflow-x-auto no-scrollbar"
           >
             <div className="mx-auto flex w-fit items-center gap-1.5 sm:gap-2.5">
               {accessibleCategories.map((cat) => {

@@ -32,6 +32,7 @@ export async function verifyWebhookSignature(rawBody: string, signature: string,
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { loadIntegration } from "./integrations.ts";
+import { fetchWithRetry, fetchWithTimeout } from "./http.ts";
 
 export interface GatewayConfig { keyId: string; keySecret: string; webhookSecret?: string }
 export function gatewayConfig(env: (k: string) => string | undefined): GatewayConfig | null {
@@ -52,26 +53,26 @@ export async function loadGatewayConfig(admin: SupabaseClient, env: (k: string) 
 const basic = (c: GatewayConfig) => "Basic " + btoa(`${c.keyId}:${c.keySecret}`);
 
 export async function createGatewayOrder(c: GatewayConfig, amountPaise: number, receipt: string, notes: Record<string, string>): Promise<{ id: string }> {
-  const res = await fetch("https://api.razorpay.com/v1/orders", {
+  const res = await fetchWithTimeout("https://api.razorpay.com/v1/orders", {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: basic(c) },
     body: JSON.stringify({ amount: amountPaise, currency: "INR", receipt: receipt.slice(0, 40), notes }),
-  });
+  }, 10_000);
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body?.id) throw new Error(body?.error?.description || `Gateway refused the order (${res.status}).`);
   return { id: body.id };
 }
 
 export async function fetchGatewayPayment(c: GatewayConfig, paymentId: string): Promise<{ id: string; order_id: string; amount: number; status: string }> {
-  const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: basic(c) } });
+  const res = await fetchWithRetry(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: basic(c) } }, { timeoutMs: 10_000, retries: 1 });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body?.id) throw new Error(body?.error?.description || `Could not read the payment (${res.status}).`);
   return { id: body.id, order_id: body.order_id, amount: body.amount, status: body.status };
 }
 
 export async function refundGatewayPayment(c: GatewayConfig, paymentId: string, amountPaise: number, notes: Record<string, string>): Promise<{ id: string }> {
-  const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+  const res = await fetchWithTimeout(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: basic(c) }, body: JSON.stringify({ amount: amountPaise, notes }),
-  });
+  }, 10_000);
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body?.id) throw new Error(body?.error?.description || `Gateway refused the refund (${res.status}).`);
   return { id: body.id };

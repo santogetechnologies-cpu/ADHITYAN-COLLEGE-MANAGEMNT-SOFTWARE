@@ -116,7 +116,7 @@ export const ResultPublishing = () => {
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {exams.map((exam) => {
-              const isPublished = exam.status === 'published' || exam.is_published;
+              const isPublished = exam.status === 'Results Published' || exam.status === 'published' || exam.is_published;
               const isSelected = exam.id === activeExamId;
               return (
                 <div

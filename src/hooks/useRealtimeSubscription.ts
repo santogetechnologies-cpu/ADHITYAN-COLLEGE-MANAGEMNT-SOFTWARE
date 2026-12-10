@@ -69,6 +69,7 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
 
   useEffect(() => {
     if (!enabled || !table) return;
+    if (typeof (supabase as any)?.channel !== 'function') return;
 
     let hasInitiallySubscribed = false;
     let changeTimer: ReturnType<typeof setTimeout> | null = null;

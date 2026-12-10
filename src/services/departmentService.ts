@@ -113,6 +113,23 @@ export const departmentService = {
   async createDepartment(input: CreateDepartmentInput): Promise<DepartmentWithSections> {
     try {
       const trimmedName = input.name.trim();
+      if (!trimmedName) {
+        throw new Error('Department name is required.');
+      }
+
+      // Fetch existing departments from Supabase and prevent case-insensitive duplicates
+      const { data: existingDepts, error: lookupError } = await supabase
+        .from('departments')
+        .select('id, name');
+      if (lookupError) throw lookupError;
+
+      const duplicate = (existingDepts || []).find(
+        (d: any) => String(d.name || '').trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+      if (duplicate) {
+        throw new Error(`Department "${duplicate.name}" already exists.`);
+      }
+
       const derivedCode = input.code?.trim() || trimmedName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 8);
 
       const { data: created, error } = await (supabase
@@ -171,7 +188,23 @@ export const departmentService = {
   async updateDepartment(id: string, input: UpdateDepartmentInput): Promise<Department> {
     try {
       const updatePayload: Partial<Department> = {};
-      if (input.name !== undefined) updatePayload.name = input.name.trim();
+      if (input.name !== undefined) {
+        const trimmedName = input.name.trim();
+        if (!trimmedName) {
+          throw new Error('Department name is required.');
+        }
+        const { data: existingDepts, error: lookupError } = await supabase
+          .from('departments')
+          .select('id, name');
+        if (lookupError) throw lookupError;
+        const duplicate = (existingDepts || []).find(
+          (d: any) => d.id !== id && String(d.name || '').trim().toLowerCase() === trimmedName.toLowerCase()
+        );
+        if (duplicate) {
+          throw new Error(`Department "${duplicate.name}" already exists.`);
+        }
+        updatePayload.name = trimmedName;
+      }
       if (input.duration !== undefined) updatePayload.duration = input.duration;
       if (input.code !== undefined) updatePayload.code = input.code.trim();
 

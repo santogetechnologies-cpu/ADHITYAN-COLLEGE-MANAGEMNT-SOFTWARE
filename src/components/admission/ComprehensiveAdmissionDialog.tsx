@@ -165,7 +165,7 @@ export function ComprehensiveAdmissionDialog({
 
   // 3. Academic & Paramedical Course State
   const [academicData, setAcademicData] = useState({
-    courseName: coursesList[0]?.name || OFFICIAL_COURSES[0].name,
+    courseName: coursesList[0]?.name || OFFICIAL_COURSES[0]?.name || '',
     academicYear: DEFAULT_ADMISSION_CONFIG.general.academicYear,
     admissionBatch: `${DEFAULT_ADMISSION_CONFIG.general.academicYear} Regular Batch`,
     qualifyingBoard: 'State Board (HSC)',
@@ -295,12 +295,17 @@ export function ComprehensiveAdmissionDialog({
     [cfgSeats, academicData.courseName, academicData.academicYear]
   );
   const selectedCourseObj = useMemo(
-    () => coursesList.find((c) => c.name === academicData.courseName) || coursesList[0] || OFFICIAL_COURSES[0],
+    () => coursesList.find((c) => c.name === academicData.courseName) || coursesList[0] || OFFICIAL_COURSES[0] || null,
     [coursesList, academicData.courseName]
   );
+  useEffect(() => {
+    if (!academicData.courseName && coursesList[0]?.name) {
+      setAcademicData((prev) => ({ ...prev, courseName: coursesList[0].name }));
+    }
+  }, [coursesList, academicData.courseName]);
   const payableBreakdown = useMemo(
-    () => calculateAdmissionPayable(matchedFeeRule, selectedCourseObj.tuitionFee, feeData.feePlan),
-    [matchedFeeRule, selectedCourseObj.tuitionFee, feeData.feePlan]
+    () => calculateAdmissionPayable(matchedFeeRule, selectedCourseObj?.tuitionFee ?? 0, feeData.feePlan),
+    [matchedFeeRule, selectedCourseObj?.tuitionFee, feeData.feePlan]
   );
 
   useEffect(() => {
@@ -1314,7 +1319,7 @@ export function ComprehensiveAdmissionDialog({
                       <ShieldCheck className="h-4 w-4 text-indigo-600" />
                       {matchedFeeRule
                         ? `Admin Fee Schedule: ${matchedFeeRule.courseName} (${matchedFeeRule.academicYear})`
-                        : `Standard Course Fee: ${selectedCourseObj.name}`}
+                        : `Standard Course Fee: ${selectedCourseObj?.name || academicData.courseName || 'Selected Course'}`}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {matchedFeeRule?.allowInstallments && <Badge variant="secondary" className="text-[10px]">Installments Allowed</Badge>}

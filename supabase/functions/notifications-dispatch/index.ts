@@ -7,23 +7,61 @@
 //           POST {"task":"reminders"} once a day if you do not use the pg_cron schedule from migration 077.
 // A channel without its secrets is simply not sent (rows stay queued, nothing is lost).
 import { serviceClient } from "../_shared/auth.ts";
-import { loadChannelConfig, safeEqual, sendEmail, sendSms, sendWhatsApp } from "../_shared/channels.ts";
+import { loadChannelConfig, safeEqual, sendEmail, sendSms, sendWhatsApp, verifyWhatsAppWebhookSignature } from "../_shared/channels.ts";
+import { logEvent, withEdgeHandler } from "../_shared/http.ts";
 
-const jsonRes = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const jsonRes = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-Deno.serve(async (req) => {
+Deno.serve(withEdgeHandler("notifications-dispatch", async (req, ctx) => {
+  const admin = serviceClient();
+
+  // 1. Meta WhatsApp Webhook Verification (GET hub.mode=subscribe&hub.verify_token=...&hub.challenge=...)
+  if (req.method === "GET") {
+    const url = new URL(req.url);
+    const mode = url.searchParams.get("hub.mode") ?? "";
+    const verifyToken = url.searchParams.get("hub.verify_token") ?? "";
+    const challenge = url.searchParams.get("hub.challenge") ?? "";
+    const cfg = await loadChannelConfig(admin, (k) => Deno.env.get(k));
+    const expectedToken = cfg.whatsapp?.provider === "meta_whatsapp" ? (cfg.whatsapp.webhookVerifyToken ?? "") : "";
+    if (mode === "subscribe" && expectedToken && verifyToken && safeEqual(verifyToken, expectedToken)) {
+      return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
+    }
+    return new Response("Forbidden", { status: 403 });
+  }
+
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+
+  // 2. Meta WhatsApp Webhook Events (POST with X-Hub-Signature-256)
+  const waSig = req.headers.get("x-hub-signature-256");
+  if (waSig !== null) {
+    const raw = await req.text();
+    if (raw.length > 200_000) return new Response("Too large", { status: 413 });
+    const cfg = await loadChannelConfig(admin, (k) => Deno.env.get(k));
+    const appSecret = cfg.whatsapp?.provider === "meta_whatsapp" ? (cfg.whatsapp.appSecret ?? "") : "";
+    if (!appSecret) return new Response("Not configured", { status: 503 });
+    if (!(await verifyWhatsAppWebhookSignature(raw, waSig, appSecret))) {
+      logEvent("warn", "notifications-dispatch", "bad_whatsapp_signature", { requestId: ctx.requestId });
+      return new Response("Forbidden", { status: 403 });
+    }
+    logEvent("info", "notifications-dispatch", "whatsapp_webhook_verified", { requestId: ctx.requestId });
+    return jsonRes(200, { received: true });
+  }
+
+  // 3. Scheduled Outbox / Fee Reminders Dispatch (requires DISPATCH_SECRET)
   const secret = Deno.env.get("DISPATCH_SECRET") ?? "";
   if (secret.length < 16) return jsonRes(503, { error: "DISPATCH_SECRET is not configured (min 16 characters).", code: "NOT_CONFIGURED" });
   if (!safeEqual(req.headers.get("x-dispatch-secret") ?? "", secret)) return jsonRes(401, { error: "Unauthorized.", code: "UNAUTHORIZED" });
 
   let task = "outbox";
   try { const b = await req.json(); if (b?.task === "reminders") task = "reminders"; } catch { /* empty body = outbox */ }
-  const admin = serviceClient();
 
   if (task === "reminders") {
     const { data, error } = await admin.rpc("fee_reminders_auto");
-    if (error) { console.error("reminders", error.message); return jsonRes(500, { error: "Could not run reminders.", code: "SERVER_ERROR" }); }
+    if (error) {
+      logEvent("error", "notifications-dispatch", "reminders_failed", { requestId: ctx.requestId, message: error.message });
+      return jsonRes(500, { error: "Could not run reminders.", code: "SERVER_ERROR" });
+    }
     return jsonRes(200, data);
   }
 
@@ -34,7 +72,10 @@ Deno.serve(async (req) => {
   const { data: settings } = await admin.from("institutional_settings").select("institution_name").limit(1).maybeSingle();
   const institution = settings?.institution_name ?? "Your institution";
   const { data: rows, error } = await admin.rpc("outbox_claim", { p_limit: 40, p_channels: channels });
-  if (error) { console.error("claim", error.message); return jsonRes(500, { error: "Could not read the queue.", code: "SERVER_ERROR" }); }
+  if (error) {
+    logEvent("error", "notifications-dispatch", "outbox_claim_failed", { requestId: ctx.requestId, message: error.message });
+    return jsonRes(500, { error: "Could not read the queue.", code: "SERVER_ERROR" });
+  }
 
   let sent = 0, failed = 0;
   for (const r of rows ?? []) {
@@ -50,5 +91,6 @@ Deno.serve(async (req) => {
       await admin.rpc("outbox_complete", { p_id: r.id, p_ok: false, p_error: (e as Error).message });
     }
   }
+  logEvent("info", "notifications-dispatch", "outbox_processed", { requestId: ctx.requestId, sent, failed });
   return jsonRes(200, { sent, failed });
-});
+}));

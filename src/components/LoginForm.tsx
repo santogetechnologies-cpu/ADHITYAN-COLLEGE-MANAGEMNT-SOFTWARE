@@ -7,12 +7,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { toast } from '@/hooks/use-toast';
-import { Loader2, User, Mail, Lock, KeyRound, ShieldAlert, Sparkles } from 'lucide-react';
+import { Loader2, User, Mail, Lock, KeyRound, ShieldAlert, Sparkles, CheckCircle2, RefreshCw } from 'lucide-react';
 import { ROLE_CONFIGS } from '@/config/roles';
 import { parentLinkingService } from '@/services/parentLinkingService';
 import { studentParentAuthService } from '@/services/studentParentAuthService';
 import { FirstLoginDialog } from '@/components/auth/FirstLoginDialog';
 import { InstitutionName } from '@/lib/institution';
+import { supabase } from '@/lib/supabase';
+import {
+  formatAuthResetError,
+  MAX_OTP_RESENDS,
+  MAX_OTP_VERIFY_ATTEMPTS,
+  OTP_EXPIRY_SECONDS,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  validateNewResetPassword,
+  validateResetEmail,
+  validateResetOtpCode,
+} from '@/lib/passwordResetValidation';
 
 interface LoginFormProps {
   role?: UserRole;
@@ -44,15 +55,51 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [resetEmail, setResetEmail] = useState('');
+  const [resetStep, setResetStep] = useState<'email' | 'otp' | 'password'>('email');
+  const [resetOtp, setResetOtp] = useState('');
+  const [confirmResetPassword, setConfirmResetPassword] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpExpirySeconds, setOtpExpirySeconds] = useState(0);
+  const [resendCount, setResendCount] = useState(0);
+  const [verifyAttempts, setVerifyAttempts] = useState(0);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [isResetOpen, setIsResetOpen] = useState(false);
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
   const [isFirstLoginOpen, setIsFirstLoginOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
-  const { login, logout, resetPassword, updatePassword, isLoading } = useAuth();
+  const { login, logout, resetPassword, verifyResetOtp, updatePassword, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setInterval(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (otpExpirySeconds <= 0 || resetStep !== 'otp') return;
+    const t = setInterval(() => setOtpExpirySeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [otpExpirySeconds, resetStep]);
+
+  const resetForgotFlowState = (initialEmail = '') => {
+    setResetEmail(initialEmail);
+    setResetStep('email');
+    setResetOtp('');
+    setNewPassword('');
+    setConfirmResetPassword('');
+    setResetError(null);
+    setResetSuccess(null);
+    setResendCooldown(0);
+    setOtpExpirySeconds(0);
+    setResendCount(0);
+    setVerifyAttempts(0);
+  };
 
   // Check if arriving via password recovery link
   useEffect(() => {
@@ -199,35 +246,160 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resetEmail.trim()) return;
+    if (isResetting) return;
+    setResetError(null);
+    setResetSuccess(null);
+
+    const emailErr = validateResetEmail(resetEmail);
+    if (emailErr) {
+      setResetStep('email');
+      setResetError(emailErr);
+      return;
+    }
+    if (resendCooldown > 0) {
+      setResetError(`Please wait ${resendCooldown}s before requesting another OTP.`);
+      return;
+    }
+    if (resendCount >= MAX_OTP_RESENDS) {
+      setResetError('Maximum OTP resend limit reached for this session. Please try again later.');
+      return;
+    }
 
     setIsResetting(true);
     const result = await resetPassword(resetEmail.trim());
     setIsResetting(false);
 
     if (result.success) {
+      setResetStep('otp');
+      setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+      setOtpExpirySeconds(OTP_EXPIRY_SECONDS);
+      setResendCount((c) => c + 1);
+      setVerifyAttempts(0);
+      setResetOtp('');
+      setResetSuccess(`Verification OTP sent to ${resetEmail.trim().toLowerCase()}. Check your inbox and spam folder.`);
       toast({
-        title: "Password Reset Email Sent",
-        description: "Check your email for instructions to reset your password.",
+        title: 'OTP Email Sent',
+        description: `Enter the verification code sent to ${resetEmail.trim().toLowerCase()}.`,
       });
-      setIsResetOpen(false);
-      setResetEmail('');
     } else {
+      const msg = formatAuthResetError(result.error);
+      setResetError(msg);
       toast({
-        title: "Reset Failed",
-        description: result.error || "Unable to send password reset email.",
-        variant: "destructive",
+        title: 'Failed to Send OTP',
+        description: msg,
+        variant: 'destructive',
       });
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || isResetting) return;
+    setResetError(null);
+    setResetSuccess(null);
+    const emailErr = validateResetEmail(resetEmail);
+    if (emailErr) {
+      setResetStep('email');
+      setResetError(emailErr);
+      return;
+    }
+    if (resendCount >= MAX_OTP_RESENDS) {
+      setResetError('Maximum OTP resend limit reached for this session. Please try again later.');
+      return;
+    }
+
+    setIsResetting(true);
+    const result = await resetPassword(resetEmail.trim());
+    setIsResetting(false);
+
+    if (result.success) {
+      setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+      setOtpExpirySeconds(OTP_EXPIRY_SECONDS);
+      setResendCount((c) => c + 1);
+      setVerifyAttempts(0);
+      setResetSuccess('A new verification OTP has been sent to your email.');
+      toast({ title: 'OTP Resent', description: 'Check your inbox for the new code.' });
+    } else {
+      const msg = formatAuthResetError(result.error);
+      setResetError(msg);
+      toast({ title: 'Resend Failed', description: msg, variant: 'destructive' });
+    }
+  };
+
+  const handleVerifyResetOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+    setResetSuccess(null);
+
+    if (otpExpirySeconds <= 0) {
+      setResetError('Your OTP has expired. Please click Resend OTP to get a new code.');
+      return;
+    }
+    if (verifyAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+      setResetError('Too many invalid OTP attempts. Please request a new OTP.');
+      return;
+    }
+    const otpErr = validateResetOtpCode(resetOtp);
+    if (otpErr) {
+      setResetError(otpErr);
+      return;
+    }
+
+    setIsVerifyingOtp(true);
+    const result = await verifyResetOtp(resetEmail.trim(), resetOtp.trim());
+    setIsVerifyingOtp(false);
+
+    if (result.success) {
+      setResetStep('password');
+      setResetSuccess('OTP verified. You may now set your new password.');
+      toast({ title: 'OTP Verified', description: 'Enter your new password below.' });
+    } else {
+      setVerifyAttempts((a) => a + 1);
+      const msg = formatAuthResetError(result.error);
+      setResetError(msg);
+      toast({ title: 'OTP Verification Failed', description: msg, variant: 'destructive' });
+    }
+  };
+
+  const handleCompleteOtpPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+    setResetSuccess(null);
+
+    const pwdErr = validateNewResetPassword(newPassword, confirmResetPassword);
+    if (pwdErr) {
+      setResetError(pwdErr);
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    const result = await updatePassword(newPassword);
+    setIsUpdatingPassword(false);
+
+    if (result.success) {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
+      const cleanEmail = resetEmail.trim().toLowerCase();
+      setEmail(cleanEmail);
+      setPassword('');
+      setIsResetOpen(false);
+      resetForgotFlowState('');
+      toast({
+        title: 'Password Reset Successful',
+        description: 'Your password has been updated in Supabase Auth. Sign in with your new password.',
+      });
+    } else {
+      const msg = formatAuthResetError(result.error);
+      setResetError(msg);
+      toast({ title: 'Password Reset Failed', description: msg, variant: 'destructive' });
     }
   };
 
   const handleSetNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
+    if (!newPassword || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
       toast({
-        title: "Invalid Password",
-        description: "Password must be at least 6 characters long.",
-        variant: "destructive",
+        title: 'Invalid Password',
+        description: 'Password must be at least 8 characters and include letters and numbers.',
+        variant: 'destructive',
       });
       return;
     }
@@ -237,17 +409,18 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
     setIsUpdatingPassword(false);
 
     if (result.success) {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
       toast({
-        title: "Password Updated",
-        description: "Your password has been successfully updated. You may now sign in.",
+        title: 'Password Updated',
+        description: 'Your password has been successfully updated. You may now sign in.',
       });
       setIsRecoveryOpen(false);
       setNewPassword('');
     } else {
       toast({
-        title: "Update Failed",
-        description: result.error || "Failed to update password.",
-        variant: "destructive",
+        title: 'Update Failed',
+        description: formatAuthResetError(result.error),
+        variant: 'destructive',
       });
     }
   };
@@ -296,12 +469,18 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
-                <Dialog open={isResetOpen} onOpenChange={setIsResetOpen}>
+                <Dialog
+                  open={isResetOpen}
+                  onOpenChange={(open) => {
+                    setIsResetOpen(open);
+                    if (!open) resetForgotFlowState('');
+                  }}
+                >
                   <DialogTrigger asChild>
                     <button
                       type="button"
                       className="text-xs text-primary hover:underline font-medium"
-                      onClick={() => setResetEmail(email)}
+                      onClick={() => resetForgotFlowState(email.includes('@') ? email : '')}
                     >
                       Forgot password?
                     </button>
@@ -310,33 +489,165 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                     <DialogHeader>
                       <DialogTitle className="flex items-center gap-2">
                         <KeyRound className="w-5 h-5 text-primary" />
-                        Reset Password
+                        {resetStep === 'email'
+                          ? 'Forgot Password'
+                          : resetStep === 'otp'
+                          ? 'Verify Email OTP'
+                          : 'Set New Password'}
                       </DialogTitle>
                       <DialogDescription>
-                        Enter your registered email address and we'll send you a password reset link.
+                        {resetStep === 'email'
+                          ? 'Enter your registered email address to receive a verification OTP.'
+                          : resetStep === 'otp'
+                          ? `Enter the 6–8 digit OTP sent to ${resetEmail}.`
+                          : 'OTP verified. Create a strong new password (min 8 chars with letters & numbers).'}
                       </DialogDescription>
                     </DialogHeader>
-                    <form onSubmit={handleForgotPassword} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="reset-email">Registered Email</Label>
-                        <Input
-                          id="reset-email"
-                          type="email"
-                          placeholder="name@adhityan.edu.in"
-                          value={resetEmail}
-                          onChange={(e) => setResetEmail(e.target.value)}
-                          required
-                        />
+
+                    {resetError && (
+                      <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                        {resetError}
                       </div>
-                      <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setIsResetOpen(false)}>
-                          Cancel
-                        </Button>
-                        <Button type="submit" disabled={isResetting}>
-                          {isResetting ? 'Sending...' : 'Send Reset Link'}
-                        </Button>
-                      </DialogFooter>
-                    </form>
+                    )}
+                    {resetSuccess && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{resetSuccess}</span>
+                      </div>
+                    )}
+
+                    {resetStep === 'email' && (
+                      <form onSubmit={handleForgotPassword} className="space-y-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="reset-email">Registered Email</Label>
+                          <Input
+                            id="reset-email"
+                            type="email"
+                            placeholder="name@adhityan.edu.in"
+                            value={resetEmail}
+                            onChange={(e) => {
+                              setResetEmail(e.target.value);
+                              setResetError(null);
+                              setResetSuccess(null);
+                              setResetOtp('');
+                            }}
+                            required
+                          />
+                        </div>
+                        <DialogFooter>
+                          <Button type="button" variant="outline" onClick={() => setIsResetOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button type="submit" disabled={isResetting}>
+                            {isResetting ? (
+                              <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Sending OTP...</>
+                            ) : (
+                              'Send OTP'
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </form>
+                    )}
+
+                    {resetStep === 'otp' && (
+                      <form onSubmit={handleVerifyResetOtp} className="space-y-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <Label htmlFor="reset-otp">Verification Code (OTP)</Label>
+                            <span className={otpExpirySeconds > 0 ? 'text-slate-500 font-mono' : 'text-rose-600 font-semibold'}>
+                              {otpExpirySeconds > 0
+                                ? `Expires in ${Math.floor(otpExpirySeconds / 60)}:${String(otpExpirySeconds % 60).padStart(2, '0')}`
+                                : 'OTP Expired'}
+                            </span>
+                          </div>
+                          <Input
+                            id="reset-otp"
+                            inputMode="numeric"
+                            maxLength={8}
+                            placeholder="Enter 6–8 digit OTP"
+                            value={resetOtp}
+                            onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, ''))}
+                            className="font-mono tracking-widest text-center text-base"
+                            required
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs">
+                          <button
+                            type="button"
+                            className="text-slate-500 hover:text-slate-800 underline"
+                            onClick={() => {
+                              setResetStep('email');
+                              setResetError(null);
+                              setResetSuccess(null);
+                            }}
+                          >
+                            Change Email
+                          </button>
+                          <button
+                            type="button"
+                            disabled={resendCooldown > 0 || isResetting}
+                            onClick={() => void handleResendOtp()}
+                            className="text-primary hover:underline font-medium disabled:opacity-50 flex items-center gap-1"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${isResetting ? 'animate-spin' : ''}`} />
+                            {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
+                          </button>
+                        </div>
+
+                        <DialogFooter>
+                          <Button type="button" variant="outline" onClick={() => setIsResetOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button type="submit" disabled={isVerifyingOtp || otpExpirySeconds <= 0}>
+                            {isVerifyingOtp ? (
+                              <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Verifying...</>
+                            ) : (
+                              'Verify OTP'
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </form>
+                    )}
+
+                    {resetStep === 'password' && (
+                      <form onSubmit={handleCompleteOtpPasswordReset} className="space-y-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="reset-new-password">New Password</Label>
+                          <Input
+                            id="reset-new-password"
+                            type="password"
+                            placeholder="Min 8 chars (letters & numbers)"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="reset-confirm-password">Confirm New Password</Label>
+                          <Input
+                            id="reset-confirm-password"
+                            type="password"
+                            placeholder="Re-enter new password"
+                            value={confirmResetPassword}
+                            onChange={(e) => setConfirmResetPassword(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <DialogFooter>
+                          <Button type="button" variant="outline" onClick={() => setIsResetOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button type="submit" disabled={isUpdatingPassword}>
+                            {isUpdatingPassword ? (
+                              <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Updating...</>
+                            ) : (
+                              'Reset Password'
+                            )}
+                          </Button>
+                        </DialogFooter>
+                      </form>
+                    )}
                   </DialogContent>
                 </Dialog>
               </div>

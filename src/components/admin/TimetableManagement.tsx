@@ -20,6 +20,9 @@ import {
   Sliders,
   Trash2,
   Lock,
+  Search,
+  Check,
+  ChevronDown,
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { fetchEmployeeDirectory, formatEmployeeLabel, type EmployeeDirectoryEntry } from '@/services/employeeDirectoryService';
@@ -186,13 +189,21 @@ export default function TimetableManagement() {
   const isAdmin = user?.role === 'admin';
   const { toast } = useToast();
 
-  const [selectedCourse, setSelectedCourse] = useState<string>(COLLEGE_COURSES[0]);
-  const availableSemesters = getCourseSemesters(selectedCourse);
+  const [selectedCourse, setSelectedCourse] = useState<string>('');
+  const { courses: dynamicCourses } = useCollegeCourses();
+  const courseOptions = dynamicCourses.map((c) => c.name);
+  const selectedCourseObj = dynamicCourses.find((c) => c.name === selectedCourse);
+  const availableSemesters = selectedCourseObj?.duration_years
+    ? Array.from({ length: selectedCourseObj.duration_years * 2 }, (_, i) => `Semester ${i + 1}`)
+    : getCourseSemesters(selectedCourse);
   const [selectedYear, setSelectedYear] = useState<string>(availableSemesters[0] || 'Semester 1');
 
   const handleCourseChange = (course: string) => {
     setSelectedCourse(course);
-    const sems = getCourseSemesters(course);
+    const matched = dynamicCourses.find((c) => c.name === course);
+    const sems = matched?.duration_years
+      ? Array.from({ length: matched.duration_years * 2 }, (_, i) => `Semester ${i + 1}`)
+      : getCourseSemesters(course);
     if (!sems.includes(selectedYear)) {
       setSelectedYear(sems[0] || 'Semester 1');
     }
@@ -215,11 +226,31 @@ export default function TimetableManagement() {
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [timetableSlots, setTimetableSlots] = useState<TimeSlot[]>([]);
-  const { courses: dynamicCourses } = useCollegeCourses();
-  const courseOptions = dynamicCourses.length > 0 ? dynamicCourses.map((c) => c.name) : COLLEGE_COURSES;
+
+  useEffect(() => {
+    if (courseOptions.length > 0 && !courseOptions.includes(selectedCourse)) {
+      setSelectedCourse(courseOptions[0]);
+      const sems = getCourseSemesters(courseOptions[0]);
+      if (sems.length > 0) setSelectedYear(sems[0]);
+    }
+  }, [courseOptions, selectedCourse]);
   const [teachers, setTeachers] = useState<string[]>([]);
   const [teacherDirectory, setTeacherDirectory] = useState<EmployeeDirectoryEntry[]>([]);
   const [courseSubjects, setCourseSubjects] = useState<string[]>([]);
+  const [subjectSearch, setSubjectSearch] = useState('');
+  const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
+  const [addingSubject, setAddingSubject] = useState(false);
+  const subjectDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target as Node)) {
+        setSubjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const [newSlot, setNewSlot] = useState({
     day: 'Monday',
@@ -261,7 +292,13 @@ export default function TimetableManagement() {
       departmentSubjectsService
         .getSubjectsForCourse(selectedCourse, selectedYear)
         .then((list) => {
-          if (active) setCourseSubjects(list);
+          if (!active) return;
+          setCourseSubjects(list);
+          setNewSlot((prev) => {
+            if (!prev.subject) return prev;
+            const match = list.find((s) => s.toLowerCase() === prev.subject.trim().toLowerCase());
+            return match ? { ...prev, subject: match } : { ...prev, subject: '' };
+          });
         })
         .catch(() => {
           if (active) setCourseSubjects([]);
@@ -274,6 +311,20 @@ export default function TimetableManagement() {
       window.removeEventListener('department_subjects_updated', loadCourseSubjects);
     };
   }, [selectedCourse, selectedYear]);
+
+  const refreshCourseSubjects = useCallback(() => {
+    if (!selectedCourse) return;
+    void departmentSubjectsService
+      .getSubjectsForCourse(selectedCourse, selectedYear)
+      .then(setCourseSubjects)
+      .catch(() => undefined);
+  }, [selectedCourse, selectedYear]);
+
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: refreshCourseSubjects,
+    onReconnect: refreshCourseSubjects,
+  });
 
   // Load faculty list with unique Employee IDs
   useEffect(() => {
@@ -492,10 +543,11 @@ export default function TimetableManagement() {
     }
 
     const finalRoom = (newSlot.customRoom.trim() || newSlot.roomLab).trim();
-    if (!newSlot.subject.trim()) {
+    const finalSubject = newSlot.subject.trim();
+    if (!finalSubject) {
       toast({
         title: 'Subject Required',
-        description: 'Please specify the subject name.',
+        description: 'Please select an existing subject or add a new subject.',
         variant: 'destructive',
       });
       return;
@@ -504,6 +556,20 @@ export default function TimetableManagement() {
     const assignedTeacher = newSlot.teacher || teachers[0] || 'Faculty Instructor';
 
     try {
+      // Ensure any newly typed subject is also persisted in Subject Management without duplicates
+      const existingMatch = courseSubjects.find(
+        (s) => s.trim().toLowerCase() === finalSubject.toLowerCase()
+      );
+      let resolvedSubject = existingMatch || finalSubject;
+      if (!existingMatch) {
+        const savedSubj = await departmentSubjectsService.addSubjectForCourse(
+          selectedCourse,
+          selectedYear,
+          finalSubject
+        );
+        resolvedSubject = savedSubj.resolvedName;
+        setCourseSubjects(savedSubj.subjects);
+      }
       const conflictMsg = await checkConflict(
         newSlot.day,
         chosenTiming.startTime,
@@ -522,6 +588,9 @@ export default function TimetableManagement() {
         return;
       }
 
+      const matchedTeacher = teacherDirectory.find(
+        (t) => t.name.trim().toLowerCase() === assignedTeacher.trim().toLowerCase()
+      );
       const created = await db.addTimetableSlot({
         course_name: selectedCourse,
         year_semester: selectedYear,
@@ -531,8 +600,9 @@ export default function TimetableManagement() {
         day_of_week: newSlot.day as any,
         start_time: `${chosenTiming.startTime}:00`,
         end_time: `${chosenTiming.endTime}:00`,
-        subject: newSlot.subject.trim(),
+        subject: resolvedSubject,
         teacher_name: assignedTeacher,
+        teacher_id: matchedTeacher?.id,
         room: finalRoom,
       });
 
@@ -545,7 +615,7 @@ export default function TimetableManagement() {
         sessionType: newSlot.sessionType,
         startTime: chosenTiming.startTime,
         endTime: chosenTiming.endTime,
-        subject: newSlot.subject.trim(),
+        subject: resolvedSubject,
         teacher: assignedTeacher,
         room: finalRoom,
         day: newSlot.day,
@@ -607,9 +677,13 @@ export default function TimetableManagement() {
         return;
       }
 
+      const matchedEditTeacher = teacherDirectory.find(
+        (t) => t.name.trim().toLowerCase() === (selectedSlot.teacher || '').trim().toLowerCase()
+      );
       await db.updateTimetableSlot(selectedSlot.id, {
         subject: selectedSlot.subject,
         teacher_name: selectedSlot.teacher,
+        teacher_id: matchedEditTeacher?.id || null,
         room: selectedSlot.roomLab,
         room_lab: selectedSlot.roomLab,
         session_type: selectedSlot.sessionType as any,
@@ -887,10 +961,14 @@ export default function TimetableManagement() {
             (s.start_time || '').slice(0, 5) === item.timing.startTime
         );
 
+        const matchedImportTeacher = teacherDirectory.find(
+          (t) => t.name.trim().toLowerCase() === (item.teacher || '').trim().toLowerCase()
+        );
         if (existing) {
           await db.updateTimetableSlot(existing.id, {
             subject: item.subject,
             teacher_name: item.teacher,
+            ...(matchedImportTeacher?.id ? { teacher_id: matchedImportTeacher.id } : {}),
             room: item.classroom,
             room_lab: item.classroom,
             start_time: `${item.timing.startTime}:00`,
@@ -909,6 +987,7 @@ export default function TimetableManagement() {
             end_time: `${item.timing.endTime}:00`,
             subject: item.subject,
             teacher_name: item.teacher,
+            teacher_id: matchedImportTeacher?.id,
             room: item.classroom,
           });
           createdCount++;
@@ -1063,29 +1142,133 @@ export default function TimetableManagement() {
                   </Select>
                 </div>
 
-                <div>
+                <div className="relative" ref={subjectDropdownRef}>
                   <Label className="text-xs font-semibold">Subject *</Label>
-                  {courseSubjects.length > 0 ? (
-                    <Select value={newSlot.subject} onValueChange={(v) => setNewSlot({ ...newSlot, subject: v })}>
-                      <SelectTrigger className="mt-1 text-xs">
-                        <SelectValue placeholder="Choose Admin-assigned subject" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {courseSubjects.map((subj) => (
-                          <SelectItem key={subj} value={subj} className="text-xs">
-                            {subj}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <Input
-                      value={newSlot.subject}
-                      onChange={(e) => setNewSlot({ ...newSlot, subject: e.target.value })}
-                      placeholder="No subjects assigned yet — enter subject"
-                      className="mt-1 text-xs"
-                      required
-                    />
+                  <button
+                    type="button"
+                    onClick={() => setSubjectDropdownOpen((prev) => !prev)}
+                    aria-expanded={subjectDropdownOpen}
+                    aria-haspopup="listbox"
+                    className="mt-1 w-full h-9 px-3 rounded-md border border-input bg-background text-xs flex items-center justify-between gap-2 text-left hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <span className={newSlot.subject ? 'text-foreground font-medium truncate' : 'text-muted-foreground truncate'}>
+                      {newSlot.subject || 'Search or select subject...'}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  </button>
+
+                  {subjectDropdownOpen && (
+                    <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-50 overflow-hidden">
+                      <div className="p-2 border-b border-slate-100 flex items-center gap-2">
+                        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <Input
+                          value={subjectSearch}
+                          onChange={(e) => setSubjectSearch(e.target.value)}
+                          placeholder="Search existing or type new subject..."
+                          aria-label="Search or add subject"
+                          className="h-7 text-xs border-0 shadow-none focus-visible:ring-0 px-1"
+                          autoFocus
+                        />
+                      </div>
+
+                      <div role="listbox" className="max-h-48 overflow-y-auto p-1 space-y-0.5">
+                        {(() => {
+                          const q = subjectSearch.trim().toLowerCase();
+                          const filtered = q
+                            ? courseSubjects.filter((s) => s.toLowerCase().includes(q))
+                            : courseSubjects;
+                          const exactMatch = courseSubjects.find(
+                            (s) => s.trim().toLowerCase() === q
+                          );
+
+                          return (
+                            <>
+                              {filtered.map((subj) => {
+                                const isSelected = newSlot.subject === subj;
+                                return (
+                                  <button
+                                    key={subj}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onClick={() => {
+                                      setNewSlot({ ...newSlot, subject: subj });
+                                      setSubjectDropdownOpen(false);
+                                      setSubjectSearch('');
+                                    }}
+                                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left transition-colors ${
+                                      isSelected
+                                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                                        : 'text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    <span className="truncate">{subj}</span>
+                                    {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+
+                              {filtered.length === 0 && !q && (
+                                <div className="px-3 py-3 text-center text-[11px] text-slate-500">
+                                  No subjects saved yet for {selectedCourse} ({selectedYear}). Type above to add one.
+                                </div>
+                              )}
+
+                              {q && exactMatch && (
+                                <div className="px-2.5 py-1.5 text-[11px] text-amber-700 bg-amber-50 rounded-lg">
+                                  &ldquo;{exactMatch}&rdquo; already exists (duplicates prevented).
+                                </div>
+                              )}
+
+                              {q && !exactMatch && (
+                                <button
+                                  type="button"
+                                  disabled={addingSubject}
+                                  onClick={async () => {
+                                    const trimmed = subjectSearch.trim();
+                                    if (!trimmed) return;
+                                    setAddingSubject(true);
+                                    try {
+                                      const res = await departmentSubjectsService.addSubjectForCourse(
+                                        selectedCourse,
+                                        selectedYear,
+                                        trimmed
+                                      );
+                                      setCourseSubjects(res.subjects);
+                                      setNewSlot({ ...newSlot, subject: res.resolvedName });
+                                      setSubjectDropdownOpen(false);
+                                      setSubjectSearch('');
+                                      toast({
+                                        title: res.duplicate ? 'Existing Subject Selected' : 'Subject Saved',
+                                        description: res.duplicate
+                                          ? `"${res.resolvedName}" already exists in Subject Management.`
+                                          : `Added "${res.resolvedName}" to ${selectedCourse} (${selectedYear}).`,
+                                      });
+                                    } catch (err: any) {
+                                      toast({
+                                        title: 'Failed to Add Subject',
+                                        description: err?.message || 'Unable to save new subject.',
+                                        variant: 'destructive',
+                                      });
+                                    } finally {
+                                      setAddingSubject(false);
+                                    }
+                                  }}
+                                  className="w-full flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors"
+                                >
+                                  {addingSubject ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                  ) : (
+                                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                                  )}
+                                  <span className="truncate">Add &ldquo;{subjectSearch.trim()}&rdquo; as new subject</span>
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
                   )}
                 </div>
 

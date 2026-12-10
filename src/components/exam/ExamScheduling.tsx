@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { OFFICIAL_COURSES, getCourseSemesters } from '@/constants/courses';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { departmentSubjectsService } from '@/services/departmentSubjectsService';
+import { SubjectCombobox } from '@/components/shared/SubjectCombobox';
 import { askConfirm, askText } from '@/lib/dialogs';
 
 const sb: any = supabase;   // generated typings in this repo do not resolve update payloads
@@ -44,28 +45,30 @@ export const ExamScheduling = () => {
   const [busy, setBusy] = useState(false);
   const [ex, setEx] = useState({ name: '', term: '', academic_year: '', start_date: '', end_date: '', course: '', semester: '', exam_category: '' });
   const { courses: collegeCourses } = useCollegeCourses();
-  const availableCourses = collegeCourses.length > 0 ? collegeCourses : OFFICIAL_COURSES;
+  const availableCourses = collegeCourses;
   const [pp, setPp] = useState({ exam_id: '', course: '', semester: '', subject: '', subject_code: '', room: '', exam_date: '', start_time: '09:00', end_time: '12:00', max_marks: '100', passing_marks: '40', credits: '' });
   const [assignedSubjectsForPaper, setAssignedSubjectsForPaper] = useState<string[]>([]);
 
-  useEffect(() => {
-    let active = true;
+  const loadSubjectsForPaper = useCallback(() => {
     if (!pp.course) {
       setAssignedSubjectsForPaper([]);
       return;
     }
     departmentSubjectsService
       .getSubjectsForCourse(pp.course, pp.semester)
-      .then((list) => {
-        if (active) setAssignedSubjectsForPaper(list);
-      })
-      .catch(() => {
-        if (active) setAssignedSubjectsForPaper([]);
-      });
-    return () => {
-      active = false;
-    };
+      .then((list) => setAssignedSubjectsForPaper(list))
+      .catch(() => setAssignedSubjectsForPaper([]));
   }, [pp.course, pp.semester]);
+
+  useEffect(() => {
+    loadSubjectsForPaper();
+    window.addEventListener('department_subjects_updated', loadSubjectsForPaper);
+    return () => {
+      window.removeEventListener('department_subjects_updated', loadSubjectsForPaper);
+    };
+  }, [loadSubjectsForPaper]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadSubjectsForPaper, onReconnect: loadSubjectsForPaper });
 
   const availableSemestersForPaper = useMemo(() => {
     if (!pp.course) return [];
@@ -306,30 +309,17 @@ export const ExamScheduling = () => {
             )}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Subject *</Label>
-              {assignedSubjectsForPaper.length > 0 ? (
-                <Select
-                  value={pp.subject}
-                  onValueChange={(val) => setPp({ ...pp, subject: val })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose Admin-assigned subject" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {assignedSubjectsForPaper.map((subj) => (
-                      <SelectItem key={subj} value={subj}>
-                        {subj}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  value={pp.subject}
-                  onChange={(e) => setPp({ ...pp, subject: e.target.value })}
-                  placeholder={pp.course ? 'No subjects assigned yet — enter subject' : 'Select course first'}
-                  maxLength={120}
-                />
-              )}
+              <SubjectCombobox
+                value={pp.subject}
+                onChange={(val) => setPp({ ...pp, subject: val })}
+                subjects={assignedSubjectsForPaper}
+                onSubjectsChange={setAssignedSubjectsForPaper}
+                courseOrDeptName={pp.course}
+                semester={pp.semester}
+                allowCreate={Boolean(pp.course)}
+                disabled={!pp.course}
+                placeholder={pp.course ? 'Search or select subject...' : 'Select course first'}
+              />
             </div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Subject code</Label><Input value={pp.subject_code} onChange={(e) => setPp({ ...pp, subject_code: e.target.value })} maxLength={20} className="font-mono" /></div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Date *</Label><Input type="date" value={pp.exam_date} onChange={(e) => setPp({ ...pp, exam_date: e.target.value })} /></div>

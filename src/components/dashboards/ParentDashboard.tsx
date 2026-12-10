@@ -13,22 +13,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { 
-  User, 
-  TrendingUp, 
-  Calendar, 
-  CreditCard, 
-  AlertTriangle, 
-  Clock, 
-  BookOpen, 
-  Award, 
-  Users, 
-  Receipt, 
-  Bell, 
-  FileText, 
-  Sparkles, 
-  Phone, 
-  KeyRound, 
+import {
+  User,
+  TrendingUp,
+  Calendar,
+  CreditCard,
+  AlertTriangle,
+  Clock,
+  BookOpen,
+  Award,
+  Users,
+  Receipt,
+  Bell,
+  FileText,
+  Sparkles,
+  Phone,
+  KeyRound,
   Bus,
   Navigation,
   Building,
@@ -133,7 +133,7 @@ export function ParentDashboard() {
           student: d.student,
         }));
         setLinkedChildren(mapped);
-        
+
         // Preserve selected child or select first child by default
         setSelectedChildId((prev) => {
           if (prev && mapped.some(c => c.student.id === prev)) {
@@ -154,6 +154,9 @@ export function ParentDashboard() {
 
   useEffect(() => {
     loadLinkedChildren();
+    const handleSemUpdate = () => { void loadLinkedChildren(); };
+    window.addEventListener('student-semester-updated', handleSemUpdate);
+    return () => window.removeEventListener('student-semester-updated', handleSemUpdate);
   }, [loadLinkedChildren]);
 
   // Active child profile object
@@ -170,8 +173,13 @@ export function ParentDashboard() {
     if (!activeChild?.id) return;
 
     try {
-      const [attendance, results, fees, allSchedules, assignments, tele] = await Promise.all([
-        db.getStudentAttendance(activeChild.id),
+      const [attSummary, results, fees, allSchedules, assignments, tele] = await Promise.all([
+        db.getStudentAttendanceSummary(
+          activeChild.id,
+          activeChild.class_name,
+          activeChild.department,
+          (activeChild as any).current_semester
+        ),
         db.getExamResults(activeChild.id),
         db.getStudentFees(activeChild.id),
         db.getExamSchedules(),
@@ -187,14 +195,8 @@ export function ParentDashboard() {
         matchesCourseAndSemester(s.class_name, activeChild.department, activeChild.class_name)
       );
 
-      // Calculate attendance rate
-      if (attendance && attendance.length > 0) {
-        const pres = attendance.filter(a => a.status?.toLowerCase() === 'present').length;
-        const lates = attendance.filter(a => a.status?.toLowerCase() === 'late').length;
-        setAttendanceRate(Math.round(((pres + lates * 0.5) / attendance.length) * 100));
-      } else {
-        setAttendanceRate(0);
-      }
+      // Overall Attendance = Total Present Days / Total Semester Working Days * 100
+      setAttendanceRate(attSummary?.percentage ?? 0);
 
       setExamResults(results || []);
       const totalF = (fees || []).reduce((sum, f) => sum + Number((f as any).total_due ?? 0), 0);
@@ -215,6 +217,13 @@ export function ParentDashboard() {
   useRealtimeSubscription({ table: 'parent_student_links', onChange: loadLinkedChildren, onReconnect: loadLinkedChildren });
   useRealtimeSubscription({ table: 'student_attendance', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
   useRealtimeSubscription({ table: 'exam_results', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
+
+  useEffect(() => {
+    const onWorkingDaysUpdated = () => { loadActiveChildData(); };
+    window.addEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+    return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+  }, [loadActiveChildData]);
   useRealtimeSubscription({ table: 'student_fees', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
   useRealtimeSubscription({ table: 'assignments', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
 
@@ -244,7 +253,7 @@ export function ParentDashboard() {
 
   const renderTopNavbar = () => (
     <header className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-xl border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Left: Logo + Clean Text Links */}
         <div className="flex items-center gap-6 min-w-0">
           <button
@@ -257,7 +266,7 @@ export function ParentDashboard() {
               alt="College Logo"
               className="h-9 w-9 rounded-xl object-contain bg-slate-50 p-1 border border-slate-200 shadow-2xs"
             />
-            <span className="font-bold text-slate-900 text-sm tracking-tight hidden sm:inline">
+            <span className="font-bold text-slate-900 text-base tracking-tight hidden sm:inline">
               Adithyan ERP
             </span>
           </button>
@@ -266,18 +275,16 @@ export function ParentDashboard() {
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
-              className={`text-sm font-semibold transition-colors cursor-pointer ${
-                activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Parent Portal
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('transit')}
-              className={`text-sm font-semibold transition-colors cursor-pointer ${
-                activeTab === 'transit' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'transit' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Track Transit
             </button>
@@ -393,7 +400,7 @@ export function ParentDashboard() {
     return (
       <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
         {renderTopNavbar()}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
           <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
             <div className="flex items-center space-x-4">
               <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
@@ -439,7 +446,7 @@ export function ParentDashboard() {
     <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
       {renderTopNavbar()}
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* HERO SECTION (Deep Blue to Indigo Banner + Ward Selector Card) */}
         <section className="relative overflow-hidden bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
@@ -499,11 +506,10 @@ export function ParentDashboard() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
+                  className={`flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
@@ -542,7 +548,7 @@ export function ParentDashboard() {
                         </Badge>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
-                        {activeChild?.department || 'Department'} • {activeChild?.class_name || 'Semester 1'} • {activeRelationship}
+                        {activeChild?.department || 'Department'} • Year {Math.ceil((Number((activeChild as any)?.current_semester) || 1) / 2)} • Semester {Number((activeChild as any)?.current_semester) || 1} ({activeChild?.class_name || 'Semester 1'}) • {activeRelationship}
                       </p>
                     </div>
                   </div>
@@ -690,171 +696,174 @@ export function ParentDashboard() {
               </div>
             )}
 
-      {activeTab === 'my_children' && (
-        <ParentMyChildrenView
-          childrenList={linkedChildren}
-          selectedChildId={selectedChildId}
-          onSelectChild={setSelectedChildId}
-          onNavigateTab={setActiveTab}
-        />
-      )}
+            {activeTab === 'my_children' && (
+              <ParentMyChildrenView
+                childrenList={linkedChildren}
+                selectedChildId={selectedChildId}
+                onSelectChild={setSelectedChildId}
+                onNavigateTab={setActiveTab}
+              />
+            )}
 
-      {activeTab === 'profile' && activeChild && (
-        <ParentStudentProfileView
-          student={activeChild}
-          parentUser={user}
-          relationship={activeRelationship}
-        />
-      )}
+            {activeTab === 'profile' && activeChild && (
+              <ParentStudentProfileView
+                student={activeChild}
+                parentUser={user}
+                relationship={activeRelationship}
+              />
+            )}
 
-      {activeTab === 'attendance' && activeChild && (
-        <div className="space-y-6">
-          <ParentLeaveView studentId={activeChild.id} studentName={activeChild.name} />
-          <ParentAttendanceView
-            studentId={activeChild.id}
-            studentName={activeChild.name}
-          />
-        </div>
-      )}
-
-      {activeTab === 'results' && activeChild && (
-        <ParentResultsView
-          studentId={activeChild.id}
-          studentName={activeChild.name}
-        />
-      )}
-
-      {activeTab === 'analytics' && activeChild && (
-        <ParentPerformanceAnalyticsView
-          studentId={activeChild.id}
-          studentName={activeChild.name}
-          attendanceRate={attendanceRate}
-        />
-      )}
-
-      {activeTab === 'timetable' && activeChild && (
-        <ParentClassTimetableView
-          className={activeChild.class_name || 'Semester 1'}
-          department={activeChild.department || 'Paramedical Sciences'}
-          studentName={activeChild.name}
-        />
-      )}
-
-      {activeTab === 'exams' && activeChild && (
-        <ParentExamTimetableView
-          className={activeChild.class_name || 'Semester 1'}
-          department={activeChild.department || 'Paramedical Sciences'}
-          studentName={activeChild.name}
-        />
-      )}
-
-      {activeTab === 'hall_tickets' && activeChild && (
-        <ParentHallTicketsView student={activeChild} />
-      )}
-
-      {activeTab === 'marks' && activeChild && (
-        <ParentExamMarksView
-          studentId={activeChild.id}
-          studentName={activeChild.name}
-        />
-      )}
-
-      {activeTab === 'fees' && activeChild && (
-        <ParentFeesView student={activeChild} />
-      )}
-
-      {activeTab === 'transit' && activeChild && (
-        <Card className="border">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Bus className="h-5 w-5 text-primary" />
-                Campus Bus &amp; Transit — {activeChild.name}
-              </CardTitle>
-              <CardDescription className="text-xs mt-0.5">
-                Assigned college transport route and driver details
-              </CardDescription>
-            </div>
-            <Button size="sm" onClick={() => window.location.href = '/track-bus'}>
-              <Navigation className="h-4 w-4 mr-1.5" />
-              Full Screen Map
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!transportAssignment?.vehicle ? (
-              <div className="p-8 text-center text-sm text-muted-foreground border rounded-xl">
-                No campus bus route is currently assigned to {activeChild.name}.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 bg-muted/40 rounded-lg">
-                  <span className="text-xs text-muted-foreground block">Assigned Fleet Vehicle</span>
-                  <span className="font-bold text-sm text-foreground">
-                    {transportAssignment.vehicle.vehicle_number || 'Assigned Bus'}
-                    {transportAssignment.vehicle.route_name ? ` (${transportAssignment.vehicle.route_name})` : ''}
-                  </span>
-                  <span className="text-xs text-emerald-600 block mt-0.5 capitalize">
-                    ● {transportAssignment.vehicle.status || 'Active'}
-                  </span>
-                </div>
-                <div className="p-3 bg-muted/40 rounded-lg">
-                  <span className="text-xs text-muted-foreground block">Assigned Boarding Stop</span>
-                  <span className="font-semibold text-sm text-foreground">
-                    {transportAssignment.stop_name || transportAssignment.pickup_point || 'Main Campus Stop'}
-                  </span>
-                </div>
-                <div className="p-3 bg-muted/40 rounded-lg">
-                  <span className="text-xs text-muted-foreground block">Driver Contact</span>
-                  <span className="font-semibold text-sm text-foreground">
-                    {transportAssignment.vehicle.driver_name || 'Transport Driver'}
-                  </span>
-                  {transportAssignment.vehicle.driver_phone && (
-                    <a href={`tel:${transportAssignment.vehicle.driver_phone}`} className="text-xs text-primary font-medium hover:underline block mt-0.5">
-                      {transportAssignment.vehicle.driver_phone}
-                    </a>
-                  )}
-                </div>
+            {activeTab === 'attendance' && activeChild && (
+              <div className="space-y-6">
+                <ParentLeaveView studentId={activeChild.id} studentName={activeChild.name} />
+                <ParentAttendanceView
+                  studentId={activeChild.id}
+                  studentName={activeChild.name}
+                  className={activeChild.class_name}
+                  department={activeChild.department}
+                  currentSemester={(activeChild as any).current_semester}
+                />
               </div>
             )}
-          </CardContent>
-        </Card>
-      )}
 
-      {activeTab === 'assignments' && activeChild && (
-        <ParentAssignmentsView
-          className={activeChild.class_name || 'Semester 1'}
-          department={activeChild.department || ''}
-          studentId={activeChild.id}
-          studentName={activeChild.name}
-        />
-      )}
+            {activeTab === 'results' && activeChild && (
+              <ParentResultsView
+                studentId={activeChild.id}
+                studentName={activeChild.name}
+              />
+            )}
 
-      {activeTab === 'hostel' && (
-        <ParentHostelView linkedChildren={linkedChildren} parentId={user?.id} />
-      )}
+            {activeTab === 'analytics' && activeChild && (
+              <ParentPerformanceAnalyticsView
+                studentId={activeChild.id}
+                studentName={activeChild.name}
+                attendanceRate={attendanceRate}
+              />
+            )}
 
-      {activeTab === 'announcements' && (
-        <ParentAnnouncementsView />
-      )}
+            {activeTab === 'timetable' && activeChild && (
+              <ParentClassTimetableView
+                className={activeChild.class_name || 'Semester 1'}
+                department={activeChild.department || 'Paramedical Sciences'}
+                studentName={activeChild.name}
+              />
+            )}
 
-      {activeTab === 'notifications' && user && (
-        <ParentNotificationsView userId={user.id} />
-      )}
+            {activeTab === 'exams' && activeChild && (
+              <ParentExamTimetableView
+                className={activeChild.class_name || 'Semester 1'}
+                department={activeChild.department || 'Paramedical Sciences'}
+                studentName={activeChild.name}
+              />
+            )}
 
-      {activeTab === 'contact' && activeChild && (
-        <ParentContactCollegeView
-          parentName={user?.name || 'Parent'}
-          studentName={activeChild.name}
-          studentId={activeChild.id}
-          className={activeChild.class_name || 'Semester 1'}
-          department={activeChild.department || ''}
-          parentId={user?.id}
-        />
-      )}
+            {activeTab === 'hall_tickets' && activeChild && (
+              <ParentHallTicketsView student={activeChild} />
+            )}
 
-      {activeTab === 'settings' && (
-        <ParentSettingsView />
-      )}
+            {activeTab === 'marks' && activeChild && (
+              <ParentExamMarksView
+                studentId={activeChild.id}
+                studentName={activeChild.name}
+              />
+            )}
+
+            {activeTab === 'fees' && activeChild && (
+              <ParentFeesView student={activeChild} />
+            )}
+
+            {activeTab === 'transit' && activeChild && (
+              <Card className="border">
+                <CardHeader className="flex flex-row items-center justify-between pb-3">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <Bus className="h-5 w-5 text-primary" />
+                      Campus Bus &amp; Transit — {activeChild.name}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">
+                      Assigned college transport route and driver details
+                    </CardDescription>
+                  </div>
+                  <Button size="sm" onClick={() => window.location.href = '/track-bus'}>
+                    <Navigation className="h-4 w-4 mr-1.5" />
+                    Full Screen Map
+                  </Button>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {!transportAssignment?.vehicle ? (
+                    <div className="p-8 text-center text-sm text-muted-foreground border rounded-xl">
+                      No campus bus route is currently assigned to {activeChild.name}.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-3 bg-muted/40 rounded-lg">
+                        <span className="text-xs text-muted-foreground block">Assigned Fleet Vehicle</span>
+                        <span className="font-bold text-sm text-foreground">
+                          {transportAssignment.vehicle.vehicle_number || 'Assigned Bus'}
+                          {transportAssignment.vehicle.route_name ? ` (${transportAssignment.vehicle.route_name})` : ''}
+                        </span>
+                        <span className="text-xs text-emerald-600 block mt-0.5 capitalize">
+                          ● {transportAssignment.vehicle.status || 'Active'}
+                        </span>
+                      </div>
+                      <div className="p-3 bg-muted/40 rounded-lg">
+                        <span className="text-xs text-muted-foreground block">Assigned Boarding Stop</span>
+                        <span className="font-semibold text-sm text-foreground">
+                          {transportAssignment.stop_name || transportAssignment.pickup_point || 'Main Campus Stop'}
+                        </span>
+                      </div>
+                      <div className="p-3 bg-muted/40 rounded-lg">
+                        <span className="text-xs text-muted-foreground block">Driver Contact</span>
+                        <span className="font-semibold text-sm text-foreground">
+                          {transportAssignment.vehicle.driver_name || 'Transport Driver'}
+                        </span>
+                        {transportAssignment.vehicle.driver_phone && (
+                          <a href={`tel:${transportAssignment.vehicle.driver_phone}`} className="text-xs text-primary font-medium hover:underline block mt-0.5">
+                            {transportAssignment.vehicle.driver_phone}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {activeTab === 'assignments' && activeChild && (
+              <ParentAssignmentsView
+                className={activeChild.class_name || 'Semester 1'}
+                department={activeChild.department || ''}
+                studentId={activeChild.id}
+                studentName={activeChild.name}
+              />
+            )}
+
+            {activeTab === 'hostel' && (
+              <ParentHostelView linkedChildren={linkedChildren} parentId={user?.id} />
+            )}
+
+            {activeTab === 'announcements' && (
+              <ParentAnnouncementsView />
+            )}
+
+            {activeTab === 'notifications' && user && (
+              <ParentNotificationsView userId={user.id} />
+            )}
+
+            {activeTab === 'contact' && activeChild && (
+              <ParentContactCollegeView
+                parentName={user?.name || 'Parent'}
+                studentName={activeChild.name}
+                studentId={activeChild.id}
+                className={activeChild.class_name || 'Semester 1'}
+                department={activeChild.department || ''}
+                parentId={user?.id}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <ParentSettingsView />
+            )}
           </motion.div>
         </AnimatePresence>
       </main>

@@ -2,13 +2,15 @@ import { supabase } from '@/lib/supabase';
 import { apiUrl } from '@/lib/apiBase';
 
 export interface StudentBulkImportRow {
-  name: string;
   studentId: string;
   email: string;
-  password?: string;
+  password: string;
+  name?: string;
   department?: string;
   className?: string;
   phone?: string;
+  currentSemester?: number;
+  academicYear?: string;
 }
 
 export interface ParentBulkImportRow {
@@ -194,21 +196,43 @@ class BulkAccountProvisioningService {
   }
 
   /**
-   * Validate Student Import Rows
+   * Validate Student Import Rows against approved Admission & Student records.
+   * Requires only Student ID, Email, and Password.
    */
   async validateStudentRows(rows: StudentBulkImportRow[]): Promise<RowValidationResult<StudentBulkImportRow>[]> {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const seenIds = new Set<string>();
     const seenEmails = new Set<string>();
 
-    // Fetch existing emails and student IDs from database for pre-validation
-    const { data: existingProfiles } = await supabase
-      .from('profiles')
-      .select('email, roll_number, student_id, name');
+    const [{ data: existingProfiles }, { data: admissions }, { data: studentRows }] = await Promise.all([
+      supabase.from('profiles').select('email, roll_number, student_id, name'),
+      supabase.from('admission_applications').select('id, application_number, applicant_name, email, phone, class_name, academic_year, status, student_record_id'),
+      supabase.from('students').select('id, user_id, name, email, phone, student_id, roll_number, department, class_name, current_semester, status'),
+    ]);
 
-    const dbEmails = new Set((existingProfiles || []).map(p => (p.email || '').toLowerCase()));
-    const dbIds = new Set((existingProfiles || []).map(p => (p.roll_number || p.student_id || '').toLowerCase()));
+    const dbEmails = new Set((existingProfiles || []).map(p => (p.email || '').toLowerCase()).filter(Boolean));
+    const dbIds = new Set(
+      (existingProfiles || [])
+        .flatMap(p => [p.roll_number, p.student_id])
+        .map(v => String(v || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
 
+    const appByNo = new Map<string, any>();
+    for (const a of (admissions || [])) {
+      const key = String(a.application_number || '').trim().toLowerCase();
+      if (key) appByNo.set(key, a);
+    }
+
+    const stuByCode = new Map<string, any>();
+    const stuById = new Map<string, any>();
+    for (const s of (studentRows || [])) {
+      if (s.id) stuById.set(s.id, s);
+      if (s.student_id) stuByCode.set(String(s.student_id).trim().toLowerCase(), s);
+      if (s.roll_number) stuByCode.set(String(s.roll_number).trim().toLowerCase(), s);
+    }
+
+    const allowedStatuses = new Set(['approved', 'admitted', 'offered', 'enrolled']);
     const results: RowValidationResult<StudentBulkImportRow>[] = [];
 
     for (let i = 0; i < rows.length; i++) {
@@ -216,48 +240,76 @@ class BulkAccountProvisioningService {
       const errors: string[] = [];
       const warnings: string[] = [];
 
-      const cleanName = (row.name || '').trim();
       const cleanId = (row.studentId || '').trim();
       const cleanEmail = (row.email || '').trim().toLowerCase();
       const cleanPassword = (row.password || '').trim();
+      let matchedStudent: any = null;
 
-      if (!cleanName) errors.push('Student Name is required.');
       if (!cleanId) {
         errors.push('Student ID is required.');
       } else {
-        if (seenIds.has(cleanId.toLowerCase())) {
+        const lowerId = cleanId.toLowerCase();
+        if (seenIds.has(lowerId)) {
           errors.push(`Duplicate Student ID "${cleanId}" in this upload batch.`);
-        } else if (dbIds.has(cleanId.toLowerCase())) {
-          errors.push(`Student ID "${cleanId}" already exists in the institutional database.`);
+        } else if (dbIds.has(lowerId)) {
+          errors.push(`Student ID "${cleanId}" already has a portal account.`);
         }
-        seenIds.add(cleanId.toLowerCase());
+        seenIds.add(lowerId);
+
+        const app = appByNo.get(lowerId);
+        const stu = (app?.student_record_id ? stuById.get(app.student_record_id) : undefined) || stuByCode.get(lowerId);
+
+        if (!app && !stu) {
+          errors.push(`Student ID "${cleanId}" not found in Admission or Student records.`);
+        } else if (app && !allowedStatuses.has(String(app.status || '').trim().toLowerCase())) {
+          errors.push(`Admission "${cleanId}" has status "${app.status}" (must be approved).`);
+        } else if (stu?.user_id) {
+          errors.push(`Student ID "${cleanId}" is already linked to a login account.`);
+        } else {
+          const admEmail = String(app?.email || stu?.email || '').trim().toLowerCase();
+          const admName = String(stu?.name || app?.applicant_name || '').trim();
+          const admDept = String(stu?.department || app?.class_name || '').trim();
+          const admSem = Number(stu?.current_semester) || 1;
+          matchedStudent = {
+            name: admName,
+            email: admEmail,
+            department: admDept,
+            class_name: stu?.class_name || `${admDept} (Semester ${admSem})`,
+            current_semester: admSem,
+            academic_year: app?.academic_year || '',
+          };
+          if (cleanEmail && admEmail && cleanEmail !== admEmail) {
+            errors.push(`Email "${cleanEmail}" does not match Admission email "${admEmail}".`);
+          }
+        }
       }
 
       if (!cleanEmail) {
-        errors.push('Student Email is required.');
+        errors.push('Email is required.');
       } else if (!emailRegex.test(cleanEmail)) {
         errors.push('Invalid email format.');
       } else {
         if (seenEmails.has(cleanEmail)) {
           errors.push(`Duplicate email "${cleanEmail}" in this upload batch.`);
         } else if (dbEmails.has(cleanEmail)) {
-          errors.push(`Email "${cleanEmail}" is already registered in the institutional database.`);
+          errors.push(`Email "${cleanEmail}" is already registered in the database.`);
         }
         seenEmails.add(cleanEmail);
       }
 
-      if (cleanPassword && cleanPassword.length < 6) {
+      if (!cleanPassword) {
+        errors.push('Password is required (min 6 characters).');
+      } else if (cleanPassword.length < 6) {
         errors.push('Password must be at least 6 characters.');
-      } else if (!cleanPassword) {
-        warnings.push('No password specified. Temporary password will be auto-generated.');
       }
 
       results.push({
         index: i,
-        row,
+        row: matchedStudent ? { ...row, name: matchedStudent.name, department: matchedStudent.department, className: matchedStudent.class_name } : row,
         status: errors.length > 0 ? 'invalid' : warnings.length > 0 ? 'warning' : 'valid',
         errors,
-        warnings
+        warnings,
+        matchedStudent,
       });
     }
 
@@ -346,13 +398,9 @@ class BulkAccountProvisioningService {
    */
   async executeStudentBulkImport(rows: StudentBulkImportRow[]): Promise<BulkImportExecutionResult> {
     const payload = rows.map(r => ({
-      name: r.name || (r as any).student_name || '',
       student_id: r.studentId || (r as any).student_id || '',
       email: r.email || (r as any).student_email || '',
       password: r.password || (r as any).initial_password || '',
-      department: r.department || '',
-      class_name: r.className || (r as any).class_name || '',
-      phone: r.phone || ''
     }));
 
     const { data: { session } } = await supabase.auth.getSession();

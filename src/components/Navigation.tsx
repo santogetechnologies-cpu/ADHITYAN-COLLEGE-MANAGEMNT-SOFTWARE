@@ -5,9 +5,9 @@ import { NotificationCenter } from '@/components/NotificationCenter';
 import { UserSettings } from '@/components/UserSettings';
 import { ROLE_CONFIGS } from '@/config/roles';
 import { InstitutionName } from '@/lib/institution';
-import { 
-  GraduationCap, 
-  LogOut, 
+import {
+  GraduationCap,
+  LogOut,
   User,
   ArrowLeft
 } from 'lucide-react';
@@ -32,11 +32,11 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
   const resolvedBackUrl = backUrl === '/dashboard' ? defaultHome : backUrl;
 
   return (
-    <header className="border-b bg-card shadow-sm sticky top-0 z-50">
-      <div className="container mx-auto px-4 py-3">
-        <div className="flex items-center justify-between">
+    <header className="w-full border-b bg-card shadow-sm sticky top-0 z-50">
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-3.5">
+        <div className="flex items-center justify-between gap-4">
           {/* Logo and Title */}
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 shrink-0">
             <Link to={defaultHome} className="flex items-center space-x-3 hover:opacity-90 transition-opacity">
               <img
                 src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
@@ -45,13 +45,13 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
               />
               <div>
                 <h1 className="text-xl font-bold text-foreground leading-none"><InstitutionName /></h1>
-                <p className="text-xs text-muted-foreground mt-0.5">College Management ERP</p>
+                <p className="text-xs text-muted-foreground mt-1">College Management ERP</p>
               </div>
             </Link>
           </div>
 
           {/* Role-Specific Navigation Links (Desktop) */}
-          <nav className="hidden lg:flex items-center space-x-1">
+          <nav className="hidden lg:flex items-center space-x-1 min-w-0 overflow-x-auto">
             {navItems.map((item) => {
               const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(item.path));
               return (
@@ -60,7 +60,7 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
                   variant={isActive ? "secondary" : "ghost"}
                   size="sm"
                   asChild
-                  className="text-xs font-medium"
+                  className="text-sm font-medium whitespace-nowrap"
                 >
                   <Link to={item.path}>
                     {item.label}
@@ -71,22 +71,19 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
           </nav>
 
           {/* User Actions */}
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 shrink-0">
             {/* Notifications */}
             <NotificationCenter />
 
-            {/* Settings */}
-            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex text-xs font-medium">
-              <Link to="/settings">Settings</Link>
-            </Button>
+            {/* Settings Icon */}
             <UserSettings />
 
             {/* User Profile */}
             <div className="flex items-center space-x-3">
               <div className="flex items-center space-x-2">
                 {user.avatar ? (
-                  <img 
-                    src={user.avatar} 
+                  <img
+                    src={user.avatar}
                     alt={user.name}
                     className="w-8 h-8 rounded-full border-2 border-border object-cover"
                   />
@@ -96,14 +93,14 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
                   </div>
                 )}
                 <div className="text-sm hidden sm:block">
-                  <div className="font-medium text-xs leading-none">{user.name}</div>
-                  <div className="text-[11px] text-muted-foreground capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
+                  <div className="font-semibold text-sm leading-none">{user.name}</div>
+                  <div className="text-xs text-muted-foreground capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
                 </div>
               </div>
 
               {/* Logout */}
-              <Button 
-                variant="ghost" 
+              <Button
+                variant="ghost"
                 size="icon"
                 onClick={logout}
                 title="Sign Out"
@@ -126,7 +123,7 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
                   variant={isActive ? "secondary" : "ghost"}
                   size="sm"
                   asChild
-                  className="text-xs whitespace-nowrap h-7 px-2.5"
+                  className="text-sm whitespace-nowrap h-8 px-3"
                 >
                   <Link to={item.path}>
                     {item.label}
@@ -134,14 +131,6 @@ export function Navigation({ showBackButton = false, backUrl = '/dashboard', bac
                 </Button>
               );
             })}
-            <Button
-              variant={location.pathname === '/settings' ? "secondary" : "ghost"}
-              size="sm"
-              asChild
-              className="text-xs whitespace-nowrap h-7 px-2.5"
-            >
-              <Link to="/settings">Settings</Link>
-            </Button>
           </div>
         )}
       </div>

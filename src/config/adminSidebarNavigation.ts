@@ -89,17 +89,6 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         roles: ['admin'],
         badge: 'Root',
         badgeVariant: 'destructive'
-      },
-      {
-        id: 'qa-testing-centre',
-        title: 'QA Testing Centre',
-        shortTitle: 'QA Centre',
-        url: '/admin/qa-centre',
-        icon: FileCheck,
-        description: 'Automated Vitest, RTL & Playwright suites, 20-role coverage and defect tracking',
-        roles: ['admin', 'principal'],
-        badge: 'QA',
-        badgeVariant: 'secondary'
       }
     ]
   },

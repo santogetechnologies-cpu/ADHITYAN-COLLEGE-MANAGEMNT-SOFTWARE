@@ -4,7 +4,6 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
   '/admin': () => import('@/components/admin/AdminOverview'),
   '/admin/principal': () => import('@/components/dashboards/PrincipalDashboard'),
   '/admin/control-center': () => import('@/components/admin/superAdmin/SuperAdminControlCenter'),
-  '/admin/qa-centre': () => import('@/pages/admin/QATestingCenter'),
   '/admin/users': () => import('@/components/admin/UserManagement'),
   '/admin/admissions': () => import('@/pages/AdmissionManagement'),
   '/admin/student-lifecycle': () => import('@/pages/StudentLifecycle'),

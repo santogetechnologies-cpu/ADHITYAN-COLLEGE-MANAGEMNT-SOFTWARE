@@ -47,6 +47,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
+import { departmentSubjectsService } from '@/services/departmentSubjectsService';
+import { SubjectCombobox } from '@/components/shared/SubjectCombobox';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { Assignment, AssignmentSubmission, ExamResult, StudentAttendance, Profile } from '@/types/database.types';
@@ -57,6 +59,12 @@ import { EditableZone } from '@/components/customizer/EditableZone';
 import { PeriodAttendanceDesk } from '@/components/teachers/PeriodAttendanceDesk';
 import { TeacherClassTimetableTab } from '@/components/teachers/TeacherClassTimetableTab';
 import { TeacherExamsTab } from '@/components/teachers/TeacherExamsTab';
+import {
+  semesterWorkingDaysService,
+  SemesterWorkingDaysConfig,
+  resolveSemesterWorkingDays,
+  calculateWorkingDayAttendance,
+} from '@/services/semesterWorkingDaysService';
 import { DailyTeachingUpdate } from '@/components/teachers/DailyTeachingUpdate';
 import MessageParents from '@/pages/teachers/MessageParents';
 import { AccountSettingsPanel } from '@/components/shared/AccountSettingsPanel';
@@ -76,13 +84,13 @@ export function TeacherDashboard() {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // ── View State: 'classes' (grid) or 'workspace' (class workspace) ──
-  const [view, setView] = useState<'classes' | 'workspace'>('classes');
+  // ── View State: 'classes' (grid), 'timetable' (front-page timetable), or 'workspace' (class workspace) ──
+  const [view, setView] = useState<'classes' | 'workspace' | 'timetable'>('classes');
   const [selectedClass, setSelectedClass] = useState<string>('');
 
-  // Workspace Tab: students | attendance | timetable | assignments | marks | lesson-updates | messages | settings
+  // Workspace Tab: students | attendance | assignments | marks | lesson-updates | messages | settings
   const validWorkspaceTabs = useMemo(() => new Set([
-    'students', 'attendance', 'timetable', 'assignments', 'marks', 'lesson-updates', 'messages', 'settings'
+    'students', 'attendance', 'assignments', 'marks', 'lesson-updates', 'messages', 'settings'
   ]), []);
 
   const rawTab = searchParams.get('tab') || 'students';
@@ -100,6 +108,7 @@ export function TeacherDashboard() {
   const [assignedClassRosters, setAssignedClassRosters] = useState<ClassRoster[]>([]);
   const [attendanceRecordsList, setAttendanceRecordsList] = useState<StudentAttendance[]>([]);
   const [examResultsList, setExamResultsList] = useState<ExamResult[]>([]);
+  const [workingDaysConfig, setWorkingDaysConfig] = useState<SemesterWorkingDaysConfig>({ byCourse: {}, courseLabels: {} });
   
   // Class-specific assignments and submissions
   const [classAssignments, setClassAssignments] = useState<Assignment[]>([]);
@@ -119,6 +128,7 @@ export function TeacherDashboard() {
   const [isCreateAssignmentOpen, setIsCreateAssignmentOpen] = useState(false);
   const [newAssignmentTitle, setNewAssignmentTitle] = useState('');
   const [newAssignmentSubject, setNewAssignmentSubject] = useState('');
+  const [classSubjects, setClassSubjects] = useState<string[]>([]);
   const [newAssignmentType, setNewAssignmentType] = useState<'assignment' | 'homework' | 'project'>('assignment');
   const [newAssignmentDueDate, setNewAssignmentDueDate] = useState(() => {
     const d = new Date();
@@ -134,17 +144,19 @@ export function TeacherDashboard() {
     setLoading(true);
 
     try {
-      const [assignedRosters, examResults, attendance, allAssignments, allSubmissions] = await Promise.all([
+      const [assignedRosters, examResults, attendance, allAssignments, allSubmissions, wdConfig] = await Promise.all([
         db.getTeacherAssignedClassRosters(user.id, user.name),
         (async () => { try { return await db.getExamResults(); } catch { return []; } })(),
         db.getStudentAttendance(''),
         db.getAssignments(),
         db.getAssignmentSubmissions(),
+        semesterWorkingDaysService.getConfig().catch(() => ({ byCourse: {}, courseLabels: {} })),
       ]);
 
       setAssignedClassRosters(assignedRosters);
       setAttendanceRecordsList(attendance || []);
       setExamResultsList(examResults || []);
+      setWorkingDaysConfig(wdConfig);
 
       // If a class is already selected or default to the first one
       if (assignedRosters.length > 0) {
@@ -178,11 +190,26 @@ export function TeacherDashboard() {
   useRealtimeSubscription({ table: 'student_attendance', onChange: loadTeacherDashboard });
   useRealtimeSubscription({ table: 'exam_results', onChange: loadTeacherDashboard });
   useRealtimeSubscription({ table: 'daily_teaching_updates', onChange: loadTeacherDashboard });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadTeacherDashboard });
 
   useEffect(() => {
     const handleSync = () => loadTeacherDashboard();
+    const handleCollegeSync = (e: Event) => {
+      const entity = (e as CustomEvent)?.detail?.entity;
+      if (!entity || ['students', 'departments', 'courses'].includes(entity)) {
+        void loadTeacherDashboard();
+      }
+    };
     window.addEventListener('teacher-assignments-changed', handleSync);
-    return () => window.removeEventListener('teacher-assignments-changed', handleSync);
+    window.addEventListener('teacher-attendance-updated', handleSync);
+    window.addEventListener('semester_working_days_updated', handleSync);
+    window.addEventListener('college_data_updated', handleCollegeSync);
+    return () => {
+      window.removeEventListener('teacher-assignments-changed', handleSync);
+      window.removeEventListener('teacher-attendance-updated', handleSync);
+      window.removeEventListener('semester_working_days_updated', handleSync);
+      window.removeEventListener('college_data_updated', handleCollegeSync);
+    };
   }, [loadTeacherDashboard]);
 
   // ── Current Selected Class Roster ──
@@ -190,21 +217,59 @@ export function TeacherDashboard() {
     return assignedClassRosters.find(r => r.className === selectedClass) || null;
   }, [assignedClassRosters, selectedClass]);
 
+  // ── Load Subjects Explicitly Assigned to Teacher for Selected Class ──
+  const loadClassSubjects = useCallback(async () => {
+    if (!user?.id) {
+      setClassSubjects([]);
+      return;
+    }
+    try {
+      const teacherAssign = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
+      const selLow = (selectedClass || '').trim().toLowerCase();
+      const slotSubjects = (teacherAssign.assignedSlots || [])
+        .filter((s: any) => !selLow || String(s.class_name || '').trim().toLowerCase() === selLow)
+        .map((s: any) => s.subject)
+        .filter(Boolean);
+      const scoped = slotSubjects.length > 0 ? slotSubjects : (teacherAssign.assignedSubjects || []);
+      setClassSubjects(Array.from(new Set(scoped.filter(Boolean))));
+    } catch {
+      setClassSubjects([]);
+    }
+  }, [selectedClass, user?.id, user?.name]);
+
+  useEffect(() => {
+    void loadClassSubjects();
+    const handleSync = () => { void loadClassSubjects(); };
+    window.addEventListener('department_subjects_updated', handleSync);
+    window.addEventListener('teacher-assignments-changed', handleSync);
+    return () => {
+      window.removeEventListener('department_subjects_updated', handleSync);
+      window.removeEventListener('teacher-assignments-changed', handleSync);
+    };
+  }, [loadClassSubjects]);
+
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadClassSubjects, onReconnect: loadClassSubjects });
+
   // ── Enriched Student List for Selected Class ──
   const [minAttendance, setMinAttendance] = useState(75);
   useEffect(() => { db.getInstitutionalSettings().then((i: any) => { if (i?.min_attendance_percentage) setMinAttendance(Number(i.min_attendance_percentage)); }).catch(() => {}); }, []);
 
   const enrichedStudents = useMemo(() => {
     if (!currentRoster) return [];
-    const todayStr = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     return currentRoster.students.map((stu: Profile) => {
       const stuAttRecords = attendanceRecordsList.filter(a => a.student_id === stu.id);
-      const totalAtt = stuAttRecords.length;
-      // Same rule as hall-ticket eligibility: present, late, excused and on-duty all count as attended.
-      const attended = stuAttRecords.filter(a => ['present', 'late', 'excused', 'excuse', 'on_duty'].includes(String(a.status).toLowerCase())).length;
-      const rate = totalAtt > 0 ? Math.round((attended / totalAtt) * 100) : 0;
-      const hasShortage = totalAtt >= 2 && rate < minAttendance;
+      const workingDays = resolveSemesterWorkingDays(
+        workingDaysConfig,
+        stu.class_name || selectedClass || stu.department,
+        (stu as any).current_semester ?? stu.class_name ?? selectedClass
+      );
+      const dayStats = calculateWorkingDayAttendance(stuAttRecords, workingDays);
+      const totalAtt = dayStats.denominatorDays;
+      const rate = dayStats.percentage;
+      const hasShortage = dayStats.recordedDays >= 2 && rate < minAttendance;
       const todayRecord = stuAttRecords.find(a => a.date === todayStr);
 
       const stuExams = examResultsList.filter(e => e.student_id === stu.id);
@@ -224,7 +289,7 @@ export function TeacherDashboard() {
         academicNote,
       };
     });
-  }, [currentRoster, attendanceRecordsList, examResultsList, minAttendance]);
+  }, [currentRoster, attendanceRecordsList, examResultsList, minAttendance, workingDaysConfig, selectedClass]);
 
   // Filtered Students (Search & Attendance Status)
   const filteredStudents = useMemo(() => {
@@ -370,11 +435,19 @@ export function TeacherDashboard() {
           </div>
           <div className="flex items-center gap-2">
             <Button
+              size="sm"
+              onClick={() => setView('timetable')}
+              className="h-9 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <Calendar className="w-4 h-4 mr-1.5" />
+              Timetable
+            </Button>
+            <Button
               variant="outline"
               size="sm"
               onClick={loadTeacherDashboard}
               disabled={loading}
-              className="h-8 text-xs font-medium"
+              className="h-9 text-xs font-medium"
             >
               <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin text-blue-600' : 'text-slate-500'}`} />
               Refresh
@@ -467,6 +540,32 @@ export function TeacherDashboard() {
   }
 
   // ──────────────────────────────────────────────────────────────────────────
+  // VIEW 1B: DIRECT TIMETABLE VIEW (FRONT-PAGE ACCESSIBLE)
+  // ──────────────────────────────────────────────────────────────────────────
+  if (view === 'timetable') {
+    return (
+      <div className="space-y-6">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setView('classes')}
+              className="text-xs h-8 pl-2 pr-3 text-slate-700 hover:text-slate-900 border-slate-200 font-semibold"
+            >
+              <ChevronLeft className="w-4 h-4 mr-1 text-slate-500" />
+              Back to Classes
+            </Button>
+            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+            <span className="text-sm font-bold text-slate-900">Faculty Timetable</span>
+          </div>
+        </div>
+        <TeacherClassTimetableTab />
+      </div>
+    );
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
   // VIEW 2: DEDICATED CLASS WORKSPACE
   // ──────────────────────────────────────────────────────────────────────────
   return (
@@ -540,7 +639,6 @@ export function TeacherDashboard() {
           {[
             { id: 'students', label: 'Students', icon: Users },
             { id: 'attendance', label: 'Attendance', icon: Clock },
-            { id: 'timetable', label: 'Timetable', icon: Calendar },
             { id: 'assignments', label: 'Assignments', icon: FileText },
             { id: 'marks', label: 'Marks', icon: Award },
             { id: 'lesson-updates', label: 'Lesson Updates', icon: BookOpen },
@@ -741,14 +839,7 @@ export function TeacherDashboard() {
       )}
 
       {/* ────────────────────────────────────────────────────────────────── */}
-      {/* TAB 3: TIMETABLE                                                  */}
-      {/* ────────────────────────────────────────────────────────────────── */}
-      {workspaceTab === 'timetable' && (
-        <TeacherClassTimetableTab selectedClass={selectedClass} />
-      )}
-
-      {/* ────────────────────────────────────────────────────────────────── */}
-      {/* TAB 4: ASSIGNMENTS                                                */}
+      {/* TAB 3: ASSIGNMENTS                                                */}
       {/* ────────────────────────────────────────────────────────────────── */}
       {workspaceTab === 'assignments' && (
         <div className="space-y-6">
@@ -1002,12 +1093,13 @@ export function TeacherDashboard() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="asg-subject" className="text-xs">Subject / Module</Label>
-                <Input
-                  id="asg-subject"
-                  placeholder="e.g. Dialysis Technology"
+                <SubjectCombobox
                   value={newAssignmentSubject}
-                  onChange={(e) => setNewAssignmentSubject(e.target.value)}
-                  className="text-xs"
+                  onChange={setNewAssignmentSubject}
+                  subjects={classSubjects}
+                  onSubjectsChange={setClassSubjects}
+                  courseOrDeptName={selectedClass}
+                  placeholder="Search or select subject..."
                 />
               </div>
               <div className="space-y-2">

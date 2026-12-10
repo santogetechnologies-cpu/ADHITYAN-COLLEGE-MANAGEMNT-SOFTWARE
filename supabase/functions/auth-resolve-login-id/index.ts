@@ -4,10 +4,10 @@
 //   - exact (case-insensitive) match on login_id / student_id / roll_number only
 //   - no phone/e-mail matching, no auth.users scan, no ilike filter strings
 //   - rate limited per IP and per identifier; unknown ids look identical to "no email"
-import { json, preflight, readJson, clientIp } from "../_shared/http.ts";
+import { json, preflight, readJson, clientIp, withEdgeHandler } from "../_shared/http.ts";
 import { serviceClient, rateLimit } from "../_shared/auth.ts";
 
-Deno.serve(async (req) => {
+Deno.serve(withEdgeHandler("auth-resolve-login-id", async (req) => {
   const pre = preflight(req); if (pre) return pre;
   const body = await readJson(req, 4_096);
   const loginId = String(body?.login_id ?? body?.identifier ?? "").trim();
@@ -29,4 +29,4 @@ Deno.serve(async (req) => {
     if (!p || p.role !== expectedRole) return json(req, 200, { success: false, email: null });
   }
   return json(req, 200, { success: true, email });
-});
+}));

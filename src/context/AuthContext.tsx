@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Session, User as SupabaseAuthUser } from '@supabase/supabase-js';
+import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { queryClient } from '@/lib/queryClient';
 
 export type UserRole =
@@ -35,6 +36,13 @@ export interface User {
   phone?: string;
   department?: string;
   class_name?: string;
+  current_semester?: number;
+  current_year?: number;
+  student_record_id?: string;
+  entry_academic_year?: string;
+  status?: string;
+  is_graduated?: boolean;
+  is_discontinued?: boolean;
   roll_number?: string;
   student_id?: string;
   preferences?: any;
@@ -52,14 +60,16 @@ interface AuthContextType {
   signUp: (email: string, password: string, name: string, role: UserRole) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
+  verifyResetOtp: (email: string, token: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (password: string) => Promise<{ success: boolean; error?: string }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserProfile: (updates: Partial<User>) => Promise<boolean>;
   isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function mapAuthToUser(authUser: SupabaseAuthUser, profileData?: any): User {
+function mapAuthToUser(authUser: SupabaseAuthUser, profileData?: any, studentData?: any): User {
   const meta = authUser.user_metadata || {};
   const email = (authUser.email || '').toLowerCase();
 
@@ -69,15 +79,50 @@ function mapAuthToUser(authUser: SupabaseAuthUser, profileData?: any): User {
   const resolvedRole = (profileData?.role || 'student') as UserRole;
   const resolvedName = profileData?.name || meta.name || meta.full_name || email.split('@')[0].replace(/[._]/g, ' ');
   const resolvedAvatar = profileData?.avatar_url || meta.avatar || meta.avatar_url || '';
-  const resolvedStudentId = profileData?.student_id || profileData?.roll_number || meta.student_id || meta.roll_number || undefined;
+  const resolvedStudentId =
+    studentData?.student_id ||
+    studentData?.roll_number ||
+    profileData?.student_id ||
+    profileData?.roll_number ||
+    meta.student_id ||
+    meta.roll_number ||
+    undefined;
+
+  const resolvedClassName =
+    resolvedRole === 'student'
+      ? studentData?.class_name || profileData?.class_name
+      : profileData?.class_name;
+  const resolvedDepartment =
+    resolvedRole === 'student'
+      ? studentData?.department || profileData?.department
+      : profileData?.department;
+  const resolvedSemester =
+    resolvedRole === 'student'
+      ? Number(
+          studentData?.current_semester ??
+            profileData?.preferences?.current_semester ??
+            profileData?.preferences?.semester ??
+            extractSemesterNumber(resolvedClassName, 1)
+        ) || 1
+      : undefined;
+  const resolvedStatus = String(
+    (resolvedRole === 'student' ? studentData?.status : undefined) ||
+      profileData?.status ||
+      profileData?.preferences?.status ||
+      'active'
+  ).toLowerCase();
+  const isGraduated = resolvedRole === 'student' && resolvedStatus === 'graduated';
+  const isDiscontinued =
+    resolvedRole === 'student' &&
+    ['discontinued', 'withdrawn', 'inactive', 'suspended'].includes(resolvedStatus);
 
   let assignedClasses: string[] = [];
   if (Array.isArray(profileData?.preferences?.assigned_classes)) {
     assignedClasses = profileData.preferences.assigned_classes;
   } else if (Array.isArray(meta?.assigned_classes)) {
     assignedClasses = meta.assigned_classes;
-  } else if (profileData?.class_name) {
-    assignedClasses = profileData.class_name.split(',').map((s: string) => s.trim()).filter(Boolean);
+  } else if (resolvedClassName) {
+    assignedClasses = resolvedClassName.split(',').map((s: string) => s.trim()).filter(Boolean);
   }
 
   return {
@@ -88,8 +133,15 @@ function mapAuthToUser(authUser: SupabaseAuthUser, profileData?: any): User {
     college_id: profileData?.college_id || meta.college_id || '11111111-1111-1111-1111-111111111111',
     avatar: resolvedAvatar,
     phone: profileData?.phone,
-    department: profileData?.department,
-    class_name: profileData?.class_name,
+    department: resolvedDepartment,
+    class_name: resolvedClassName,
+    current_semester: resolvedSemester,
+    current_year: resolvedSemester ? Math.ceil(resolvedSemester / 2) : undefined,
+    student_record_id: studentData?.id || undefined,
+    entry_academic_year: studentData?.entry_academic_year || undefined,
+    status: resolvedStatus,
+    is_graduated: isGraduated,
+    is_discontinued: isDiscontinued,
     roll_number: profileData?.roll_number || resolvedStudentId,
     student_id: resolvedStudentId,
     preferences: profileData?.preferences,
@@ -121,7 +173,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .eq('id', authUser.id)
           .maybeSingle();
 
-        const resolved = mapAuthToUser(authUser, profile);
+        let studentData: any = null;
+        if (!profile || profile.role === 'student') {
+          const { data: byUid } = await supabase
+            .from('students')
+            .select('id, current_semester, class_name, department, student_id, roll_number, status, entry_academic_year')
+            .eq('user_id', authUser.id)
+            .maybeSingle();
+          if (byUid) {
+            studentData = byUid;
+          } else if (authUser.email) {
+            const { data: byEmail } = await supabase
+              .from('students')
+              .select('id, current_semester, class_name, department, student_id, roll_number, status, entry_academic_year')
+              .ilike('email', authUser.email)
+              .maybeSingle();
+            if (byEmail) studentData = byEmail;
+          }
+        }
+
+        const resolved = mapAuthToUser(authUser, profile, studentData);
         lastLoadedProfileUidRef.current = authUser.id;
         setUser(resolved);
         return resolved;
@@ -195,9 +266,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     );
 
+    const handleSemesterUpdated = () => {
+      supabase.auth.getSession().then(({ data }) => {
+        if (isMounted && data?.session?.user) {
+          void fetchProfileAndSetUser(data.session.user, true);
+        }
+      });
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('student-semester-updated', handleSemesterUpdated);
+    }
+
     return () => {
       isMounted = false;
       subscription.unsubscribe();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('student-semester-updated', handleSemesterUpdated);
+      }
     };
   }, []);
 
@@ -263,13 +348,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetPassword = async (email: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: `${window.location.origin}/`,
+      const cleanEmail = email.trim().toLowerCase();
+      const { data, error } = await supabase.functions.invoke('auth-forgot-password-otp', {
+        body: {
+          email: cleanEmail,
+          redirectTo: `${window.location.origin}/`,
+        },
       });
-      if (error) throw error;
+      if (error) {
+        let serverMsg = error.message || 'Unable to send verification OTP.';
+        try {
+          if ((error as any)?.context && typeof (error as any).context.json === 'function') {
+            const payload = await (error as any).context.json();
+            if (payload?.error) serverMsg = String(payload.error);
+          }
+        } catch {
+          // ignore parse failure
+        }
+        return { success: false, error: serverMsg };
+      }
+      if (data && data.success === false) {
+        return { success: false, error: data.error || 'Unable to send verification OTP.' };
+      }
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err.message };
+      return { success: false, error: err?.message || 'Failed to send reset code.' };
+    }
+  };
+
+  const verifyResetOtp = async (email: string, token: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: token.trim(),
+        type: 'recovery',
+      });
+      if (error) throw error;
+      if (!data?.session && !data?.user) {
+        return { success: false, error: 'Verification failed. No active recovery session returned.' };
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Invalid or expired verification code.' };
     }
   };
 
@@ -279,7 +399,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err.message };
+      return { success: false, error: err?.message || 'Failed to update password.' };
+    }
+  };
+
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!user?.email) {
+      return { success: false, error: 'You must be signed in to change your password.' };
+    }
+    if (!currentPassword) {
+      return { success: false, error: 'Please enter your current password.' };
+    }
+    try {
+      const { data: verifyData, error: verifyError } = await supabase.auth.signInWithPassword({
+        email: user.email.trim().toLowerCase(),
+        password: currentPassword,
+      });
+      if (verifyError || !verifyData?.user || verifyData.user.id !== user.id) {
+        return { success: false, error: 'Current password is incorrect.' };
+      }
+
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to change password.' };
     }
   };
 
@@ -342,7 +489,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       logout,
       resetPassword,
+      verifyResetOtp,
       updatePassword,
+      changePassword,
       updateUserProfile,
       isLoading,
     }),

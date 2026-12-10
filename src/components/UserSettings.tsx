@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { storageService } from '@/services/supabase/storage';
+import { ChangePasswordCard } from '@/components/shared/ChangePasswordCard';
 
 function applyThemePreference(theme: string) {
   if (typeof document === 'undefined') return;
@@ -567,44 +568,7 @@ export function UserSettings() {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <KeyRound className="w-4 h-4" />
-                    Change Password
-                  </CardTitle>
-                  <CardDescription>Update your login password (minimum 6 characters)</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handlePasswordChange} className="space-y-3 max-w-md">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="us-new-pwd">New Password</Label>
-                      <Input
-                        id="us-new-pwd"
-                        type="password"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Enter new password"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="us-confirm-pwd">Confirm Password</Label>
-                      <Input
-                        id="us-confirm-pwd"
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Confirm new password"
-                        required
-                      />
-                    </div>
-                    <Button type="submit" disabled={updatingPassword}>
-                      {updatingPassword ? 'Updating...' : 'Update Password'}
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
+              <ChangePasswordCard compact />
             </TabsContent>
           </div>
         </Tabs>

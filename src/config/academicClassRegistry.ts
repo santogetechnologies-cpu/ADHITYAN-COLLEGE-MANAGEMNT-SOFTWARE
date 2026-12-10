@@ -1,4 +1,5 @@
 import { OFFICIAL_COURSES, CollegeCourse } from '@/constants/courses';
+import { normalizeAcademicCourseKey } from '@/lib/promotionHelpers';
 
 export type AcademicYearStr = 'Year 1' | 'Year 2' | 'Year 3';
 export type AcademicSemesterStr = 
@@ -32,6 +33,58 @@ export interface CourseClassesGroup {
     yearNumber: 1 | 2 | 3;
     semesters: AcademicClassOption[];
   }[];
+}
+
+export function buildCourseClassesFromList(coursesList: CollegeCourse[]): CourseClassesGroup[] {
+  const groups: CourseClassesGroup[] = [];
+
+  for (const course of coursesList) {
+    const yearsCount = Math.max(1, course.durationYears || 3);
+    const courseClasses: AcademicClassOption[] = [];
+    const yearsArr: CourseClassesGroup['years'] = [];
+
+    for (let yr = 1; yr <= yearsCount; yr++) {
+      const yearStr = `Year ${yr}` as AcademicYearStr;
+      const yearNum = yr as 1 | 2 | 3;
+      const sem1Num = (yr * 2 - 1) as AcademicClassOption['semesterNumber'];
+      const sem2Num = (yr * 2) as AcademicClassOption['semesterNumber'];
+      const yearSemesters: AcademicClassOption[] = [];
+
+      for (const sem of [sem1Num, sem2Num]) {
+        const semStr = `Semester ${sem}` as AcademicSemesterStr;
+        const opt: AcademicClassOption = {
+          id: `${course.id}-y${yr}-sem-${sem}`,
+          courseId: course.id,
+          courseName: course.name,
+          courseCode: course.code || course.shortName || course.name.slice(0, 6).toUpperCase(),
+          durationYears: yearsCount,
+          year: yearStr,
+          yearNumber: yearNum,
+          semester: semStr,
+          semesterNumber: sem,
+          displayName: `${course.name} - ${yearStr} (${semStr})`,
+          shortName: `${course.shortName || course.code || course.name} - Sem ${sem}`,
+        };
+        courseClasses.push(opt);
+        yearSemesters.push(opt);
+      }
+
+      yearsArr.push({
+        year: yearStr,
+        yearNumber: yearNum,
+        semesters: yearSemesters,
+      });
+    }
+
+    groups.push({
+      course,
+      totalYears: yearsCount,
+      classes: courseClasses,
+      years: yearsArr,
+    });
+  }
+
+  return groups;
 }
 
 /**
@@ -178,14 +231,13 @@ export function matchesStudentClass(
     const normCourseName = normalizeClassName(targetOption.courseName);
     const normCourseCode = normalizeClassName(targetOption.courseCode);
 
-    // 1. Verify Course / Department Match
-    const isCourseMatch = 
-      normStudentDept.includes(normCourseCode) ||
-      normStudentDept.includes(normCourseName) ||
-      normCourseName.includes(normStudentDept) ||
-      normStudentClass.includes(normCourseCode) ||
-      normStudentClass.includes(normCourseName) ||
-      normCourseName.includes(normStudentClass);
+    // 1. Verify Course / Department Match using exact normalized keys (no loose substring collisions)
+    const targetCourseKey = normalizeAcademicCourseKey(targetOption.courseName);
+    const stuDeptKey = normalizeAcademicCourseKey(studentDept);
+    const stuClassCourseKey = normalizeAcademicCourseKey(studentClass);
+    const isCourseMatch =
+      (Boolean(targetCourseKey) && (stuDeptKey === targetCourseKey || stuClassCourseKey === targetCourseKey)) ||
+      (Boolean(normCourseCode) && (normStudentDept === normCourseCode || normStudentClass === normCourseCode));
 
     if (!isCourseMatch) {
       return false;
@@ -231,9 +283,39 @@ export function matchesStudentClass(
     return targetOption.yearNumber === 1 && targetOption.semesterNumber === 1;
   }
 
-  // Fallback if targetOption could not be resolved in catalog
+  // Dynamic fallback when class string is not in static OFFICIAL_COURSES (e.g. Admin-created departments)
   const targetStr = typeof classOption === 'string' ? classOption : classOption.displayName;
-  return studentClass === targetStr;
+  if (studentClass === targetStr) return true;
+
+  const baseCourseKey = normalizeAcademicCourseKey(targetStr);
+  const stuDeptKey = normalizeAcademicCourseKey(studentDept);
+  const stuClassKey = normalizeAcademicCourseKey(studentClass);
+  const normStuClass = normalizeClassName(studentClass);
+
+  const courseMatches =
+    Boolean(baseCourseKey) &&
+    (stuDeptKey === baseCourseKey || stuClassKey === baseCourseKey);
+
+  if (!courseMatches) return false;
+
+  const targetSemMatch = targetStr.match(/sem(?:ester)?\s*(\d+)/i);
+  if (targetSemMatch) {
+    const targetSemNum = parseInt(targetSemMatch[1], 10);
+    const stuSemMatch = normalizeClassName(studentSem).match(/(?:sem(?:ester)?\s*)?(\d+)/i)
+      || normStuClass.match(/sem(?:ester)?\s*(\d+)/i);
+    if (stuSemMatch) {
+      return parseInt(stuSemMatch[1], 10) === targetSemNum;
+    }
+    const stuYrMatch = normalizeClassName(studentYear).match(/(?:year\s*)?(\d+)/i)
+      || normStuClass.match(/(?:year|yr)\s*(\d+)/i);
+    if (stuYrMatch) {
+      const yrNum = parseInt(stuYrMatch[1], 10);
+      return targetSemNum === yrNum * 2 - 1 || targetSemNum === yrNum * 2;
+    }
+    return targetSemNum === 1;
+  }
+
+  return true;
 }
 
 /**

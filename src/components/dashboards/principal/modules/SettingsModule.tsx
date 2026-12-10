@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { storageService } from '@/services/supabase/storage';
+import { ChangePasswordCard } from '@/components/shared/ChangePasswordCard';
 import {
   User,
   Lock,
@@ -243,63 +244,7 @@ export function SettingsModule({ principalProfile }: SettingsModuleProps) {
       </Card>
 
       {/* 3. Password / Credentials Update */}
-      <Card className="border-slate-200 shadow-2xs">
-        <CardHeader className="py-3 px-4 border-b border-slate-100">
-          <CardTitle className="text-sm font-bold text-slate-900 flex items-center space-x-2">
-            <Lock className="w-4 h-4 text-primary" />
-            <span>Security & Portal Password</span>
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Update your personal password for portal access. Requires minimum 6 characters.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4">
-          <form onSubmit={handlePasswordChange} className="space-y-3 max-w-md text-xs">
-            <div className="space-y-1">
-              <Label className="text-slate-700 font-semibold">New Account Password</Label>
-              <Input
-                type="password"
-                required
-                placeholder="Enter new secure password..."
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="h-8 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-slate-700 font-semibold">Confirm New Password</Label>
-              <Input
-                type="password"
-                required
-                placeholder="Re-enter new password..."
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="h-8 text-xs"
-              />
-            </div>
-
-            <Button
-              type="submit"
-              size="sm"
-              disabled={updatingPassword}
-              className="h-8 text-xs font-semibold bg-primary text-primary-foreground mt-1"
-            >
-              {updatingPassword ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  Updating Password...
-                </>
-              ) : (
-                <>
-                  <KeyRound className="w-3.5 h-3.5 mr-1.5" />
-                  Save New Password
-                </>
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      <ChangePasswordCard />
 
       {/* 4. Notification Preferences */}
       <Card className="border-slate-200 shadow-2xs">

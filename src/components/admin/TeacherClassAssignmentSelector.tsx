@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { 
+  buildCourseClassesFromList,
   getAllAcademicClasses, 
   getClassesGroupedByCourse, 
   AcademicClassOption 
 } from '@/config/academicClassRegistry';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,9 +36,20 @@ export function TeacherClassAssignmentSelector({
 }: TeacherClassAssignmentSelectorProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>('all');
+  const { collegeCourses } = useCollegeCourses();
 
-  const courseGroups = useMemo(() => getClassesGroupedByCourse(), []);
-  const allClasses = useMemo(() => getAllAcademicClasses(), []);
+  const courseGroups = useMemo(() => {
+    if (collegeCourses && collegeCourses.length > 0) {
+      return buildCourseClassesFromList(collegeCourses);
+    }
+    return getClassesGroupedByCourse();
+  }, [collegeCourses]);
+  const allClasses = useMemo(() => {
+    if (courseGroups.length > 0) {
+      return courseGroups.flatMap((g) => g.classes);
+    }
+    return getAllAcademicClasses();
+  }, [courseGroups]);
 
   // Filtered course groups based on search and course filter
   const filteredGroups = useMemo(() => {

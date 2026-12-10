@@ -19,7 +19,7 @@ export function AdminLayout() {
 
           <div className="relative z-10 flex flex-col min-h-screen w-full">
             <AdminExecutiveNavbar />
-            <main className="flex-1 w-full max-w-screen-2xl mx-auto p-6 min-w-0">
+            <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 min-w-0">
               <Suspense fallback={<PageLoader />}>
                 <Outlet />
               </Suspense>

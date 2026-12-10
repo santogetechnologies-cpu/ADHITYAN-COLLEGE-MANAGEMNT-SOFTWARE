@@ -5,7 +5,7 @@ import { buildInitialMasterConfigState } from '@/services/superAdminDefaults';
 import { superAdminService } from '@/services/superAdminService';
 import { collegeDataService } from '@/services/collegeDataService';
 import { supabase } from '@/lib/supabase';
-import { setInstitutionName } from '@/lib/institution';
+import { setInstitutionName, refreshInstitutionName } from '@/lib/institution';
 import { useAuth } from './AuthContext';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { permissionEnforcementService } from '@/services/permissionEnforcementService';
@@ -34,10 +34,30 @@ export function CollegeProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = useCallback(async (force = false) => {
-    if (!user) { setIsLoading(false); return; }
     if (!force) setIsLoading(true);
     try {
       collegeDataService.setCollegeContext(INSTITUTION_ID);
+      if (!user) {
+        const [publicName, configRes] = await Promise.all([
+          refreshInstitutionName().catch(() => ''),
+          superAdminService.getMasterConfiguration({ includeDrafts: false, force }).catch(() => null),
+        ]);
+        const resolvedName = (publicName && publicName !== PLACEHOLDER.name ? publicName : '') ||
+          (configRes?.globalSettings?.institutionName || '').trim();
+        if (resolvedName && resolvedName !== PLACEHOLDER.name) {
+          setCurrentCollege((prev) => ({
+            ...prev,
+            name: resolvedName,
+            code: configRes?.globalSettings?.institutionCode || prev.code,
+          }));
+          setInstitutionName(resolvedName);
+        }
+        if (configRes) {
+          setCollegeConfig(configRes);
+        }
+        return;
+      }
+
       const [settingsRes, configRes] = await Promise.all([
         (supabase as any).from('institutional_settings').select('institution_name, institution_code, contact_email, contact_phone, address').limit(1).maybeSingle(),
         superAdminService.getMasterConfiguration({ includeDrafts: false, force }).catch(() => null),
@@ -47,6 +67,12 @@ export function CollegeProvider({ children }: { children: ReactNode }) {
         const name = (data.institution_name || '').trim() || PLACEHOLDER.name;
         setCurrentCollege({ ...PLACEHOLDER, name, code: data.institution_code || PLACEHOLDER.code, contact_email: data.contact_email || '', contact_phone: data.contact_phone || undefined, address: data.address || undefined });
         setInstitutionName(name);
+      } else if (configRes?.globalSettings?.institutionName) {
+        const fallbackConfigName = configRes.globalSettings.institutionName.trim();
+        if (fallbackConfigName) {
+          setCurrentCollege((prev) => ({ ...prev, name: fallbackConfigName, code: configRes.globalSettings.institutionCode || prev.code }));
+          setInstitutionName(fallbackConfigName);
+        }
       }
       if (configRes) {
         setCollegeConfig(configRes);
@@ -62,15 +88,21 @@ export function CollegeProvider({ children }: { children: ReactNode }) {
 
   const handleRemoteSync = useCallback(() => {
     void loadData(true);
+    void refreshInstitutionName();
     void permissionEnforcementService.refreshConfig(true);
   }, [loadData]);
 
   useRealtimeSubscription({ table: 'app_settings', onChange: handleRemoteSync, onReconnect: handleRemoteSync });
+  useRealtimeSubscription({ table: 'institutional_settings', onChange: handleRemoteSync, onReconnect: handleRemoteSync });
 
   useEffect(() => {
     const onPublished = () => handleRemoteSync();
     window.addEventListener('system_config_published', onPublished);
-    return () => window.removeEventListener('system_config_published', onPublished);
+    window.addEventListener('institutional_settings_updated', onPublished);
+    return () => {
+      window.removeEventListener('system_config_published', onPublished);
+      window.removeEventListener('institutional_settings_updated', onPublished);
+    };
   }, [handleRemoteSync]);
 
   const isModuleEnabled = useCallback((moduleId: string): boolean => {

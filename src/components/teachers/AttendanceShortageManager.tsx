@@ -20,6 +20,11 @@ import { Profile, AttendanceShortageWarning } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import {
+  semesterWorkingDaysService,
+  resolveSemesterWorkingDays,
+  calculateWorkingDayAttendance,
+} from '@/services/semesterWorkingDaysService';
 
 interface StudentAttendanceSummary {
   id: string;
@@ -58,25 +63,29 @@ export function AttendanceShortageManager() {
         return;
       }
 
-      // 2. Fetch assigned students, warnings, and attendance records
-      const [assignedStudents, warningList, attendanceRecords] = await Promise.all([
+      // 2. Fetch assigned students, warnings, attendance records, and working days config
+      const [assignedStudents, warningList, attendanceRecords, wdConfig] = await Promise.all([
         db.getStudentsForTeacher(user.id, user.name),
         db.getAttendanceShortageWarnings(),
         db.getStudentAttendance(''),
+        semesterWorkingDaysService.getConfig().catch(() => ({ byCourse: {}, courseLabels: {} })),
       ]);
 
       setWarnings(warningList);
 
-      // 3. Calculate attendance summaries strictly for teacher's assigned students
+      // 3. Calculate day-based attendance summaries strictly for teacher's assigned students
       const summaries: StudentAttendanceSummary[] = assignedStudents.map((s, idx) => {
         const studentRecords = (attendanceRecords || []).filter(r => r.student_id === s.id);
-        const conducted = studentRecords.length;
-        const attended = studentRecords.filter(r => {
-          const st = r.status?.toLowerCase();
-          return st === 'present' || st === 'on_duty' || st === 'leave';
-        }).length;
+        const workingDays = resolveSemesterWorkingDays(
+          wdConfig,
+          s.class_name || s.department,
+          (s as any).current_semester ?? s.class_name
+        );
+        const dayStats = calculateWorkingDayAttendance(studentRecords, workingDays);
+        const conducted = dayStats.denominatorDays;
+        const attended = dayStats.presentDays;
 
-        const pct = conducted > 0 ? Math.round((attended / conducted) * 100) : 100;
+        const pct = conducted > 0 ? dayStats.percentage : 100;
         const status = pct >= 80 ? 'Safe' : pct >= 75 ? 'Borderline' : 'Shortage';
         const hasWarning = warningList.some(w => w.student_id === s.id);
 
@@ -109,6 +118,13 @@ export function AttendanceShortageManager() {
   // Real-time synchronization
   useRealtimeSubscription({ table: 'student_attendance', onChange: loadData, onReconnect: loadData });
   useRealtimeSubscription({ table: 'attendance_shortage_warnings', onChange: loadData, onReconnect: loadData });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadData, onReconnect: loadData });
+
+  useEffect(() => {
+    const onWorkingDaysUpdated = () => { loadData(); };
+    window.addEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+    return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+  }, [loadData]);
   useRealtimeSubscription({ table: 'timetables', onChange: loadData, onReconnect: loadData });
 
   // Dispatch Official Shortage Warning

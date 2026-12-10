@@ -15,22 +15,21 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
-import { getAllAcademicClasses, matchesStudentClass } from '@/config/academicClassRegistry';
+import { matchesStudentClass } from '@/config/academicClassRegistry';
+import { areClassNamesEquivalent, normalizeAcademicCourseKey } from '@/lib/promotionHelpers';
 import {
   Users,
   Search,
-  Plus,
   UserCheck,
   BookOpen,
-  Trash2,
   Loader2,
   GraduationCap,
   Layers,
   X,
   RefreshCw,
+  Eye,
 } from 'lucide-react';
 
 interface TeacherAssignment {
@@ -73,52 +72,12 @@ export default function TeacherAssignments() {
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState(ALL);
   const [allocationFilter, setAllocationFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
-  const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
 
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [departmentsList, setDepartmentsList] = useState<Array<{ id: string; name: string; duration_years?: number }>>([]);
-  const [sectionsList, setSectionsList] = useState<Array<{ department_id: string; name: string; assigned_teacher_name?: string }>>([]);
-  const [deptSubjectsMap, setDeptSubjectsMap] = useState<DepartmentSubjectsMap>({});
-  const [semesterSubjectsMap, setSemesterSubjectsMap] = useState<SemesterSubjectsMap>({});
-
-  // Dialog Form states (Department + Semester + Subject + Employee)
-  const [selectedTeacherId, setSelectedTeacherId] = useState('');
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState('');
-  const [selectedSemester, setSelectedSemester] = useState('Semester 1');
-  const [selectedSubject, setSelectedSubject] = useState('');
-  const [selectedRole, setSelectedRole] = useState<'class_teacher' | 'subject_teacher'>('subject_teacher');
-
-  const selectedDepartmentObj = useMemo(
-    () => departmentsList.find((d) => d.id === selectedDepartmentId) || null,
-    [departmentsList, selectedDepartmentId]
-  );
-
-  const availableSemesters = useMemo(() => {
-    const deptSecs = sectionsList
-      .filter((s) => s.department_id === selectedDepartmentId && /^semester\s*\d+/i.test(s.name || ''))
-      .map((s) => s.name.trim());
-    const duration = Number(selectedDepartmentObj?.duration_years) || 3;
-    const generated = Array.from({ length: duration * 2 }, (_, i) => `Semester ${i + 1}`);
-    return Array.from(new Set([...generated, ...deptSecs])).sort((a, b) => {
-      const na = Number(a.replace(/\D/g, '')) || 0;
-      const nb = Number(b.replace(/\D/g, '')) || 0;
-      return na - nb;
-    });
-  }, [sectionsList, selectedDepartmentId, selectedDepartmentObj]);
-
-  const availableSubjects = useMemo(() => {
-    if (selectedDepartmentId) {
-      const semSubjs = semesterSubjectsMap[selectedDepartmentId]?.[selectedSemester];
-      if (Array.isArray(semSubjs) && semSubjs.length > 0) return semSubjs;
-      const deptSubjs = deptSubjectsMap[selectedDepartmentId];
-      if (Array.isArray(deptSubjs) && deptSubjs.length > 0) return deptSubjs;
-    }
-    return Array.from(new Set(Object.values(deptSubjectsMap).flat())).filter(Boolean);
-  }, [selectedDepartmentId, selectedSemester, semesterSubjectsMap, deptSubjectsMap]);
+  const [departmentsList, setDepartmentsList] = useState<Array<{ id: string; name: string; duration?: number; code?: string }>>([]);
 
   const loadData = useCallback(async () => {
     try {
@@ -127,28 +86,38 @@ export default function TeacherAssignments() {
         db.getAllProfiles(),
         db.getTimetables(),
         db.getStudentsByClass(),
-        supabase.from('departments').select('id, name, duration_years').order('name'),
+        supabase.from('departments').select('id, name, duration, code').order('name'),
         supabase.from('sections').select('department_id, name, assigned_teacher_name'),
         departmentSubjectsService.getAll(),
         departmentSubjectsService.getAllSemesterSubjects(),
         fetchEmployeeDirectory({ roles: ['teacher', 'hod', 'principal'] }).catch(() => []),
       ]);
       const empIdByUserId = new Map(empDirectory.map((e) => [e.id, e.employeeId]));
+      if (deptsRes.error) {
+        console.error('Failed to load departments:', deptsRes.error);
+        toast({
+          title: 'Department Load Error',
+          description: deptsRes.error.message || 'Could not load departments from Supabase.',
+          variant: 'destructive',
+        });
+      }
       const depts = deptsRes.data || [];
       const secs = secsRes.data || [];
       setDepartmentsList(depts);
-      setSectionsList(secs);
-      setDeptSubjectsMap(subjMap);
-      setSemesterSubjectsMap(semSubjMap);
 
       const teacherProfiles = profiles.filter((p) => p.role === 'teacher');
-      const academicClasses = getAllAcademicClasses();
-      const defaultCollegeClasses = academicClasses.map((c) => c.displayName);
-
-      // Gather distinct class names across official catalog, timetables, profiles, and students
+      // Gather distinct class names dynamically from Supabase departments/sections, timetables, profiles, and students
+      const deptSectionClasses = depts.flatMap((d: any) => {
+        const deptSecs = secs
+          .filter((s: any) => s.department_id === d.id)
+          .map((s: any) => `${d.name} (${s.name})`);
+        if (deptSecs.length > 0) return deptSecs;
+        const duration = Number(d.duration) || 3;
+        return Array.from({ length: duration * 2 }, (_, i) => `${d.name} (Semester ${i + 1})`);
+      });
       const allClassNames = Array.from(
         new Set([
-          ...defaultCollegeClasses,
+          ...deptSectionClasses,
           ...timetables.map((t) => t.class_name).filter(Boolean),
           ...teacherProfiles
             .flatMap((tp) =>
@@ -166,65 +135,45 @@ export default function TeacherAssignments() {
       const teacherModels: Teacher[] = teacherProfiles.map((tp) => {
         const slots = timetables.filter(
           (t) =>
-            (t.teacher_name && t.teacher_name.toLowerCase() === tp.name.toLowerCase()) ||
-            t.teacher_id === tp.id
+            t.teacher_id === tp.id ||
+            (!t.teacher_id && t.teacher_name && t.teacher_name.toLowerCase() === tp.name.toLowerCase())
         );
-
-        const profileClasses: string[] = Array.isArray(tp.preferences?.assigned_classes)
-          ? tp.preferences.assigned_classes
-          : tp.class_name
-            ? tp.class_name.split(',').map((s: string) => s.trim()).filter(Boolean)
-            : [];
 
         const classTeacherOf: string[] = Array.isArray(tp.preferences?.class_teacher_of)
           ? tp.preferences.class_teacher_of
           : [];
 
-        const slotClasses = slots.map((s) => s.class_name).filter(Boolean);
-        const distinctClasses = Array.from(new Set([...profileClasses, ...slotClasses]));
-
+        const slotClasses = Array.from(new Set(slots.map((s) => s.class_name).filter(Boolean)));
         const assignedClasses: TeacherAssignment[] = [];
-        distinctClasses.forEach((cName, idx) => {
-          const matchingSlots = slots.filter((s) => s.class_name === cName);
+        slotClasses.forEach((cName, idx) => {
+          const matchingSlots = slots.filter((s) => areClassNamesEquivalent(s.class_name, cName));
           const stuCount = students.filter((s) => matchesStudentClass(cName, s)).length;
-          const isLead = classTeacherOf.includes(cName);
-          if (matchingSlots.length > 0) {
-            const seenSubj = new Set<string>();
-            matchingSlots.forEach((slot, sIdx) => {
-              const subj = slot.subject || tp.department || 'Paramedical Sciences';
-              if (seenSubj.has(subj)) return;
-              seenSubj.add(subj);
-              assignedClasses.push({
-                classId: `cls-${tp.id}-${idx}-${sIdx}`,
-                className: cName,
-                subject: subj,
-                role: isLead || (classTeacherOf.length === 0 && idx === 0 && sIdx === 0) ? 'class_teacher' : 'subject_teacher',
-                students: stuCount,
-              });
-            });
-          } else {
+          const isLead = classTeacherOf.some(
+            (ct) =>
+              areClassNamesEquivalent(ct, cName) ||
+              normalizeAcademicCourseKey(ct) === normalizeAcademicCourseKey(cName)
+          );
+          const seenSubj = new Set<string>();
+          matchingSlots.forEach((slot, sIdx) => {
+            const subj = (slot.subject || '').trim();
+            if (!subj || seenSubj.has(subj)) return;
+            seenSubj.add(subj);
             assignedClasses.push({
-              classId: `cls-${tp.id}-${idx}`,
+              classId: `cls-${tp.id}-${idx}-${sIdx}`,
               className: cName,
-              subject: tp.department || 'Core Paramedical Curriculum',
-              role: isLead || (classTeacherOf.length === 0 && idx === 0) ? 'class_teacher' : 'subject_teacher',
+              subject: subj,
+              role: isLead ? 'class_teacher' : 'subject_teacher',
               students: stuCount,
             });
-          }
+          });
         });
 
-        const matchedDept = depts.find(
-          (d: any) => tp.department && d.name.toLowerCase() === tp.department.toLowerCase()
-        );
         const distinctSubjects = Array.from(
-          new Set([
-            ...slots.map((s) => s.subject).filter(Boolean),
-            ...((matchedDept?.id && subjMap[matchedDept.id]) || []),
-          ])
-        ).filter(Boolean) as string[];
+          new Set(slots.map((s) => s.subject).filter(Boolean))
+        ) as string[];
 
         const totalUniqueStudents = students.filter((s) =>
-          distinctClasses.some((cName) => matchesStudentClass(cName, s))
+          slotClasses.some((cName) => matchesStudentClass(cName, s))
         ).length;
 
         return {
@@ -240,45 +189,33 @@ export default function TeacherAssignments() {
       });
 
       const classModels: ClassItem[] = allClassNames.map((cName, idx) => {
-        const cSlots = timetables.filter((t) => t.class_name === cName);
+        const cSlots = timetables.filter((t) => areClassNamesEquivalent(t.class_name, cName));
         const stuCount = students.filter((s) => matchesStudentClass(cName, s)).length;
 
-        const assignedTeachers = teacherProfiles.filter((tp) => {
-          const pClasses = Array.isArray(tp.preferences?.assigned_classes)
-            ? tp.preferences.assigned_classes
-            : tp.class_name
-              ? [tp.class_name]
-              : [];
-          return (
-            pClasses.some((pc) => pc === cName || matchesStudentClass(cName, { class_name: pc })) ||
-            cSlots.some(
-              (s) =>
-                s.teacher_id === tp.id ||
-                (s.teacher_name && s.teacher_name.toLowerCase() === tp.name.toLowerCase())
-            )
-          );
-        });
-
-        const matchedSec = secs.find((sec: any) => {
-          const d = depts.find((dd: any) => dd.id === sec.department_id);
-          return d && `${d.name} (${sec.name})`.toLowerCase() === cName.toLowerCase();
-        });
+        const cCourseKey = normalizeAcademicCourseKey(cName);
+        const matchedDept = depts.find((dd: any) => normalizeAcademicCourseKey(dd.name) === cCourseKey);
+        const courseSections = matchedDept
+          ? secs.filter((sec: any) => sec.department_id === matchedDept.id && Boolean(sec.assigned_teacher_name))
+          : [];
+        const matchedSec = courseSections[0];
         const classTeacherFromPrefs = teacherProfiles.find(
           (tp) =>
             Array.isArray(tp.preferences?.class_teacher_of) &&
-            tp.preferences.class_teacher_of.includes(cName)
+            tp.preferences.class_teacher_of.some(
+              (ct: string) =>
+                areClassNamesEquivalent(ct, cName) ||
+                normalizeAcademicCourseKey(ct) === cCourseKey
+            )
         );
         const leadTeacher =
           matchedSec?.assigned_teacher_name ||
           classTeacherFromPrefs?.name ||
-          cSlots[0]?.teacher_name ||
-          assignedTeachers[0]?.name ||
           'Unassigned';
 
         const distinctSubjectNames = Array.from(new Set(cSlots.map((s) => s.subject).filter(Boolean)));
-        let subjects: ClassSubjectAllocation[] = distinctSubjectNames.map((sub) => {
+        const subjects: ClassSubjectAllocation[] = distinctSubjectNames.map((sub) => {
           const slot = cSlots.find((s) => s.subject === sub);
-          const tName = slot?.teacher_name || leadTeacher;
+          const tName = slot?.teacher_name || 'Unassigned';
           const tObj = teacherProfiles.find(
             (tp) => tp.id === slot?.teacher_id || tp.name.toLowerCase() === String(tName).toLowerCase()
           );
@@ -288,16 +225,6 @@ export default function TeacherAssignments() {
             teacherId: tObj?.id,
           };
         });
-
-        if (subjects.length === 0 && assignedTeachers.length > 0) {
-          subjects = [
-            {
-              subject: 'Core Paramedical Curriculum',
-              teacher: leadTeacher !== 'Unassigned' ? leadTeacher : assignedTeachers[0]?.name,
-              teacherId: assignedTeachers[0]?.id,
-            },
-          ];
-        }
 
         return {
           id: `class-${idx}`,
@@ -310,8 +237,6 @@ export default function TeacherAssignments() {
 
       setTeachers(teacherModels);
       setClasses(classModels);
-      setSelectedTeacherId((prev) => prev || teacherModels[0]?.id || '');
-      setSelectedDepartmentId((prev) => prev || depts[0]?.id || '');
     } catch (err) {
       console.warn('Teacher assignments load warning:', err);
     } finally {
@@ -321,6 +246,15 @@ export default function TeacherAssignments() {
 
   useEffect(() => {
     void loadData();
+    const handleSync = () => {
+      void loadData();
+    };
+    window.addEventListener('department_subjects_updated', handleSync);
+    window.addEventListener('college_data_updated', handleSync);
+    return () => {
+      window.removeEventListener('department_subjects_updated', handleSync);
+      window.removeEventListener('college_data_updated', handleSync);
+    };
   }, [loadData]);
 
   useRealtimeSubscription({ table: 'profiles', onChange: loadData, onReconnect: loadData });
@@ -390,88 +324,6 @@ export default function TeacherAssignments() {
     return (name || 'FM').slice(0, 2).toUpperCase();
   };
 
-  const openAssignModal = (opts?: { teacherId?: string; className?: string; role?: 'class_teacher' | 'subject_teacher' }) => {
-    if (opts?.teacherId) setSelectedTeacherId(opts.teacherId);
-    if (opts?.className) {
-      const semMatch = opts.className.match(/(Semester\s*\d+)/i);
-      if (semMatch) setSelectedSemester(semMatch[1].replace(/\s+/, ' '));
-      const matchedDept = departmentsList.find(
-        (d) =>
-          opts.className!.toLowerCase().includes(d.name.toLowerCase()) ||
-          d.name.toLowerCase().includes(opts.className!.toLowerCase())
-      );
-      if (matchedDept) setSelectedDepartmentId(matchedDept.id);
-    }
-    if (opts?.role) setSelectedRole(opts.role);
-    setSelectedSubject('');
-    setIsAssignDialogOpen(true);
-  };
-
-  const handleAssignTeacher = async () => {
-    if (!selectedTeacherId || !selectedDepartmentObj || !selectedSemester || !selectedSubject) {
-      toast({
-        title: 'Validation Error',
-        description: 'Please select a faculty member, department, semester, and subject.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    const teacher = teachers.find((t) => t.id === selectedTeacherId);
-    if (!teacher) return;
-
-    const targetClassLabel = `${selectedDepartmentObj.name} (${selectedSemester})`;
-
-    setIsSubmitting(true);
-    try {
-      const ok = await db.assignClassToTeacher(
-        selectedTeacherId,
-        targetClassLabel,
-        selectedSubject,
-        selectedRole
-      );
-
-      if (!ok) {
-        throw new Error('Failed to persist teacher assignment to database.');
-      }
-
-      toast({
-        title: 'Teacher Assigned',
-        description: `${teacher.name} (${teacher.employeeId}) assigned to ${selectedSubject} for ${targetClassLabel}.`,
-      });
-
-      setIsAssignDialogOpen(false);
-      await loadData();
-    } catch (err: any) {
-      toast({
-        title: 'Assignment Failed',
-        description: err.message || 'Failed to persist teacher assignment to database.',
-        variant: 'destructive',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleRemoveAssignment = async (teacherId: string, className: string, subject: string) => {
-    try {
-      const ok = await db.unassignClassFromTeacher(teacherId, className, subject);
-      toast({
-        title: ok ? 'Assignment Removed' : 'Update Notice',
-        description: ok
-          ? `Removed ${subject} (${className}) assignment.`
-          : 'Assignment removal processed.',
-      });
-      await loadData();
-    } catch (err: any) {
-      toast({
-        title: 'Notice',
-        description: err.message || 'Assignment updated.',
-      });
-      await loadData();
-    }
-  };
-
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Page Header */}
@@ -485,12 +337,16 @@ export default function TeacherAssignments() {
               Teacher &amp; Subject Allocations
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Manage faculty class assignments, subject coverage, and class teacher designations across cohorts.
+              View-only overview of subject-teacher allocations synced from Class Timetable Management.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Badge variant="outline" className="h-9 px-3 rounded-xl text-xs bg-slate-50 border-slate-200 text-slate-700 font-semibold gap-1.5">
+            <Eye className="w-3.5 h-3.5 text-blue-600" />
+            View Only (Timetable Synced)
+          </Badge>
           <Button
             variant="outline"
             size="sm"
@@ -500,14 +356,6 @@ export default function TeacherAssignments() {
           >
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => openAssignModal()}
-            className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-9 px-4 text-xs font-semibold"
-          >
-            <Plus className="w-4 h-4 mr-1.5" />
-            New Assignment
           </Button>
         </div>
       </div>
@@ -674,14 +522,6 @@ export default function TeacherAssignments() {
                         <Badge variant="secondary" className="bg-blue-50 text-blue-700 border border-blue-100 font-semibold text-[11px]">
                           {teacher.totalStudents} Students
                         </Badge>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2.5 text-xs rounded-lg"
-                          onClick={() => openAssignModal({ teacherId: teacher.id })}
-                        >
-                          <Plus className="w-3 h-3 mr-1" /> Assign
-                        </Button>
                       </div>
                     </div>
 
@@ -705,7 +545,7 @@ export default function TeacherAssignments() {
                     {teacher.classes.length === 0 ? (
                       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-xs text-slate-400">
                         <BookOpen className="w-5 h-5 mb-2 text-slate-300" />
-                        <span>No classes assigned yet. Click Assign above to allocate a cohort.</span>
+                        <span>No timetable subject allocations yet. Assign subjects in Class Timetable Management.</span>
                       </div>
                     ) : (
                       <div className="overflow-x-auto">
@@ -714,8 +554,7 @@ export default function TeacherAssignments() {
                             <TableRow className="bg-slate-50/70 hover:bg-slate-50/70">
                               <TableHead className="text-[11px] font-semibold text-slate-600 pl-4">Department &amp; Semester</TableHead>
                               <TableHead className="text-[11px] font-semibold text-slate-600">Subject</TableHead>
-                              <TableHead className="text-[11px] font-semibold text-slate-600">Role</TableHead>
-                              <TableHead className="text-[11px] font-semibold text-slate-600 text-right pr-4 w-16">Action</TableHead>
+                              <TableHead className="text-[11px] font-semibold text-slate-600 pr-4">Role</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -727,7 +566,7 @@ export default function TeacherAssignments() {
                                 <TableCell className="text-xs text-slate-600 align-middle">
                                   {cls.subject}
                                 </TableCell>
-                                <TableCell className="align-middle">
+                                <TableCell className="align-middle pr-4">
                                   <Badge
                                     variant={cls.role === 'class_teacher' ? 'default' : 'secondary'}
                                     className={`text-[10px] font-semibold whitespace-nowrap ${
@@ -736,19 +575,8 @@ export default function TeacherAssignments() {
                                         : 'bg-slate-100 text-slate-700'
                                     }`}
                                   >
-                                    {cls.role === 'class_teacher' ? 'Class Teacher' : 'Subject'}
+                                    {cls.role === 'class_teacher' ? 'Class Teacher + Subject' : 'Subject Teacher'}
                                   </Badge>
-                                </TableCell>
-                                <TableCell className="text-right pr-4 align-middle">
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                                    onClick={() => handleRemoveAssignment(teacher.id, cls.className, cls.subject)}
-                                    title="Remove assignment"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </Button>
                                 </TableCell>
                               </TableRow>
                             ))}
@@ -784,12 +612,11 @@ export default function TeacherAssignments() {
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
-                      <TableHead className="text-xs font-semibold text-slate-700 pl-5 w-[24%]">Department &amp; Semester</TableHead>
-                      <TableHead className="text-xs font-semibold text-slate-700 w-[18%]">Class Teacher</TableHead>
+                      <TableHead className="text-xs font-semibold text-slate-700 pl-5 w-[26%]">Department &amp; Semester</TableHead>
+                      <TableHead className="text-xs font-semibold text-slate-700 w-[20%]">Class Teacher</TableHead>
                       <TableHead className="text-xs font-semibold text-slate-700 text-center w-[10%]">Students</TableHead>
-                      <TableHead className="text-xs font-semibold text-slate-700 w-[30%]">Subject Allocations</TableHead>
-                      <TableHead className="text-xs font-semibold text-slate-700 w-[10%]">Coverage</TableHead>
-                      <TableHead className="text-xs font-semibold text-slate-700 text-right pr-5 w-[8%]">Action</TableHead>
+                      <TableHead className="text-xs font-semibold text-slate-700 w-[34%]">Subject Allocations (Timetable)</TableHead>
+                      <TableHead className="text-xs font-semibold text-slate-700 pr-5 w-[10%]">Coverage</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -833,22 +660,12 @@ export default function TeacherAssignments() {
                                         {sub.teacher || 'Unassigned'}
                                       </span>
                                     </div>
-                                    {sub.teacherId && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveAssignment(sub.teacherId!, cls.name, sub.subject)}
-                                        className="text-slate-400 hover:text-rose-600 shrink-0"
-                                        title="Unassign subject"
-                                      >
-                                        <X className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
                                   </div>
                                 ))}
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="align-top py-3.5">
+                          <TableCell className="align-top py-3.5 pr-5">
                             <Badge
                               variant={isCovered ? 'default' : 'destructive'}
                               className={`text-[11px] font-semibold ${
@@ -857,16 +674,6 @@ export default function TeacherAssignments() {
                             >
                               {isCovered ? 'Assigned' : 'Needs Teacher'}
                             </Badge>
-                          </TableCell>
-                          <TableCell className="text-right pr-5 align-top py-3.5">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-8 text-xs rounded-lg"
-                              onClick={() => openAssignModal({ className: cls.name })}
-                            >
-                              <Plus className="w-3.5 h-3.5 mr-1" /> Assign
-                            </Button>
                           </TableCell>
                         </TableRow>
                       );
@@ -911,14 +718,6 @@ export default function TeacherAssignments() {
                         >
                           {isCovered ? 'Assigned' : 'Needs Teacher'}
                         </Badge>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 text-xs rounded-lg"
-                          onClick={() => openAssignModal({ className: cls.name })}
-                        >
-                          <Plus className="w-3.5 h-3.5 mr-1" /> Assign Teacher
-                        </Button>
                       </div>
                     </div>
                   );
@@ -928,125 +727,6 @@ export default function TeacherAssignments() {
           )}
         </TabsContent>
       </Tabs>
-
-      {/* Assign Teacher Dialog */}
-      <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
-        <DialogContent className="max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Assign Teacher &amp; Subject</DialogTitle>
-            <DialogDescription className="text-xs">
-              Select a faculty member (by Employee ID), Department, Semester, and Subject from Supabase.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 pt-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="teacher" className="text-xs font-semibold text-slate-700">Faculty (Employee ID)</Label>
-              <Select value={selectedTeacherId} onValueChange={setSelectedTeacherId}>
-                <SelectTrigger className="h-10 rounded-xl">
-                  <SelectValue placeholder="Choose faculty member" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teachers.map((teacher) => (
-                    <SelectItem key={teacher.id} value={teacher.id}>
-                      {formatEmployeeLabel(teacher.employeeId, teacher.name, teacher.email)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="department" className="text-xs font-semibold text-slate-700">Department</Label>
-                <Select
-                  value={selectedDepartmentId}
-                  onValueChange={(val) => {
-                    setSelectedDepartmentId(val);
-                    setSelectedSubject('');
-                  }}
-                >
-                  <SelectTrigger className="h-10 rounded-xl">
-                    <SelectValue placeholder="Choose department" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64 overflow-y-auto">
-                    {departmentsList.map((dept) => (
-                      <SelectItem key={dept.id} value={dept.id}>
-                        {dept.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="semester" className="text-xs font-semibold text-slate-700">Semester</Label>
-                <Select
-                  value={selectedSemester}
-                  onValueChange={(val) => {
-                    setSelectedSemester(val);
-                    setSelectedSubject('');
-                  }}
-                >
-                  <SelectTrigger className="h-10 rounded-xl">
-                    <SelectValue placeholder="Choose semester" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64 overflow-y-auto">
-                    {availableSemesters.map((sem) => (
-                      <SelectItem key={sem} value={sem}>
-                        {sem}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="subject" className="text-xs font-semibold text-slate-700">Subject</Label>
-              <Select value={selectedSubject} onValueChange={setSelectedSubject}>
-                <SelectTrigger className="h-10 rounded-xl">
-                  <SelectValue placeholder={availableSubjects.length ? 'Choose subject' : 'No subjects configured for this semester'} />
-                </SelectTrigger>
-                <SelectContent className="max-h-64 overflow-y-auto">
-                  {availableSubjects.map((subject) => (
-                    <SelectItem key={subject} value={subject}>
-                      {subject}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="role" className="text-xs font-semibold text-slate-700">Role</Label>
-              <Select value={selectedRole} onValueChange={(val: any) => setSelectedRole(val)}>
-                <SelectTrigger className="h-10 rounded-xl">
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="class_teacher">Class Teacher</SelectItem>
-                  <SelectItem value="subject_teacher">Subject Teacher</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <Button
-              onClick={handleAssignTeacher}
-              className="w-full h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Assigning...
-                </>
-              ) : (
-                'Assign Teacher'
-              )}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

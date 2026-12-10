@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BookOpen, Calendar, Loader2, Search, Sparkles, UserCheck, FileText, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
+import { departmentSubjectsService } from '@/services/departmentSubjectsService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { matchesStudentTeachingUpdate } from '@/lib/teachingUpdateMatching';
 import type { DailyTeachingUpdate } from '@/types/database.types';
@@ -16,6 +17,22 @@ export function StudentDailyUpdatesTab() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [courseSubjects, setCourseSubjects] = useState<string[]>([]);
+
+  const loadCourseSubjects = useCallback(async () => {
+    const target = user?.class_name || user?.department;
+    if (!target) {
+      setCourseSubjects([]);
+      return;
+    }
+    const sem = (user as any)?.current_semester ? `Semester ${(user as any).current_semester}` : undefined;
+    try {
+      const list = await departmentSubjectsService.getSubjectsForCourse(target, sem);
+      setCourseSubjects(list);
+    } catch {
+      setCourseSubjects([]);
+    }
+  }, [user?.class_name, user?.department, (user as any)?.current_semester]);
 
   const loadUpdates = useCallback(async () => {
     try {
@@ -39,7 +56,17 @@ export function StudentDailyUpdatesTab() {
 
   useEffect(() => {
     void loadUpdates();
-  }, [loadUpdates]);
+    void loadCourseSubjects();
+    const handleSubjSync = () => { void loadCourseSubjects(); };
+    window.addEventListener('department_subjects_updated', handleSubjSync);
+    return () => window.removeEventListener('department_subjects_updated', handleSubjSync);
+  }, [loadUpdates, loadCourseSubjects]);
+
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: loadCourseSubjects,
+    onReconnect: loadCourseSubjects,
+  });
 
   useRealtimeSubscription({
     table: 'daily_teaching_updates',
@@ -48,8 +75,13 @@ export function StudentDailyUpdatesTab() {
   });
 
   const subjects = useMemo(() => {
-    return Array.from(new Set(updates.map((u) => u.subject).filter(Boolean))).sort();
-  }, [updates]);
+    return Array.from(
+      new Set([
+        ...courseSubjects,
+        ...updates.map((u) => u.subject),
+      ].filter(Boolean))
+    ).sort();
+  }, [courseSubjects, updates]);
 
   const filteredUpdates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

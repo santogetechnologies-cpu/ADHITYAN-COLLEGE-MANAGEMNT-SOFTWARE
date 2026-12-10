@@ -234,6 +234,21 @@ export const examService = {
         if (error) throw error;
         if (!data?.success) throw rpcFailure(data, 'Marks were not saved.');
         saved += data.saved;
+
+        // If this exam's results are already published, ensure newly added/updated rows are also published
+        try {
+          const { data: examRow } = await supabase
+            .from('exams')
+            .select('results_published, status')
+            .eq('id', examId)
+            .maybeSingle();
+          if (examRow && ((examRow as any).results_published === true || (examRow as any).status === 'Results Published')) {
+            await (supabase as any).rpc('exam_publish_results', { p_exam_id: examId, p_publish: true, p_reason: null });
+          }
+        } catch { }
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('exam-results-updated'));
       }
       return { saved };
     } catch (error: any) {
@@ -248,6 +263,9 @@ export const examService = {
       const { data, error } = await (supabase as any).rpc('exam_publish_results', { p_exam_id: examId, p_publish: isPublished, p_reason: reason ?? null });
       if (error) throw error;
       if (!data?.success) throw rpcFailure(data, `Failed to ${isPublished ? 'publish' : 'withdraw'} results`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('exam-results-updated'));
+      }
     } catch (error: any) {
       if (error?.code && !error?.details) throw error;
       throw handleSupabaseError(error, `Failed to ${isPublished ? 'publish' : 'withdraw'} examination results`);

@@ -3,6 +3,7 @@ import { UserRole } from '@/context/AuthContext';
 import { handleSupabaseError } from './api/errors';
 import { parentLinkingService } from './parentLinkingService';
 import { apiUrl } from '@/lib/apiBase';
+import { extractSemesterNumber } from '@/lib/promotionHelpers';
 
 export interface AdminManagedUser {
   id: string;
@@ -14,6 +15,7 @@ export interface AdminManagedUser {
   login_id?: string;
   department?: string;
   class_name?: string;
+  current_semester?: number;
   phone?: string;
   status: 'active' | 'inactive';
   created_at?: string;
@@ -27,6 +29,8 @@ export interface CreateUserData {
   password: string;
   name: string;
   role: UserRole;
+  login_id?: string;
+  employee_id?: string;
   student_id?: string;
   department?: string;
   class_name?: string;
@@ -37,6 +41,8 @@ export interface CreateUserData {
 export interface UpdateUserData {
   name?: string;
   role?: UserRole;
+  login_id?: string;
+  employee_id?: string;
   department?: string;
   class_name?: string;
   phone?: string;
@@ -58,18 +64,47 @@ export const adminUserService = {
 
       if (searchTerm && searchTerm.trim()) {
         const term = `%${searchTerm.trim()}%`;
-        query = query.or(`name.ilike.${term},email.ilike.${term},student_id.ilike.${term},roll_number.ilike.${term}`);
+        query = query.or(`name.ilike.${term},email.ilike.${term},login_id.ilike.${term},student_id.ilike.${term},roll_number.ilike.${term}`);
       }
 
       const { data, error } = await query;
       if (error) throw error;
 
+      // Overlay canonical current_semester & class_name from students table for student records
+      const studentByUid = new Map<string, any>();
+      const studentByEmail = new Map<string, any>();
+      if (!roleFilter || roleFilter === 'all' || roleFilter === 'student') {
+        const { data: stuRows } = await supabase
+          .from('students')
+          .select('user_id, email, current_semester, class_name, department');
+        (stuRows || []).forEach((st: any) => {
+          if (st.user_id) studentByUid.set(st.user_id, st);
+          if (st.email) studentByEmail.set(String(st.email).toLowerCase(), st);
+        });
+      }
+
       return (data || []).map((p: any) => {
+        const stuMatch =
+          p.role === 'student'
+            ? studentByUid.get(p.id) || (p.email ? studentByEmail.get(String(p.email).toLowerCase()) : undefined)
+            : undefined;
+        const resolvedClassName = stuMatch?.class_name || p.class_name || undefined;
+        const resolvedDepartment = stuMatch?.department || p.department || undefined;
+        const resolvedSemester =
+          p.role === 'student'
+            ? Number(
+                stuMatch?.current_semester ??
+                  p.preferences?.current_semester ??
+                  p.preferences?.semester ??
+                  extractSemesterNumber(resolvedClassName, 1)
+              ) || 1
+            : undefined;
+
         let assignedClasses: string[] = [];
         if (Array.isArray(p.preferences?.assigned_classes)) {
           assignedClasses = p.preferences.assigned_classes;
-        } else if (p.class_name) {
-          assignedClasses = p.class_name.split(',').map((s: string) => s.trim()).filter(Boolean);
+        } else if (resolvedClassName) {
+          assignedClasses = resolvedClassName.split(',').map((s: string) => s.trim()).filter(Boolean);
         }
 
         return {
@@ -80,8 +115,9 @@ export const adminUserService = {
           student_id: p.student_id || p.roll_number || undefined,
           roll_number: p.roll_number || undefined,
           login_id: p.login_id || p.preferences?.login_id || undefined,
-          department: p.department || undefined,
-          class_name: p.class_name || undefined,
+          department: resolvedDepartment,
+          class_name: resolvedClassName,
+          current_semester: resolvedSemester,
           phone: p.phone || undefined,
           status: (p.status === 'inactive' || p.preferences?.status === 'inactive' ? 'inactive' : 'active') as 'active' | 'inactive',
           created_at: p.created_at,
@@ -395,6 +431,57 @@ export const adminUserService = {
   },
 
   /**
+   * Fetches and validates an approved Admission / Student record by exact Student ID.
+   */
+  async lookupApprovedStudentById(studentId: string): Promise<{
+    student_id: string;
+    name: string;
+    phone: string;
+    email: string;
+    department: string;
+    course: string;
+    academic_year: string;
+    current_semester: number;
+    class_name: string;
+    admission_status: string;
+    admission_id: string | null;
+    student_record_id: string | null;
+  }> {
+    const cleanId = studentId.trim();
+    if (!cleanId) throw new Error('Enter a Student ID to fetch admission details.');
+
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+
+    if (typeof window === 'undefined') {
+      const { handleAdminUserOperation } = await import('../server/adminBackend');
+      const res = await handleAdminUserOperation(token || 'mock-test-role:admin:ed0ef274-5dd5-4775-accb-97119899cc00', {
+        action: 'lookup_approved_student_by_id',
+        student_id: cleanId,
+      });
+      if (res.status !== 200 || !res.body?.success) {
+        throw new Error(res.body?.error || 'Admission record lookup failed.');
+      }
+      return res.body.student;
+    }
+
+    if (!token) throw new Error('Administrative session required.');
+    const res = await fetch(apiUrl('/api/admin/users'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ action: 'lookup_approved_student_by_id', student_id: cleanId }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Admission record lookup failed.');
+    }
+    return json.student;
+  },
+
+  /**
    * Retrieves all approved admissions that have not yet had their student login account provisioned.
    */
   async listUnprovisionedApprovedStudents(): Promise<any[]> {
@@ -429,25 +516,38 @@ export const adminUserService = {
         .select('student_id, roll_number, email')
         .eq('role', 'student');
 
-      const registered = new Set((studentProfiles || []).map(p => (p.student_id || p.roll_number || '').trim().toLowerCase()));
+      const registered = new Set(
+        (studentProfiles || [])
+          .flatMap(p => [p.student_id, p.roll_number])
+          .map(v => String(v || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const registeredEmails = new Set(
+        (studentProfiles || []).map(p => String(p.email || '').trim().toLowerCase()).filter(Boolean)
+      );
       const unprovisioned: any[] = [];
+      const seenIds = new Set<string>();
 
       for (const d of (docs || [])) {
         try {
           const meta = JSON.parse(d.document_url);
-          if ((meta.status === 'Approved' || meta.status === 'Admitted') && !meta.is_provisioned) {
-            const sId = (meta.student_id || meta.studentId || meta.application_no || '').trim();
-            if (sId && !registered.has(sId.toLowerCase())) {
+          if ((meta.status === 'Approved' || meta.status === 'Admitted' || meta.status === 'Offered' || meta.status === 'Enrolled') && !meta.is_provisioned) {
+            const sId = (meta.student_id || meta.studentId || meta.application_no || meta.application_number || '').trim();
+            const sEmail = (meta.email || '').trim().toLowerCase();
+            if (sId && !registered.has(sId.toLowerCase()) && !(sEmail && registeredEmails.has(sEmail))) {
+              const appId = meta.id || d.id;
+              seenIds.add(appId);
+              const dept = (meta.class_applied || meta.class_name || meta.department || 'Paramedical Sciences').trim();
               unprovisioned.push({
-                id: meta.id || d.id,
+                id: appId,
                 student_id: sId,
                 name: meta.applicant_name || meta.name || d.student_name,
                 email: meta.email || '',
                 phone: meta.phone || '',
                 parent_name: meta.parent_name || 'Guardian',
                 parent_phone: meta.parent_phone || '',
-                department: meta.class_applied || meta.class_name || 'Paramedical Sciences',
-                class_name: 'Semester 1',
+                department: dept,
+                class_name: `${dept} (Semester 1)`,
                 status: meta.status,
                 approved_at: meta.reviewed_at || d.updated_at,
                 remarks: meta.remarks || ''
@@ -455,6 +555,35 @@ export const adminUserService = {
             }
           }
         } catch {}
+      }
+
+      const { data: approvedApps } = await supabase
+        .from('admission_applications')
+        .select('*')
+        .in('status', ['Approved', 'Admitted', 'Offered', 'Enrolled'])
+        .order('created_at', { ascending: false });
+
+      for (const app of (approvedApps || [])) {
+        const sId = String(app.application_number || '').trim();
+        const sEmail = String(app.email || '').trim().toLowerCase();
+        if (!sId || seenIds.has(app.id)) continue;
+        if (registered.has(sId.toLowerCase()) || (sEmail && registeredEmails.has(sEmail))) continue;
+        seenIds.add(app.id);
+        const dept = String(app.class_name || 'Paramedical Sciences').trim();
+        unprovisioned.push({
+          id: app.id,
+          student_id: sId,
+          name: app.applicant_name,
+          email: app.email || '',
+          phone: app.phone || '',
+          parent_name: app.parent_name || 'Guardian',
+          parent_phone: app.parent_phone || '',
+          department: dept,
+          class_name: `${dept} (Semester 1)`,
+          status: app.status,
+          approved_at: app.status_updated_at || app.updated_at || app.created_at,
+          remarks: app.remarks || ''
+        });
       }
 
       return unprovisioned;

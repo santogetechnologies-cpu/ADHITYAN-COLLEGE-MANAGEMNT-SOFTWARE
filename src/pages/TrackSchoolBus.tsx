@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label';
 import { db } from '@/services/supabase/database';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { useInstitutionContacts } from '@/hooks/useInstitutionContacts';
+import { formatTelHref, formatMailtoHref } from '@/services/institutionContactService';
 import { TransportVehicle, TransportStop, Profile } from '@/types/database.types';
 import { ROLE_CONFIGS } from '@/config/roles';
 import { InstitutionName } from '@/lib/institution';
@@ -31,6 +33,13 @@ const TrackSchoolBus = () => {
   const [estimatedArrival, setEstimatedArrival] = useState<string>('Calculating...');
   const [busStatus, setBusStatus] = useState<string>('Active');
   const [stopsList, setStopsList] = useState<StopItem[]>([]);
+  const { contacts: instContacts } = useInstitutionContacts();
+  const transportContact =
+    instContacts.otherOffices.find((o) => /transport|bus/i.test(o.officeName) && (o.mobile || o.email)) ||
+    (instContacts.receptionistDesk.mobile || instContacts.receptionistDesk.email ? instContacts.receptionistDesk : null) ||
+    (instContacts.principalOffice.mobile || instContacts.principalOffice.email ? instContacts.principalOffice : null);
+  const transportTelHref = formatTelHref(transportContact?.mobile);
+  const transportMailHref = formatMailtoHref(transportContact?.email);
 
   // Parent & Child Context
   const [linkedChildren, setLinkedChildren] = useState<Profile[]>([]);
@@ -161,8 +170,8 @@ const TrackSchoolBus = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-30">
-        <div className="container mx-auto px-4 py-4">
+      <header className="w-full border-b bg-card/50 backdrop-blur-sm sticky top-0 z-30">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <Button 
@@ -361,22 +370,39 @@ const TrackSchoolBus = () => {
         )}
 
         {/* Emergency Contact */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-medium">Need transport assistance?</h3>
-                <p className="text-sm text-muted-foreground">Contact the campus transportation operations office</p>
+        {transportContact && (transportTelHref || transportMailHref) && (
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-medium">Need transport assistance?</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {transportContact.officeName || 'Campus Office'}
+                    {transportContact.mobile ? ` • ${transportContact.mobile}` : ''}
+                    {transportContact.email ? ` • ${transportContact.email}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {transportTelHref && (
+                    <Button variant="outline" asChild>
+                      <a href={transportTelHref}>
+                        <Phone className="h-4 w-4 mr-2" />
+                        Call Office
+                      </a>
+                    </Button>
+                  )}
+                  {transportMailHref && (
+                    <Button variant="outline" asChild>
+                      <a href={transportMailHref}>
+                        Email Office
+                      </a>
+                    </Button>
+                  )}
+                </div>
               </div>
-              <Button variant="outline" asChild>
-                <a href="tel:+914422200000">
-                  <Phone className="h-4 w-4 mr-2" />
-                  Call Office
-                </a>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
       </main>
     </div>
   );

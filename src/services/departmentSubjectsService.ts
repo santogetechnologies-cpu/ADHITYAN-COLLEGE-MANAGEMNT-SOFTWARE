@@ -10,9 +10,69 @@ export type SemesterSubjectsMap = Record<string, Record<string, string[]>>;
 const normalizeSem = (sem?: string) => {
   const raw = (sem || '').trim();
   if (!raw) return '';
-  const m = raw.match(/\d+/);
-  return m ? `Semester ${m[0]}` : raw;
+  const m = raw.match(/(?:sem(?:ester)?\s*)(\d+)/i) || raw.match(/(\d+)/);
+  return m ? `Semester ${m[1]}` : raw;
 };
+
+const extractSemFromClassString = (input?: string) => {
+  if (!input) return '';
+  const m = input.match(/sem(?:ester)?\s*(\d+)/i);
+  return m ? `Semester ${m[1]}` : '';
+};
+
+const normalizeText = (val?: string) =>
+  (val || '')
+    .toLowerCase()
+    .replace(/[()[\]\-_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const stripCohortSuffix = (val?: string) =>
+  (val || '')
+    .replace(/\s*-\s*year\s*\d+.*$/i, '')
+    .replace(/\s*\(\s*semester\s*\d+\s*\).*$/i, '')
+    .replace(/\s*\(\s*section\s*[^)]+\s*\).*$/i, '')
+    .trim();
+
+const dedupeCaseInsensitive = (items: string[]): string[] => {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+};
+
+function findMatchedDepartment(
+  depts: Array<{ id: string; name: string; code?: string }>,
+  courseOrDeptName?: string
+) {
+  const raw = (courseOrDeptName || '').trim();
+  if (!raw) return undefined;
+  const baseCourse = stripCohortSuffix(raw);
+  const target = raw.toLowerCase();
+  const normTarget = normalizeText(baseCourse || raw);
+
+  return depts.find((d) => {
+    const dName = (d.name || '').trim();
+    const dCode = (d.code || '').trim();
+    const normDName = normalizeText(dName);
+    const normDCode = normalizeText(dCode);
+    return (
+      d.id === raw ||
+      dName.toLowerCase() === target ||
+      dName.toLowerCase() === baseCourse.toLowerCase() ||
+      (dCode && dCode.toLowerCase() === target) ||
+      (normDName && normTarget && (normTarget === normDName || normTarget.includes(normDName) || normDName.includes(normTarget))) ||
+      (normDCode && normTarget && (normTarget === normDCode || normTarget.includes(normDCode)))
+    );
+  });
+}
 
 export const departmentSubjectsService = {
   async getAll(): Promise<DepartmentSubjectsMap> {
@@ -26,7 +86,7 @@ export const departmentSubjectsService = {
       const out: DepartmentSubjectsMap = {};
       for (const [k, v] of Object.entries(data.value as Record<string, unknown>)) {
         if (Array.isArray(v)) {
-          out[k] = v.map((s) => String(s).trim()).filter(Boolean);
+          out[k] = dedupeCaseInsensitive(v.map((s) => String(s)));
         }
       }
       return out;
@@ -38,7 +98,7 @@ export const departmentSubjectsService = {
   async saveAll(map: DepartmentSubjectsMap): Promise<void> {
     const clean: DepartmentSubjectsMap = {};
     for (const [k, list] of Object.entries(map)) {
-      clean[k] = Array.from(new Set(list.map((s) => s.trim()).filter(Boolean)));
+      clean[k] = dedupeCaseInsensitive(list);
     }
     const { error } = await sb.rpc('app_settings_publish', {
       p_key: APP_SETTINGS_KEY,
@@ -71,9 +131,7 @@ export const departmentSubjectsService = {
           out[deptId] = {};
           for (const [semKey, list] of Object.entries(semObj as Record<string, unknown>)) {
             if (Array.isArray(list)) {
-              out[deptId][normalizeSem(semKey)] = Array.from(
-                new Set(list.map((s) => String(s).trim()).filter(Boolean))
-              );
+              out[deptId][normalizeSem(semKey)] = dedupeCaseInsensitive(list.map((s) => String(s)));
             }
           }
         }
@@ -90,14 +148,14 @@ export const departmentSubjectsService = {
 
     for (const [deptId, semObj] of Object.entries(semMap)) {
       cleanSem[deptId] = {};
-      const allForDept = new Set<string>();
+      const allForDept: string[] = [];
       for (const [semKey, list] of Object.entries(semObj || {})) {
         const normKey = normalizeSem(semKey);
-        const deduped = Array.from(new Set((list || []).map((s) => s.trim()).filter(Boolean)));
+        const deduped = dedupeCaseInsensitive(list || []);
         cleanSem[deptId][normKey] = deduped;
-        deduped.forEach((s) => allForDept.add(s));
+        allForDept.push(...deduped);
       }
-      flattened[deptId] = Array.from(allForDept);
+      flattened[deptId] = dedupeCaseInsensitive(allForDept);
     }
 
     const { error } = await sb.rpc('app_settings_publish', {
@@ -118,8 +176,8 @@ export const departmentSubjectsService = {
   },
 
   async getSubjectsForCourse(courseOrDeptName?: string, semester?: string): Promise<string[]> {
-    const target = (courseOrDeptName || '').trim().toLowerCase();
-    const normSem = normalizeSem(semester);
+    const rawCourse = (courseOrDeptName || '').trim();
+    const normSem = normalizeSem(semester) || extractSemFromClassString(rawCourse);
 
     const [semMap, map, deptsRes] = await Promise.all([
       this.getAllSemesterSubjects(),
@@ -127,37 +185,114 @@ export const departmentSubjectsService = {
       sb.from('departments').select('id, name, code'),
     ]);
     const depts: Array<{ id: string; name: string; code?: string }> =
-      !deptsRes.error && Array.isArray(deptsRes.data) ? deptsRes.data : [];
+      !deptsRes?.error && Array.isArray(deptsRes?.data) ? deptsRes.data : [];
 
-    if (!target) {
-      return Array.from(new Set(Object.values(map).flat())).filter(Boolean);
+    if (!rawCourse) {
+      return dedupeCaseInsensitive(Object.values(map).flat());
     }
 
-    const matched = depts.find(
-      (d) =>
-        d.id === courseOrDeptName ||
-        d.name.trim().toLowerCase() === target ||
-        (d.code && d.code.trim().toLowerCase() === target) ||
-        target.includes(d.name.trim().toLowerCase()) ||
-        d.name.trim().toLowerCase().includes(target)
-    );
+    const matched = findMatchedDepartment(depts, rawCourse);
+    const collected: string[] = [];
 
-    if (matched) {
-      const deptSemMap = semMap[matched.id];
+    const collectFromKey = (key?: string) => {
+      if (!key) return;
+      const deptSemMap = semMap[key];
       const hasAnySemesterSpecific =
         deptSemMap && Object.values(deptSemMap).some((arr) => Array.isArray(arr) && arr.length > 0);
 
       if (normSem && hasAnySemesterSpecific) {
-        return deptSemMap[normSem] || [];
+        collected.push(...(deptSemMap[normSem] || []));
+        return;
       }
-      if (Array.isArray(map[matched.id])) {
-        return map[matched.id];
+      if (hasAnySemesterSpecific && !normSem) {
+        collected.push(...Object.values(deptSemMap).flat());
       }
+      if (Array.isArray(map[key])) {
+        collected.push(...map[key]);
+      }
+    };
+
+    if (matched) {
+      collectFromKey(matched.id);
+    }
+    const baseCourse = stripCohortSuffix(rawCourse);
+    if (baseCourse && baseCourse !== matched?.id) {
+      collectFromKey(baseCourse);
+    }
+    if (rawCourse !== matched?.id && rawCourse !== baseCourse) {
+      collectFromKey(rawCourse);
     }
 
-    if (Array.isArray(map[courseOrDeptName || ''])) {
-      return map[courseOrDeptName || ''];
+    return dedupeCaseInsensitive(collected);
+  },
+
+  async addSubjectForCourse(
+    courseOrDeptName: string,
+    semester: string | undefined,
+    subjectName: string
+  ): Promise<{ added: boolean; duplicate: boolean; subjects: string[]; resolvedName: string }> {
+    const trimmed = subjectName.trim();
+    if (!trimmed) {
+      throw new Error('Subject name cannot be empty.');
     }
-    return [];
+
+    const rawCourse = (courseOrDeptName || '').trim();
+    const normSem = normalizeSem(semester) || extractSemFromClassString(rawCourse);
+
+    const [semMap, flatMap, deptsRes] = await Promise.all([
+      this.getAllSemesterSubjects(),
+      this.getAll(),
+      sb.from('departments').select('id, name, code'),
+    ]);
+
+    const depts: Array<{ id: string; name: string; code?: string }> =
+      !deptsRes?.error && Array.isArray(deptsRes?.data) ? deptsRes.data : [];
+
+    const matched = findMatchedDepartment(depts, rawCourse);
+    const bucketKey = matched?.id || stripCohortSuffix(rawCourse) || rawCourse;
+    if (!bucketKey) {
+      throw new Error('Please select a valid course or department before adding a subject.');
+    }
+
+    const existingList = normSem
+      ? semMap[bucketKey]?.[normSem] || flatMap[bucketKey] || []
+      : flatMap[bucketKey] || [];
+
+    const existingMatch = existingList.find(
+      (s) => s.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existingMatch) {
+      return {
+        added: false,
+        duplicate: true,
+        subjects: existingList,
+        resolvedName: existingMatch,
+      };
+    }
+
+    if (normSem) {
+      const nextSemMap: SemesterSubjectsMap = { ...semMap };
+      const deptSem = { ...(nextSemMap[bucketKey] || {}) };
+      const currentSemList = deptSem[normSem] || [];
+      deptSem[normSem] = dedupeCaseInsensitive([...currentSemList, trimmed]);
+      nextSemMap[bucketKey] = deptSem;
+      await this.saveAllSemesterSubjects(nextSemMap);
+      return {
+        added: true,
+        duplicate: false,
+        subjects: deptSem[normSem],
+        resolvedName: trimmed,
+      };
+    }
+
+    const nextFlat: DepartmentSubjectsMap = { ...flatMap };
+    nextFlat[bucketKey] = dedupeCaseInsensitive([...(nextFlat[bucketKey] || []), trimmed]);
+    await this.saveAll(nextFlat);
+    return {
+      added: true,
+      duplicate: false,
+      subjects: nextFlat[bucketKey],
+      resolvedName: trimmed,
+    };
   },
 };

@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useCollege } from '@/context/CollegeContext';
 import { matchesCourseAndSemester } from '@/constants/courses';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { getIndiaTimeInfo, IndiaTimeInfo } from '@/lib/indiaTime';
+import { extractSemesterNumber } from '@/lib/promotionHelpers';
 
 // Layout Chrome
 import { CampusProDesktopSidebar } from '@/components/student/CampusProDesktopSidebar';
@@ -35,6 +37,7 @@ import { ExamSchedule, Assignment, StudentAttendance, TimetableSlot } from '@/ty
 
 export function StudentDashboard() {
   const { user, logout } = useAuth();
+  const { currentCollege } = useCollege();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -83,10 +86,10 @@ export function StudentDashboard() {
   const [recentAnnouncements, setRecentAnnouncements] = useState<Array<{ id: string; title: string; message: string; time: string }>>([]);
   const [subjectScores, setSubjectScores] = useState<Array<{ subject: string; score: number; height: string }>>([]);
   const [busInfo, setBusInfo] = useState<{ busNumber: string; driverName: string; routeName: string; status: string }>({
-    busNumber: 'TN-38-AD-1001 (Bus #01)',
-    driverName: 'College Transport Driver',
-    routeName: 'Coimbatore Junction to Campus',
-    status: 'active'
+    busNumber: 'Not Assigned',
+    driverName: '—',
+    routeName: 'Contact Transport Desk for route allocation',
+    status: 'unassigned'
   });
 
   // Student Identity from Database Profile
@@ -110,7 +113,7 @@ export function StudentDashboard() {
       const [results, attendance, assignments, submissions, schedules, checkins, feesList, notifications, transportRes] = await Promise.all([
         db.getExamResults(user.id),
         db.getStudentAttendance(user.id),
-        db.getAssignments(user.class_name),
+        db.getAssignments({ className: user.class_name, department: user.department, studentId: user.id }),
         db.getAssignmentSubmissions(user.id),
         db.getExamSchedules(),
         db.getTodayWellnessCheckin(user.id),
@@ -129,20 +132,19 @@ export function StudentDashboard() {
       }
 
       // 1. Overall grade % from verified examination results
-      if (results && results.length > 0) {
-        const totalPct = results.reduce((acc, r) => {
+      const validResults = (results || []).filter(r => Number(r.max_marks) > 0);
+      if (validResults.length > 0) {
+        const totalPct = validResults.reduce((acc, r) => {
           const max = Number(r.max_marks);
-          if (!max) return;
           const obtained = Number(r.marks_obtained) || 0;
           return acc + (obtained / max) * 100;
         }, 0);
-        setOverallGrade(Math.round(totalPct / results.length));
+        setOverallGrade(Math.round(totalPct / validResults.length));
 
         // Subject-wise bar breakdown
         const subjectMap: Record<string, number> = {};
-        results.forEach(r => {
+        validResults.forEach(r => {
           const max = Number(r.max_marks);
-          if (!max) return;
           const obtained = Number(r.marks_obtained) || 0;
           subjectMap[r.subject] = Math.round((obtained / max) * 100);
         });
@@ -157,10 +159,13 @@ export function StudentDashboard() {
         setSubjectScores([]);
       }
 
-      // 2. Attendance rate % calculated against total conducted sessions
-      // (Total Present Sessions / Total Conducted Sessions) * 100
-      // Never shows 100% just because the student attended one class
-      const attSummary = await db.getStudentAttendanceSummary(user.id, user.class_name);
+      // 2. Attendance rate % calculated against Semester Working Days (day-deduplicated)
+      const attSummary = await db.getStudentAttendanceSummary(
+        user.id,
+        user.class_name,
+        user.department,
+        (user as any).current_semester
+      );
       if (attSummary && attSummary.totalConducted > 0) {
         setAttendanceRate(attSummary.percentage);
       } else {
@@ -234,7 +239,14 @@ export function StudentDashboard() {
   }, [loadDashboardData]);
 
   // Real-time synchronization
-  useRealtimeSubscription({ table: 'exam_results', onChange: loadDashboardData });
+  useRealtimeSubscription({ table: 'exam_results', onChange: loadDashboardData, onReconnect: loadDashboardData });
+  useRealtimeSubscription({ table: 'exams', onChange: loadDashboardData, onReconnect: loadDashboardData });
+
+  useEffect(() => {
+    const onResultsUpdated = () => { loadDashboardData(); };
+    window.addEventListener('exam-results-updated', onResultsUpdated);
+    return () => window.removeEventListener('exam-results-updated', onResultsUpdated);
+  }, [loadDashboardData]);
   useRealtimeSubscription({ table: 'student_attendance', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'class_attendance_sessions', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'assignments', onChange: loadDashboardData });
@@ -244,10 +256,24 @@ export function StudentDashboard() {
   useRealtimeSubscription({ table: 'wellness_checkins', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'student_fees', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'notifications', onChange: loadDashboardData });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadDashboardData });
+
+  useEffect(() => {
+    const onWorkingDaysUpdated = () => { loadDashboardData(); };
+    window.addEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+    return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+  }, [loadDashboardData]);
 
   // Quick mood check-in submit for current session (NOT ATTENDANCE)
   const handleQuickSessionCheckin = async (mood: string, note?: string) => {
     if (!user?.id) return;
+    if (user.is_graduated) {
+      toast({
+        title: 'Read-Only Alumni Account',
+        description: 'Graduated student accounts have read-only access to historical records.',
+      });
+      return;
+    }
     if (sessionCheckedIn) {
       toast({
         title: 'Already Logged',
@@ -288,9 +314,32 @@ export function StudentDashboard() {
     await logout();
   };
 
+  if (user?.is_discontinued) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-6 shadow-sm text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto font-bold text-lg">
+            !
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">Portal Access Disabled</h1>
+          <p className="text-sm text-slate-600">
+            Your student account is currently marked as <strong>{user.status || 'discontinued'}</strong>. Student Portal access is disabled for discontinued records. Please contact the Administration Office for assistance.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div 
-      className="min-h-screen flex flex-col lg:flex-row antialiased text-slate-800 relative bg-[#F4F8FE] bg-cover bg-top lg:bg-left-top bg-no-repeat bg-fixed"
+      className="min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-hidden flex flex-col lg:flex-row antialiased text-slate-800 relative bg-[#F4F8FE] bg-cover bg-top lg:bg-left-top bg-no-repeat bg-fixed"
       style={{
         backgroundImage: `url('/lovable-uploads/Academic%20Blue%20Campus%20Portal%20Background.png')`,
       }}
@@ -298,29 +347,30 @@ export function StudentDashboard() {
       {/* =========================================================================
           DESKTOP SIDEBAR (Visible on lg: 1024px and up)
       ========================================================================= */}
-      <div className="hidden lg:block shrink-0">
+      <div className="hidden lg:block lg:w-[264px] shrink-0">
         <CampusProDesktopSidebar
           currentView={currentView}
           onSelectView={setCurrentView}
           onLogout={handleLogout}
           pendingAssignmentsCount={pendingAssignmentsCount}
+          collegeName={currentCollege?.name}
+          collegeLogoUrl={currentCollege?.logo_url}
         />
       </div>
 
       {/* =========================================================================
           MAIN APPLICATION VIEW AREA
       ========================================================================= */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen lg:min-h-0 lg:h-screen lg:overflow-y-auto overflow-x-hidden">
         {/* Desktop Top Header (Visible on lg: 1024px and up) */}
         <div className="hidden lg:block">
           <CampusProDesktopHeader
             studentName={studentName}
-            studentRole="Student"
+            studentRoll={studentRoll}
+            studentDepartment={studentDepartment}
             avatarUrl={avatarUrl}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onNavigate={setCurrentView}
-            onOpenSettings={() => setCurrentView('settings')}
+            currentView={currentView}
+            onSelectView={setCurrentView}
             onLogout={handleLogout}
           />
         </div>
@@ -336,37 +386,52 @@ export function StudentDashboard() {
                 setCurrentView('dashboard');
               }
             }}
+            onSelectView={setCurrentView}
+            onLogout={handleLogout}
+            collegeName={currentCollege?.name}
+            collegeLogoUrl={currentCollege?.logo_url}
           />
         </div>
 
         {/* Dynamic View Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 w-full min-w-0 bg-[#F4F8FE]">
+          {user?.is_graduated && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-2">
+              <span>
+                <strong>Graduated Student (Read-Only Mode):</strong> Viewing complete historical academic records, attendance, results, and fee receipts.
+              </span>
+            </div>
+          )}
           {/* 1. Dashboard Overview */}
           {currentView === 'dashboard' && (
-            <div className="space-y-6">
-              <CampusProDashboardView
-                studentName={studentName}
-                studentRoll={studentRoll}
-                studentDepartment={studentDepartment}
-                studentClass={studentClass}
-                avatarUrl={avatarUrl}
-                overallGrade={overallGrade}
-                attendanceRate={attendanceRate}
-                pendingAssignmentsCount={pendingAssignmentsCount}
-                upcomingExams={upcomingExams}
-                pendingFees={pendingFees}
-                timeInfo={timeInfo}
-                sessionCheckedIn={sessionCheckedIn}
-                sessionCheckInTime={sessionCheckInTime}
-                submittedMood={submittedMood}
-                subjectScores={subjectScores}
-                recentAnnouncements={recentAnnouncements}
-                busInfo={busInfo}
-                onNavigate={setCurrentView}
-                onSubmitSessionMood={handleQuickSessionCheckin}
-              />
-              <StudentDailyUpdatesTab />
-            </div>
+            <CampusProDashboardView
+              studentName={studentName}
+              studentRoll={studentRoll}
+              studentDepartment={studentDepartment}
+              studentClass={studentClass}
+              avatarUrl={avatarUrl}
+              overallGrade={overallGrade}
+              attendanceRate={attendanceRate}
+              pendingAssignmentsCount={pendingAssignmentsCount}
+              upcomingExams={upcomingExams}
+              pendingFees={pendingFees}
+              timeInfo={{
+                ...timeInfo,
+                semester: (() => {
+                  const sem = user?.current_semester || extractSemesterNumber(user?.class_name, 1);
+                  return `Year ${Math.ceil(sem / 2)} • Semester ${sem}`;
+                })(),
+              }}
+              sessionCheckedIn={sessionCheckedIn}
+              sessionCheckInTime={sessionCheckInTime}
+              submittedMood={submittedMood}
+              subjectScores={subjectScores}
+              recentAnnouncements={recentAnnouncements}
+              busInfo={busInfo}
+              onNavigate={setCurrentView}
+              onSubmitSessionMood={handleQuickSessionCheckin}
+              dailyUpdatesSlot={<StudentDailyUpdatesTab />}
+            />
           )}
 
           {/* 2. Unified Read-Only Academic Attendance */}

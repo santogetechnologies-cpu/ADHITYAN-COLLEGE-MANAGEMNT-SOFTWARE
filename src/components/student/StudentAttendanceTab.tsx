@@ -84,7 +84,12 @@ export function StudentAttendanceTab() {
     if (!user?.id) return;
     try {
       setLoading(true);
-      const summary = await db.getStudentAttendanceSummary(user.id, user.class_name);
+      const summary = await db.getStudentAttendanceSummary(
+        user.id,
+        user.class_name,
+        user.department,
+        (user as any).current_semester
+      );
       setAttendanceRecords(summary.records || []);
       setSummaryData({
         totalConducted: summary.totalConducted,
@@ -102,7 +107,7 @@ export function StudentAttendanceTab() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, user?.class_name]);
+  }, [user?.id, user?.class_name, user?.department]);
 
   useEffect(() => {
     loadAttendance();
@@ -126,6 +131,18 @@ export function StudentAttendanceTab() {
     onChange: loadAttendance,
     onReconnect: loadAttendance,
   });
+
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: loadAttendance,
+    onReconnect: loadAttendance,
+  });
+
+  useEffect(() => {
+    const onWorkingDaysUpdated = () => { loadAttendance(); };
+    window.addEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+    return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
+  }, [loadAttendance]);
 
   // Filtered Records for Ledger Table
   const filteredRecords = useMemo(() => {

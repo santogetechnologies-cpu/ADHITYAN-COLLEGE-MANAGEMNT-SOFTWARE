@@ -177,14 +177,12 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
     }
   }, [isAdminRole, loadAdminSubjects]);
 
-  // 1b. Load Classes & Subjects for Teacher from Supabase
+  // 1b. Load Classes & Subjects for Teacher from Supabase (strictly assigned classes & subjects only)
   const initTeacherOptions = useCallback(async () => {
     if (isAdminRole || !user?.id) return;
     try {
-      const { assignedClasses, assignedSubjects } = await db.getTeacherAssignedClassesAndSubjects(
-        user.id,
-        user.name
-      );
+      const { assignedClasses, assignedSubjects, classSubjectPairs } =
+        await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
       setTeacherAssignedClasses(assignedClasses);
       setTeacherAssignedSubjects(assignedSubjects);
 
@@ -199,24 +197,30 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
         setUpdate((prev) => ({ ...prev, class: '' }));
       }
 
-      const activeCls = update.class || assignedClasses[0] || '';
-      const parsed = parseCohortLabel(activeCls);
-      const semSubjects = parsed.department
-        ? await departmentSubjectsService.getSubjectsForCourse(
-            parsed.department,
-            parsed.semester ? `Semester ${parsed.semester}` : undefined
-          )
-        : [];
+      const activeCls =
+        update.class && assignedClasses.includes(update.class)
+          ? update.class
+          : assignedClasses[0] || '';
+      const activeClsLow = activeCls.trim().toLowerCase();
 
-      const mergedSubjects = Array.from(
-        new Set([...assignedSubjects, ...semSubjects].filter(Boolean))
+      // Strictly filter subjects assigned to this teacher for the selected class
+      const subjectsForClass = Array.from(
+        new Set(
+          (classSubjectPairs || [])
+            .filter((p) => String(p.className || '').trim().toLowerCase() === activeClsLow)
+            .map((p) => p.subject)
+            .filter(Boolean)
+        )
       );
 
-      if (mergedSubjects.length > 0) {
-        setSubjects(mergedSubjects);
+      const finalSubjects =
+        subjectsForClass.length > 0 ? subjectsForClass : assignedSubjects;
+
+      if (finalSubjects.length > 0) {
+        setSubjects(finalSubjects);
         setUpdate((prev) => ({
           ...prev,
-          subject: prev.subject && mergedSubjects.includes(prev.subject) ? prev.subject : mergedSubjects[0],
+          subject: prev.subject && finalSubjects.includes(prev.subject) ? prev.subject : finalSubjects[0],
         }));
       } else {
         setSubjects([]);
@@ -225,7 +229,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
     } catch (err) {
       console.warn('Failed to load teacher classes/subjects for daily update:', err);
     }
-  }, [isAdminRole, user, update.class]);
+  }, [isAdminRole, user?.id, user?.name, update.class]);
 
   useEffect(() => {
     if (!isAdminRole) {
@@ -245,9 +249,16 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
     onReconnect: loadAdminDepartments,
   });
 
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: isAdminRole ? loadAdminSubjects : initTeacherOptions,
+    onReconnect: isAdminRole ? loadAdminSubjects : initTeacherOptions,
+  });
+
   useEffect(() => {
     const handleSync = () => {
       if (isAdminRole) {
+        void loadAdminDepartments();
         void loadAdminSubjects();
       } else {
         void initTeacherOptions();
@@ -255,11 +266,13 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
     };
     window.addEventListener('teacher-assignments-changed', handleSync);
     window.addEventListener('department_subjects_updated', handleSync);
+    window.addEventListener('college_data_updated', handleSync);
     return () => {
       window.removeEventListener('teacher-assignments-changed', handleSync);
       window.removeEventListener('department_subjects_updated', handleSync);
+      window.removeEventListener('college_data_updated', handleSync);
     };
-  }, [isAdminRole, loadAdminSubjects, initTeacherOptions]);
+  }, [isAdminRole, loadAdminDepartments, loadAdminSubjects, initTeacherOptions]);
 
   // 2. Load Past Daily Updates (filtered by role)
   const loadPastUpdates = useCallback(async () => {

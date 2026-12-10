@@ -285,10 +285,29 @@ export const parentLinkingService = {
         const studentIds = links.map(l => l.student_id);
         const { data: students } = await supabase
           .from('profiles')
-          .select('id, name, student_id, roll_number, class_name, department')
+          .select('id, email, name, student_id, roll_number, class_name, department')
           .in('id', studentIds);
 
-        const studentLookup = new Map((students || []).map(s => [s.id, s]));
+        const { data: canonicalStudents } = await supabase
+          .from('students')
+          .select('user_id, email, current_semester, class_name, department')
+          .in('user_id', studentIds);
+        const canonicalByUid = new Map((canonicalStudents || []).map((st: any) => [st.user_id, st]));
+
+        const studentLookup = new Map(
+          (students || []).map((s: any) => {
+            const canon = canonicalByUid.get(s.id);
+            return [
+              s.id,
+              {
+                ...s,
+                class_name: canon?.class_name || s.class_name,
+                department: canon?.department || s.department,
+                current_semester: canon?.current_semester ?? undefined,
+              },
+            ];
+          })
+        );
 
         links.forEach(l => {
           if (!linksMap[l.parent_id]) linksMap[l.parent_id] = [];

@@ -6,6 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { db } from '@/services/supabase/database';
+import { supabase } from '@/lib/supabase';
+import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { toast } from '@/hooks/use-toast';
 import { 
   FileText, 
@@ -61,15 +63,38 @@ export default function AdminReports() {
       const filename = `adhithyan_${type}_report_${new Date().toISOString().slice(0, 10)}.csv`;
 
       if (type === 'students') {
-        const profiles = await db.getAllProfiles();
-        let students = (profiles || []).filter((p: any) => p.role === 'student');
+        const [profiles, stuRes] = await Promise.all([
+          db.getAllProfiles(),
+          supabase.from('students').select('user_id, email, current_semester, class_name, department'),
+        ]);
+        const stuByUid = new Map<string, any>();
+        const stuByEmail = new Map<string, any>();
+        (stuRes.data || []).forEach((st: any) => {
+          if (st.user_id) stuByUid.set(st.user_id, st);
+          if (st.email) stuByEmail.set(String(st.email).toLowerCase(), st);
+        });
+
+        let students = (profiles || [])
+          .filter((p: any) => p.role === 'student')
+          .map((p: any) => {
+            const st = stuByUid.get(p.id) || (p.email ? stuByEmail.get(String(p.email).toLowerCase()) : undefined);
+            const resolvedClass = st?.class_name || p.class_name || '';
+            const resolvedSem = st?.current_semester ?? p.preferences?.current_semester ?? extractSemesterNumber(resolvedClass, 1);
+            return {
+              ...p,
+              department: st?.department || p.department || '',
+              class_name: resolvedClass,
+              current_semester: resolvedSem,
+            };
+          });
         if (departmentFilter !== 'all') {
           students = students.filter((s: any) => s.department?.toLowerCase() === departmentFilter.toLowerCase());
         }
         
-        csvContent = 'ID,Name,Email,Department,Class,Roll Number,Phone,Created At\n';
+        csvContent = 'ID,Name,Email,Department,Current Year,Current Semester,Class,Roll Number,Phone,Created At\n';
         students.forEach((s: any) => {
-          csvContent += `"${s.id}","${s.name || ''}","${s.email || ''}","${s.department || ''}","${s.class_name || ''}","${s.roll_number || ''}","${s.phone || ''}","${s.created_at || ''}"\n`;
+          const yr = Math.ceil((Number(s.current_semester) || 1) / 2);
+          csvContent += `"${s.id}","${s.name || ''}","${s.email || ''}","${s.department || ''}","Year ${yr}","Semester ${s.current_semester}","${s.class_name || ''}","${s.roll_number || ''}","${s.phone || ''}","${s.created_at || ''}"\n`;
         });
       } else if (type === 'finance') {
         const txs = await db.getFinanceTransactions();

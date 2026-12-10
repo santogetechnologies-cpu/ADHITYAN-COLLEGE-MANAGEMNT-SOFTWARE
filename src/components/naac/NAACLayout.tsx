@@ -35,7 +35,7 @@ export function NAACLayout() {
           <NAACProvider>
             <div className="min-h-screen flex flex-col w-full bg-slate-50 text-slate-900 overflow-x-hidden admin-layout-root relative font-['Plus_Jakarta_Sans','Inter',sans-serif]">
               <AdminExecutiveNavbar />
-              <main className="flex-1 w-full max-w-screen-2xl mx-auto p-6 min-w-0 space-y-6">
+              <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 min-w-0 space-y-6">
                 <nav
                   aria-label="NAAC Criterion Tabs"
                   className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl bg-white/80 backdrop-blur-xl border border-slate-200/60 p-2 shadow-[0_8px_30px_rgb(0,0,0,0.04)]"

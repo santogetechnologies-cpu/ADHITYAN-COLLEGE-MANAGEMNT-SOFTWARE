@@ -6,8 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Plus, Edit, Trash2, Building, Clock, Users, BookOpen, GraduationCap, CheckCircle, Search, X } from 'lucide-react';
-import { OFFICIAL_COURSES } from '@/constants/courses';
+import { Plus, Edit, Trash2, Building, Clock, Users, BookOpen, GraduationCap, CheckCircle, Search, X, Phone, Mail } from 'lucide-react';
+import { useInstitutionContacts } from '@/hooks/useInstitutionContacts';
+import { resolveDepartmentContact, formatTelHref, formatMailtoHref } from '@/services/institutionContactService';
 import {
   useDepartments,
   useCreateDepartment,
@@ -25,7 +26,7 @@ import { departmentSubjectsService, type DepartmentSubjectsMap, type SemesterSub
 import { resolveEmployeeId, formatEmployeeLabel } from '@/services/employeeDirectoryService';
 
 const createDepartmentSchema = z.object({
-  name: z.string().trim().min(3, 'Course name must be at least 3 characters'),
+  name: z.string().trim().min(2, 'Department name must be at least 2 characters'),
   duration: z.coerce.number().int().min(1, 'Duration must be at least 1 year').max(6, 'Max duration is 6 years'),
   code: z.string().trim().optional(),
   sectionsCount: z.coerce.number().int().min(1).max(10).default(1),
@@ -72,6 +73,7 @@ export default function DepartmentManagement() {
   } = useDepartments(searchTerm);
 
   const { data: teachers = [] } = useTeachers();
+  const { contacts: instContacts } = useInstitutionContacts();
 
   // TanStack Mutations with standardized toast feedback
   const createMutation = useCreateDepartment();
@@ -99,10 +101,22 @@ export default function DepartmentManagement() {
 
   // Create submission
   const handleCreateSubmit = createForm.handleSubmit(async (values: CreateDepartmentFormData) => {
-    createMutation.mutate(values as any, {
+    const trimmedName = values.name.trim();
+    const duplicate = departments.find(
+      (d) => d.name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      createForm.setError('name', {
+        type: 'manual',
+        message: `Department "${duplicate.name}" already exists.`,
+      });
+      return;
+    }
+
+    createMutation.mutate({ ...values, name: trimmedName } as any, {
       ...createMutationToast({
-        successTitle: 'Department Initialized',
-        successDescription: () => `"${values.name}" registered successfully with active sections.`,
+        successTitle: 'Department Created',
+        successDescription: () => `"${trimmedName}" saved to Supabase.`,
         errorTitle: 'Creation Blocked',
       }),
       onSuccess: () => {
@@ -166,63 +180,78 @@ export default function DepartmentManagement() {
     return current && sems.includes(current) ? current : sems[0];
   };
 
-  // Class Teacher assignment handler (semester-specific, creates section row if missing)
-  const assignTeacherBySemester = async (
+  // Course-level Class Teacher assignment handler (one Class Teacher for the entire course)
+  const assignCourseClassTeacher = async (
     dept: { id: string; name: string; sections: Array<{ id: string; name: string; assignedTeacher?: string }> },
-    semesterLabel: string,
     teacherName: string
   ) => {
-    const key = `${dept.id}:${semesterLabel}`;
-    setAssigningTeacherKey(key);
+    setAssigningTeacherKey(dept.id);
     try {
-      const existingSection = dept.sections.find(
-        (s) => s.name.trim().toLowerCase() === semesterLabel.toLowerCase()
-      );
+      const matchedTeacher = teachers.find((t) => t.name === teacherName);
 
-      if (existingSection) {
+      if (dept.sections.length > 0) {
         const { error: assignError } = await supabase
           .from('sections')
-          .update({ assigned_teacher_name: teacherName })
-          .eq('id', existingSection.id);
+          .update({
+            assigned_teacher_name: teacherName,
+            assigned_teacher_id: matchedTeacher?.id || null,
+          })
+          .eq('department_id', dept.id);
         if (assignError) throw assignError;
       } else {
         const { error: insertError } = await supabase
           .from('sections')
           .insert({
             department_id: dept.id,
-            name: semesterLabel,
+            name: 'Semester 1',
             assigned_teacher_name: teacherName,
+            assigned_teacher_id: matchedTeacher?.id || null,
             capacity: 60,
           });
         if (insertError) throw insertError;
       }
 
-      // Designate teacher as Class Teacher in their Supabase profile preferences
-      const matchedTeacher = teachers.find((t) => t.name === teacherName);
-      if (matchedTeacher) {
-        const classLabel = `${dept.name} (${semesterLabel})`;
-        const existingPrefs = (matchedTeacher.preferences && typeof matchedTeacher.preferences === 'object')
-          ? (matchedTeacher.preferences as Record<string, any>)
-          : {};
-        const prevClasses: string[] = Array.isArray(existingPrefs.assigned_classes) ? existingPrefs.assigned_classes : [];
-        const prevClassTeacherOf: string[] = Array.isArray(existingPrefs.class_teacher_of) ? existingPrefs.class_teacher_of : [];
-        await (supabase.from('profiles') as any)
-          .update({
-            department: matchedTeacher.department || dept.name,
-            class_name: matchedTeacher.class_name || classLabel,
-            preferences: {
-              ...existingPrefs,
-              role_designation: 'Class Teacher',
-              assigned_classes: Array.from(new Set([...prevClasses, classLabel])),
-              class_teacher_of: Array.from(new Set([...prevClassTeacherOf, classLabel])),
-            },
-          })
-          .eq('id', matchedTeacher.id);
-      }
+      // Ensure ONLY this teacher holds Class Teacher supervision for this course
+      const deptLow = dept.name.trim().toLowerCase();
+      const belongsToCourse = (label: string) => {
+        const l = String(label || '').trim().toLowerCase();
+        return l === deptLow || l.startsWith(`${deptLow} (`);
+      };
+
+      await Promise.all(
+        teachers.map(async (t) => {
+          const prefs = (t.preferences && typeof t.preferences === 'object')
+            ? (t.preferences as Record<string, any>)
+            : {};
+          const prevCourseList: string[] = Array.isArray(prefs.class_teacher_of) ? prefs.class_teacher_of : [];
+          const filtered = prevCourseList.filter((ct) => !belongsToCourse(ct));
+
+          if (matchedTeacher && t.id === matchedTeacher.id) {
+            await (supabase.from('profiles') as any)
+              .update({
+                preferences: {
+                  ...prefs,
+                  role_designation: 'Class Teacher',
+                  class_teacher_of: Array.from(new Set([...filtered, dept.name])),
+                },
+              })
+              .eq('id', t.id);
+          } else if (filtered.length !== prevCourseList.length) {
+            await (supabase.from('profiles') as any)
+              .update({
+                preferences: {
+                  ...prefs,
+                  class_teacher_of: filtered,
+                },
+              })
+              .eq('id', t.id);
+          }
+        })
+      );
 
       toast({
-        title: 'Class Teacher Assigned',
-        description: `${teacherName} designated as Class Teacher for ${dept.name} (${semesterLabel}).`,
+        title: 'Course Class Teacher Assigned',
+        description: `${teacherName} designated as the Class Teacher for ${dept.name} (all semesters).`,
       });
       refetch();
     } catch (err: any) {
@@ -319,43 +348,18 @@ export default function DepartmentManagement() {
           </DialogTrigger>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle>Add Academic Program / Department</DialogTitle>
+              <DialogTitle>Add New Department</DialogTitle>
               <DialogDescription>
-                Select from official college programs or configure a specialized track
+                Enter a new department name and configure its duration and semesters.
               </DialogDescription>
             </DialogHeader>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
               <div className="space-y-1">
-                <Label>Quick Select From Official College Courses</Label>
-                <Select
-                  onValueChange={(courseName) => {
-                    const match = OFFICIAL_COURSES.find(c => c.name === courseName);
-                    if (match) {
-                      createForm.setValue('name', match.name);
-                      createForm.setValue('duration', match.durationYears);
-                      createForm.setValue('code', match.code);
-                    }
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select official curriculum course..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {OFFICIAL_COURSES.map(c => (
-                      <SelectItem key={c.id} value={c.name}>
-                        {c.name} ({c.durationYears} {c.durationYears > 1 ? 'Years' : 'Year'})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="create-name">Program / Department Name *</Label>
+                <Label htmlFor="create-name">Department Name *</Label>
                 <Input
                   id="create-name"
-                  placeholder="e.g. B.VOC Medical Lab Technology (MLT)"
+                  placeholder="Enter new department name"
                   {...createForm.register('name')}
                 />
                 {createForm.formState.errors.name && (
@@ -571,6 +575,33 @@ export default function DepartmentManagement() {
                 </CardHeader>
 
                 <CardContent className="p-4 sm:p-5 space-y-5">
+                  {(() => {
+                    const deptContact = resolveDepartmentContact(instContacts, department.name);
+                    if (!deptContact) return null;
+                    const telHref = formatTelHref(deptContact.mobile);
+                    const mailHref = formatMailtoHref(deptContact.email);
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
+                        <span className="font-semibold text-foreground">
+                          {deptContact.officeName || `${department.name} Office`}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-4">
+                          {deptContact.mobile && telHref && (
+                            <a href={telHref} className="inline-flex items-center gap-1 text-primary hover:underline font-medium">
+                              <Phone className="h-3.5 w-3.5" />
+                              {deptContact.mobile}
+                            </a>
+                          )}
+                          {deptContact.email && mailHref && (
+                            <a href={mailHref} className="inline-flex items-center gap-1 text-primary hover:underline font-medium">
+                              <Mail className="h-3.5 w-3.5" />
+                              {deptContact.email}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {/* Year & Semester Assignment Toolbar */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-lg bg-muted/40 border">
                     <div className="space-y-1">
@@ -619,17 +650,19 @@ export default function DepartmentManagement() {
 
                     <div className="space-y-1">
                       <Label className="text-[11px] font-medium text-muted-foreground">
-                        3. Class Teacher ({selectedSemester})
+                        3. Class Teacher (Entire Course)
                       </Label>
                       <Select
-                        disabled={assigningTeacherKey === `${department.id}:${selectedSemester}`}
-                        value={activeSection?.assignedTeacher || ''}
+                        disabled={assigningTeacherKey === department.id}
+                        value={
+                          department.sections.find((s) => Boolean(s.assignedTeacher))?.assignedTeacher || ''
+                        }
                         onValueChange={(teacherName) =>
-                          assignTeacherBySemester(department, selectedSemester, teacherName)
+                          assignCourseClassTeacher(department, teacherName)
                         }
                       >
                         <SelectTrigger className="h-8 text-xs bg-background">
-                          <SelectValue placeholder="Assign Class Teacher..." />
+                          <SelectValue placeholder="Assign Course Class Teacher..." />
                         </SelectTrigger>
                         <SelectContent>
                           {teachers.map((teacher) => (
@@ -694,10 +727,13 @@ export default function DepartmentManagement() {
                               const sec = department.sections.find(
                                 (s) => s.name.trim().toLowerCase() === semLabel.toLowerCase()
                               );
+                              const courseClassTeacherName =
+                                department.sections.find((s) => Boolean(s.assignedTeacher))?.assignedTeacher ||
+                                sec?.assignedTeacher;
                               const semSubjs = semesterSubjects[department.id]?.[semLabel] || [];
                               const isSelected = selectedSemester === semLabel;
-                              const matchedTeacher = sec?.assignedTeacher
-                                ? teachers.find((t) => t.name === sec.assignedTeacher)
+                              const matchedTeacher = courseClassTeacherName
+                                ? teachers.find((t) => t.name === courseClassTeacherName)
                                 : undefined;
 
                               return (
@@ -721,7 +757,7 @@ export default function DepartmentManagement() {
                                   </div>
 
                                   <div className="text-[11px]">
-                                    {sec?.assignedTeacher ? (
+                                    {courseClassTeacherName ? (
                                       <Badge
                                         variant="outline"
                                         className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 max-w-full truncate"
@@ -729,7 +765,7 @@ export default function DepartmentManagement() {
                                         Class Teacher:{' '}
                                         {matchedTeacher
                                           ? formatEmployeeLabel(resolveEmployeeId(matchedTeacher), matchedTeacher.name)
-                                          : sec.assignedTeacher}
+                                          : courseClassTeacherName}
                                       </Badge>
                                     ) : (
                                       <span className="text-muted-foreground italic">No Class Teacher assigned</span>

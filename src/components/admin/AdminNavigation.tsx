@@ -93,24 +93,24 @@ const adminModules = [
     roles: ['admin']
   },
   {
-    title: 'Department Management',
+    title: 'Departments & Programs',
     icon: Users,
     url: '/admin/departments',
-    description: 'Manage Departments & Sections',
+    description: 'Manage Departments, Courses & Subjects',
     roles: ['admin']
   },
   {
-    title: 'Teacher Assignments',
-    icon: Users,
-    url: '/admin/teachers',
-    description: 'Faculty Scheduling & Subject Allocation',
+    title: 'Class Timetable Management',
+    icon: Calendar,
+    url: '/admin/timetable',
+    description: 'Assign Subject Teachers & Class Schedules',
     roles: ['admin', 'principal']
   },
   {
-    title: 'Timetable Management',
-    icon: Calendar,
-    url: '/admin/timetable',
-    description: 'Class Schedules & Conflict Detection',
+    title: 'Teacher & Subject Allocations',
+    icon: Users,
+    url: '/admin/teachers',
+    description: 'View-Only Timetable Allocations Overview',
     roles: ['admin', 'principal']
   },
   {

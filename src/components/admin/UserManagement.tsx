@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { OFFICIAL_COURSES } from '@/constants/courses';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { 
   UserPlus, 
   Users, 
@@ -91,6 +92,11 @@ export const STAFF_ROLES_LIST = ALL_13_ROLES.filter(r => r.category === 'staff')
 export default function UserManagement() {
   const { user: currentAdmin } = useAuth();
   const { isUserOnline } = usePresence();
+  const { collegeCourses } = useCollegeCourses();
+  const availableCourses = useMemo(
+    () => (collegeCourses && collegeCourses.length > 0 ? collegeCourses : OFFICIAL_COURSES),
+    [collegeCourses]
+  );
 
   // Primary Data State
   const [users, setUsers] = useState<AdminManagedUser[]>([]);
@@ -118,17 +124,31 @@ export default function UserManagement() {
     phone: '',
   });
 
-  // 1b. Direct Individual Student Creation State
+  // 1b. Direct Individual Student Creation State (Admission-Verified)
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [studentFormData, setStudentFormData] = useState({
     name: '',
     student_id: '',
     email: '',
-    password: 'Student@2026',
+    password: '',
     department: OFFICIAL_COURSES[0]?.name || 'Cardiac Technology',
     class_name: 'Semester 1',
     phone: '',
   });
+  const [fetchingAdmission, setFetchingAdmission] = useState(false);
+  const [admissionLookupError, setAdmissionLookupError] = useState<string | null>(null);
+  const [fetchedAdmissionStudent, setFetchedAdmissionStudent] = useState<{
+    student_id: string;
+    name: string;
+    phone: string;
+    email: string;
+    department: string;
+    course: string;
+    academic_year: string;
+    current_semester: number;
+    class_name: string;
+    admission_status: string;
+  } | null>(null);
 
   // 1c. Bulk Student Import Dialog State
   const [bulkStudentOpen, setBulkStudentOpen] = useState(false);
@@ -170,6 +190,7 @@ export default function UserManagement() {
     email: '',
     password: 'Staff@2026',
     role: 'teacher' as UserRole,
+    login_id: '',
     phone: '',
     assigned_classes: [] as string[],
   });
@@ -179,6 +200,7 @@ export default function UserManagement() {
   const [editAssignedClasses, setEditAssignedClasses] = useState<string[]>([]);
   const [editFormData, setEditFormData] = useState<UpdateUserData>({
     name: '',
+    login_id: '',
     phone: '',
     department: '',
     class_name: '',
@@ -243,6 +265,20 @@ export default function UserManagement() {
     onChange: loadAllData,
     onReconnect: loadAllData,
   });
+
+  useRealtimeSubscription({
+    table: 'students',
+    onChange: loadAllData,
+    onReconnect: loadAllData,
+  });
+
+  useEffect(() => {
+    const handleSemUpdate = () => {
+      void loadAllData();
+    };
+    window.addEventListener('student-semester-updated', handleSemUpdate);
+    return () => window.removeEventListener('student-semester-updated', handleSemUpdate);
+  }, [loadAllData]);
 
   // Subsets
   const enrolledStudents = useMemo(() => users.filter(u => u.role === 'student'), [users]);
@@ -474,10 +510,30 @@ export default function UserManagement() {
     }
   };
 
-  // Action: Create Direct Individual Student Account
+  const handleLookupAdmissionStudent = async () => {
+    const cleanId = studentFormData.student_id.trim();
+    if (!cleanId) {
+      setAdmissionLookupError('Enter a Student ID from an approved admission.');
+      setFetchedAdmissionStudent(null);
+      return;
+    }
+    setFetchingAdmission(true);
+    setAdmissionLookupError(null);
+    setFetchedAdmissionStudent(null);
+    try {
+      const details = await adminUserService.lookupApprovedStudentById(cleanId);
+      setFetchedAdmissionStudent(details);
+    } catch (err: any) {
+      setAdmissionLookupError(err.message || 'Could not find an eligible approved admission for this Student ID.');
+    } finally {
+      setFetchingAdmission(false);
+    }
+  };
+
+  // Action: Create Direct Individual Student Account (Admission-Verified)
   const handleCreateStudentDirect = async () => {
-    if (!studentFormData.name.trim() || !studentFormData.email.trim() || !studentFormData.student_id.trim()) {
-      toast({ title: "Validation Error", description: "Student Name, Student ID, and Email are required.", variant: "destructive" });
+    if (!fetchedAdmissionStudent) {
+      toast({ title: "Admission Verification Required", description: "Enter a valid Student ID and fetch the approved admission details first.", variant: "destructive" });
       return;
     }
     if (studentFormData.password.length < 6) {
@@ -488,27 +544,29 @@ export default function UserManagement() {
     setActionLoading(true);
     try {
       await adminUserService.createUser({
-        name: studentFormData.name.trim(),
-        email: studentFormData.email.trim().toLowerCase(),
+        name: fetchedAdmissionStudent.name,
+        email: fetchedAdmissionStudent.email,
         password: studentFormData.password,
         role: 'student',
-        student_id: studentFormData.student_id.trim(),
-        department: studentFormData.department,
-        class_name: studentFormData.class_name,
-        phone: studentFormData.phone.trim() || undefined,
+        student_id: fetchedAdmissionStudent.student_id,
+        department: fetchedAdmissionStudent.department,
+        class_name: fetchedAdmissionStudent.class_name,
+        phone: fetchedAdmissionStudent.phone || undefined,
       });
 
       toast({
         title: "Student Account Created",
-        description: `${studentFormData.name} (${studentFormData.student_id}) has been created with active Supabase portal access.`,
+        description: `${fetchedAdmissionStudent.name} (${fetchedAdmissionStudent.student_id}) has been linked with active Supabase portal access.`,
       });
 
       setAddStudentOpen(false);
+      setFetchedAdmissionStudent(null);
+      setAdmissionLookupError(null);
       setStudentFormData({
         name: '',
         student_id: '',
         email: '',
-        password: 'Student@2026',
+        password: '',
         department: OFFICIAL_COURSES[0]?.name || 'Cardiac Technology',
         class_name: 'Semester 1',
         phone: '',
@@ -589,9 +647,35 @@ export default function UserManagement() {
 
   // Action: Add Staff Member (strictly staff roles)
   const handleCreateStaff = async () => {
+    const isTeacher = staffFormData.role === 'teacher';
+    const cleanTeacherId = staffFormData.login_id.trim();
+
     if (!staffFormData.name.trim() || !staffFormData.email.trim() || !staffFormData.password) {
       toast({ title: "Validation Error", description: "Staff Name, Email, and Password are required.", variant: "destructive" });
       return;
+    }
+    if (isTeacher && cleanTeacherId.length < 3) {
+      toast({ title: "Teacher ID Required", description: "Please enter a unique Teacher ID (minimum 3 characters).", variant: "destructive" });
+      return;
+    }
+    if (cleanTeacherId && cleanTeacherId.length < 3) {
+      toast({ title: "Validation Error", description: "Staff ID must be at least 3 characters.", variant: "destructive" });
+      return;
+    }
+    if (cleanTeacherId) {
+      const normalized = cleanTeacherId.toLowerCase();
+      const duplicate = users.find((u) => {
+        const existingId = String(u.login_id || u.preferences?.employee_id || u.preferences?.login_id || '').trim().toLowerCase();
+        return existingId !== '' && existingId === normalized;
+      });
+      if (duplicate) {
+        toast({
+          title: "Duplicate Teacher ID",
+          description: `Teacher ID "${cleanTeacherId}" is already assigned to ${duplicate.name}.`,
+          variant: "destructive",
+        });
+        return;
+      }
     }
     if (staffFormData.password.length < 6) {
       toast({ title: "Validation Error", description: "Password must be at least 6 characters.", variant: "destructive" });
@@ -600,7 +684,6 @@ export default function UserManagement() {
 
     setActionLoading(true);
     try {
-      const isTeacher = staffFormData.role === 'teacher';
       const assignedClasses = isTeacher ? staffFormData.assigned_classes : [];
 
       await adminUserService.createUser({
@@ -608,15 +691,16 @@ export default function UserManagement() {
         email: staffFormData.email.trim().toLowerCase(),
         password: staffFormData.password,
         role: staffFormData.role,
+        login_id: cleanTeacherId || undefined,
+        employee_id: cleanTeacherId || undefined,
         phone: staffFormData.phone.trim() || undefined,
         assigned_classes: assignedClasses,
         class_name: assignedClasses[0] || undefined,
-        department: isTeacher ? 'Paramedical Faculty' : undefined,
       });
 
       toast({
         title: "Staff Account Created",
-        description: `${staffFormData.name} has been provisioned as ${staffFormData.role}${isTeacher ? ` with ${assignedClasses.length} assigned classes` : ''}.`,
+        description: `${staffFormData.name}${cleanTeacherId ? ` (${cleanTeacherId})` : ''} has been provisioned as ${staffFormData.role}${isTeacher ? ` with ${assignedClasses.length} assigned classes` : ''}.`,
       });
 
       setAddStaffOpen(false);
@@ -625,6 +709,7 @@ export default function UserManagement() {
         email: '',
         password: 'Staff@2026',
         role: 'teacher',
+        login_id: '',
         phone: '',
         assigned_classes: [],
       });
@@ -644,6 +729,34 @@ export default function UserManagement() {
   // Action: Edit User
   const handleEditUser = async () => {
     if (!selectedUser) return;
+    const isTeacher = selectedUser.role === 'teacher';
+    const cleanTeacherId = (editFormData.login_id || '').trim();
+
+    if (isTeacher && cleanTeacherId.length < 3) {
+      toast({
+        title: "Teacher ID Required",
+        description: "Teacher ID must be at least 3 characters.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (cleanTeacherId) {
+      const normalized = cleanTeacherId.toLowerCase();
+      const duplicate = users.find((u) => {
+        if (u.id === selectedUser.id) return false;
+        const existingId = String(u.login_id || u.preferences?.employee_id || u.preferences?.login_id || '').trim().toLowerCase();
+        return existingId !== '' && existingId === normalized;
+      });
+      if (duplicate) {
+        toast({
+          title: "Duplicate Teacher ID",
+          description: `Teacher ID "${cleanTeacherId}" is already assigned to ${duplicate.name}.`,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+
     setActionLoading(true);
     try {
       const payload: UpdateUserData = {
@@ -653,7 +766,18 @@ export default function UserManagement() {
         class_name: editFormData.class_name,
       };
 
-      if (selectedUser.role === 'teacher') {
+      if (selectedUser.role === 'student' && editFormData.department) {
+        const rawCls = (editFormData.class_name || '').trim();
+        const semMatch = rawCls.match(/(?:semester|sem)\s*(\d+)/i);
+        const semNum = semMatch ? Number(semMatch[1]) : (Number((selectedUser as any).current_semester) || 1);
+        if (!rawCls || /^sem(?:ester)?\s*\d+$/i.test(rawCls) || /-\s*Year\s+\d+/i.test(rawCls)) {
+          payload.class_name = `${editFormData.department} (Semester ${semNum})`;
+        }
+      }
+
+      if (isTeacher) {
+        payload.login_id = cleanTeacherId;
+        payload.employee_id = cleanTeacherId;
         payload.assigned_classes = editAssignedClasses;
         payload.class_name = editAssignedClasses[0] || '';
       }
@@ -977,10 +1101,10 @@ export default function UserManagement() {
                       <SelectValue placeholder="All Programs" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Paramedical Programs</SelectItem>
-                      {OFFICIAL_COURSES.map(c => (
+                      <SelectItem value="all">All Programs</SelectItem>
+                      {availableCourses.map(c => (
                         <SelectItem key={c.id} value={c.name} className="text-xs">
-                          {c.code} ({c.type})
+                          {c.code || c.shortName} ({c.type})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1031,7 +1155,12 @@ export default function UserManagement() {
                             <td className="py-3 px-4">
                               <div>
                                 <span className="font-medium text-foreground block truncate max-w-[200px]">{std.department || 'Paramedical Sciences'}</span>
-                                <span className="text-[10px] text-muted-foreground">{std.class_name || 'Semester 1'}</span>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-semibold text-blue-700 border-blue-200 bg-blue-50">
+                                    Year {Math.ceil((std.current_semester || 1) / 2)} • Semester {std.current_semester || 1}
+                                  </Badge>
+                                  <span className="text-[10px] text-muted-foreground">{std.class_name || `Semester ${std.current_semester || 1}`}</span>
+                                </div>
                               </div>
                             </td>
                             <td className="py-3 px-4">
@@ -1071,6 +1200,7 @@ export default function UserManagement() {
                                       setSelectedUser(std);
                                       setEditFormData({
                                         name: std.name,
+                                        login_id: std.login_id || '',
                                         phone: std.phone || '',
                                         department: std.department || '',
                                         class_name: std.class_name || '',
@@ -1440,7 +1570,27 @@ export default function UserManagement() {
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
                                 <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`} />
-                                <span className="font-semibold text-foreground">{staff.name}</span>
+                                <div>
+                                  <span className="font-semibold text-foreground block">{staff.name}</span>
+                                  {(() => {
+                                    const teacherCode = staff.login_id || staff.preferences?.employee_id || staff.preferences?.login_id;
+                                    if (teacherCode) {
+                                      return (
+                                        <span className="font-mono text-[10px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800 inline-block mt-0.5">
+                                          ID: {teacherCode}
+                                        </span>
+                                      );
+                                    }
+                                    if (staff.role === 'teacher') {
+                                      return (
+                                        <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block mt-0.5">
+                                          Teacher ID Unmapped
+                                        </span>
+                                      );
+                                    }
+                                    return null;
+                                  })()}
+                                </div>
                               </div>
                             </td>
                             <td className="py-3 px-4">
@@ -1502,6 +1652,7 @@ export default function UserManagement() {
                                         setSelectedUser(staff);
                                         setEditFormData({
                                           name: staff.name,
+                                          login_id: staff.login_id || staff.preferences?.employee_id || staff.preferences?.login_id || '',
                                           phone: staff.phone || '',
                                           department: staff.department || '',
                                           class_name: staff.class_name || '',
@@ -1529,6 +1680,7 @@ export default function UserManagement() {
                                       setSelectedUser(staff);
                                       setEditFormData({
                                         name: staff.name,
+                                        login_id: staff.login_id || staff.preferences?.employee_id || staff.preferences?.login_id || '',
                                         phone: staff.phone || '',
                                         department: staff.department || '',
                                         class_name: staff.class_name || '',
@@ -1890,6 +2042,25 @@ export default function UserManagement() {
             </div>
 
             <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">
+                {staffFormData.role === 'teacher' ? 'Teacher ID *' : 'Staff / Employee ID'}
+              </Label>
+              <Input
+                value={staffFormData.login_id}
+                onChange={(e) => setStaffFormData({ ...staffFormData, login_id: e.target.value })}
+                placeholder={staffFormData.role === 'teacher' ? 'e.g. TCH-2026-01 (manual, unique)' : 'Optional employee ID'}
+                className="font-mono text-xs"
+                required={staffFormData.role === 'teacher'}
+                minLength={3}
+              />
+              {staffFormData.role === 'teacher' && (
+                <p className="text-[11px] text-muted-foreground">
+                  Admin must manually enter a unique Teacher ID (min 3 characters). Not auto-generated.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Full Name *</Label>
               <Input
                 value={staffFormData.name}
@@ -2020,15 +2191,32 @@ export default function UserManagement() {
                 </div>
               )}
 
-              {/* FOR TEACHER ROLE ONLY: Edit Class Assignments Across 9 Courses */}
+              {/* FOR TEACHER ROLE ONLY: Map / Update Teacher ID & Class Assignments */}
               {selectedUser.role === 'teacher' && (
-                <div className="pt-2">
-                  <TeacherClassAssignmentSelector
-                    selectedClasses={editAssignedClasses}
-                    onChange={setEditAssignedClasses}
-                    maxHeight="max-h-[300px]"
-                  />
-                </div>
+                <>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Teacher ID *</Label>
+                    <Input
+                      value={editFormData.login_id || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, login_id: e.target.value })}
+                      placeholder="e.g. TCH-2026-01 (unique Teacher ID)"
+                      className="font-mono text-xs"
+                      required
+                      minLength={3}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      Safely maps or updates this teacher&apos;s unique ID without altering their Auth UUID or existing records.
+                    </p>
+                  </div>
+
+                  <div className="pt-2">
+                    <TeacherClassAssignmentSelector
+                      selectedClasses={editAssignedClasses}
+                      onChange={setEditAssignedClasses}
+                      maxHeight="max-h-[300px]"
+                    />
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -2235,109 +2423,117 @@ export default function UserManagement() {
       {/* ============================================================== */}
       {/* DIALOG 9: CREATE INDIVIDUAL STUDENT ACCOUNT                    */}
       {/* ============================================================== */}
-      <Dialog open={addStudentOpen} onOpenChange={setAddStudentOpen}>
-        <DialogContent className="max-w-md p-6">
+      <Dialog
+        open={addStudentOpen}
+        onOpenChange={(open) => {
+          setAddStudentOpen(open);
+          if (!open) {
+            setFetchedAdmissionStudent(null);
+            setAdmissionLookupError(null);
+            setStudentFormData((prev) => ({ ...prev, student_id: '', password: '' }));
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg p-6">
           <DialogHeader className="pb-2 border-b">
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <GraduationCap className="h-5 w-5 text-blue-600" />
-              Create Individual Student Account
+              Create Student Portal Account
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Provision a new student account directly with active Supabase credentials and directory profile.
+              Enter the Student ID from an approved admission to fetch verified student details automatically, then set a password.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 pt-2">
+          <div className="space-y-4 pt-2">
             <div>
-              <Label className="text-xs font-semibold">Student Full Name *</Label>
-              <Input
-                placeholder="e.g. Rahul Sharma"
-                value={studentFormData.name}
-                onChange={(e) => setStudentFormData({ ...studentFormData, name: e.target.value })}
-                className="text-xs h-9 mt-1"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="text-xs font-semibold">Student ID / Roll No *</Label>
+              <Label className="text-xs font-semibold">Student ID (from Approved Admission) *</Label>
+              <div className="flex gap-2 mt-1">
                 <Input
-                  placeholder="e.g. STU-2026-001"
+                  placeholder="e.g. ADH-2026-3394 or 0115"
                   value={studentFormData.student_id}
-                  onChange={(e) => setStudentFormData({ ...studentFormData, student_id: e.target.value })}
-                  className="text-xs h-9 mt-1 font-mono"
+                  onChange={(e) => {
+                    setStudentFormData({ ...studentFormData, student_id: e.target.value });
+                    setFetchedAdmissionStudent(null);
+                    setAdmissionLookupError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleLookupAdmissionStudent();
+                    }
+                  }}
+                  className="text-xs h-9 font-mono"
                 />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleLookupAdmissionStudent}
+                  disabled={fetchingAdmission || !studentFormData.student_id.trim()}
+                  className="h-9 text-xs shrink-0"
+                >
+                  {fetchingAdmission ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
+                  Fetch Admission
+                </Button>
               </div>
-              <div>
-                <Label className="text-xs font-semibold">Contact Phone</Label>
-                <Input
-                  placeholder="+91 9876543210"
-                  value={studentFormData.phone}
-                  onChange={(e) => setStudentFormData({ ...studentFormData, phone: e.target.value })}
-                  className="text-xs h-9 mt-1"
-                />
-              </div>
+              {admissionLookupError && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1.5">{admissionLookupError}</p>
+              )}
             </div>
 
-            <div>
-              <Label className="text-xs font-semibold">Institutional Email *</Label>
-              <Input
-                type="email"
-                placeholder="student@adithyan.edu.in"
-                value={studentFormData.email}
-                onChange={(e) => setStudentFormData({ ...studentFormData, email: e.target.value })}
-                className="text-xs h-9 mt-1"
-              />
-            </div>
+            {fetchedAdmissionStudent && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-900">Verified Admission Details (Read-Only)</span>
+                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">
+                    {fetchedAdmissionStudent.admission_status}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Full Name</span>
+                    <span className="font-semibold text-slate-900">{fetchedAdmissionStudent.name}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Contact Number</span>
+                    <span className="font-semibold text-slate-900">{fetchedAdmissionStudent.phone || '—'}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-[10px] text-muted-foreground block">Email Address</span>
+                    <span className="font-semibold text-slate-900">{fetchedAdmissionStudent.email || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Department</span>
+                    <span className="font-semibold text-slate-900">{fetchedAdmissionStudent.department}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Course</span>
+                    <span className="font-semibold text-slate-900">{fetchedAdmissionStudent.course || fetchedAdmissionStudent.department}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Academic Year</span>
+                    <span className="font-semibold text-slate-900">{fetchedAdmissionStudent.academic_year || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Current Semester</span>
+                    <span className="font-semibold text-slate-900">Semester {fetchedAdmissionStudent.current_semester}</span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div>
-              <Label className="text-xs font-semibold">Initial Password *</Label>
+              <Label className="text-xs font-semibold">Password *</Label>
               <Input
-                type="text"
-                placeholder="Student@2026"
+                type="password"
+                placeholder="Minimum 6 characters"
                 value={studentFormData.password}
                 onChange={(e) => setStudentFormData({ ...studentFormData, password: e.target.value })}
+                disabled={!fetchedAdmissionStudent}
                 className="text-xs h-9 mt-1 font-mono"
               />
-              <p className="text-[10px] text-muted-foreground mt-0.5">Minimum 6 characters. Will be required to change on first login.</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="text-xs font-semibold">Program / Department</Label>
-                <Select
-                  value={studentFormData.department}
-                  onValueChange={(val) => setStudentFormData({ ...studentFormData, department: val })}
-                >
-                  <SelectTrigger className="text-xs h-9 mt-1">
-                    <SelectValue placeholder="Select course" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-56">
-                    {OFFICIAL_COURSES.map(c => (
-                      <SelectItem key={c.id} value={c.name} className="text-xs">
-                        {c.code} - {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold">Class / Semester</Label>
-                <Select
-                  value={studentFormData.class_name}
-                  onValueChange={(val) => setStudentFormData({ ...studentFormData, class_name: val })}
-                >
-                  <SelectTrigger className="text-xs h-9 mt-1">
-                    <SelectValue placeholder="Select semester" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {['Semester 1', 'Semester 2', 'Semester 3', 'Semester 4', 'Semester 5', 'Semester 6', 'Semester 7', 'Semester 8'].map(s => (
-                      <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <p className="text-[10px] text-muted-foreground mt-0.5">Minimum 6 characters. Admission details cannot be edited here.</p>
             </div>
           </div>
 
@@ -2348,11 +2544,11 @@ export default function UserManagement() {
             <Button
               size="sm"
               onClick={handleCreateStudentDirect}
-              disabled={actionLoading}
+              disabled={actionLoading || !fetchedAdmissionStudent || studentFormData.password.length < 6}
               className="bg-blue-600 hover:bg-blue-700 text-white font-semibold"
             >
               {actionLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <UserPlus className="h-4 w-4 mr-1.5" />}
-              Create Student
+              Create Student Account
             </Button>
           </DialogFooter>
         </DialogContent>

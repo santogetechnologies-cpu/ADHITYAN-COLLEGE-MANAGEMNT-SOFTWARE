@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { setInstitutionName } from '@/lib/institution';
 import { 
   MasterSystemConfigState, 
   SuperAdminConfigType, 
@@ -107,12 +108,14 @@ class SuperAdminService {
     if (!force && this.published && Date.now() - this.publishedLoadedAt < CACHE_TTL_MS) return;
     const base = buildInitialMasterConfigState();
     try {
-      const { data, error } = await supabase.from('app_settings' as any).select('value, version').eq('key', SETTING_KEY).maybeSingle();
+      const { data, error } = await supabase.rpc('get_public_control_center_config' as any);
       if (error) throw error;
       if (data && (data as any).value) {
-        const v = (data as any).version as number;
+        const v = Number((data as any).version || 0);
         this.published = { ...this.applySnapshot(base, (data as any).value), activeReleaseVersion: `v1.${v}.0` };
         this.publishedVersion = v;
+        const savedInstName = this.published?.globalSettings?.institutionName;
+        if (savedInstName) setInstitutionName(savedInstName);
       } else {
         this.published = base;        // nothing published yet: built-in defaults
         this.publishedVersion = 0;
@@ -135,6 +138,8 @@ class SuperAdminService {
 
   private async syncInstitutionalSettings(g: GlobalSettingsConfig): Promise<void> {
     try {
+      const { data: existing } = await supabase.from('institutional_settings').select('id').limit(1).maybeSingle();
+      const targetId = existing?.id || '00000000-0000-0000-0000-000000000001';
       await supabase.from('institutional_settings').update({
         institution_name: g.institutionName,
         institution_code: g.institutionCode,
@@ -146,7 +151,11 @@ class SuperAdminService {
         maintenance_mode: g.maintenanceMode,
         enable_realtime: g.enableRealtime,
         updated_at: new Date().toISOString()
-      }).eq('id', '00000000-0000-0000-0000-000000000001');
+      }).eq('id', targetId);
+      if (g.institutionName) setInstitutionName(g.institutionName);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('institutional_settings_updated'));
+      }
     } catch {
       // the configuration itself is already saved; institutional_settings is a convenience mirror
     }

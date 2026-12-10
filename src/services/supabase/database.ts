@@ -1,8 +1,20 @@
 import { supabase } from './client';
 import * as T from '@/types/database.types';
 import { matchesStudentClass, getAllAcademicClasses } from '@/config/academicClassRegistry';
+import {
+  areClassNamesEquivalent,
+  extractSemesterNumber,
+  normalizeAcademicClassKey,
+  normalizeAcademicCourseKey,
+} from '@/lib/promotionHelpers';
 import { apiUrl } from '@/lib/apiBase';
 import { cachedRequest, invalidateRequestCache } from '@/lib/requestCache';
+import {
+  semesterWorkingDaysService,
+  resolveSemesterWorkingDays,
+  calculateWorkingDayAttendance,
+  calculateCohortWorkingDayAttendance,
+} from '@/services/semesterWorkingDaysService';
 
 async function callAdminBackendAction(action: string, payload: Record<string, any>): Promise<any> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -260,16 +272,29 @@ export const db = {
       return all.filter(s => {
         let match = true;
         if (filter.courseName) {
+          const targetCourseKey = normalizeAcademicCourseKey(filter.courseName);
+          const sCourseKey = normalizeAcademicCourseKey(s.course_name || s.class_name);
           const cLower = filter.courseName.toLowerCase();
           const sCourse = (s.course_name || '').toLowerCase();
           const sClass = (s.class_name || '').toLowerCase();
-          match = sCourse.includes(cLower) || cLower.includes(sCourse) || sClass.includes(cLower) || !s.course_name;
+          match =
+            (Boolean(targetCourseKey) && targetCourseKey === sCourseKey) ||
+            sCourse.includes(cLower) ||
+            cLower.includes(sCourse) ||
+            sClass.includes(cLower) ||
+            !s.course_name;
         }
         if (match && filter.yearSemester) {
-          const yLower = filter.yearSemester.toLowerCase();
-          const sYear = (s.year_semester || '').toLowerCase();
-          const sClass = (s.class_name || '').toLowerCase();
-          match = sYear === yLower || sYear.includes(yLower) || yLower.includes(sYear) || sClass.includes(yLower) || yLower.includes(sClass);
+          const targetSem = extractSemesterNumber(filter.yearSemester, 0);
+          const slotSem = extractSemesterNumber(s.year_semester, 0) || extractSemesterNumber(s.class_name, 0);
+          if (targetSem > 0 && slotSem > 0) {
+            match = targetSem === slotSem;
+          } else {
+            const yLower = filter.yearSemester.toLowerCase();
+            const sYear = (s.year_semester || '').toLowerCase();
+            const sClass = (s.class_name || '').toLowerCase();
+            match = sYear === yLower || sClass === yLower || sYear.includes(yLower) || yLower.includes(sYear);
+          }
         }
         return match;
       });
@@ -346,11 +371,24 @@ export const db = {
 
   async addTimetableSlot(slot: Omit<T.TimetableSlot, 'id' | 'created_at'>): Promise<T.TimetableSlot | null> {
     try {
-      let { data, error } = await supabase.from('timetables').insert(slot).select().single();
+      const payload: any = { ...slot };
+      if (!payload.teacher_id && payload.teacher_name) {
+        try {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('id')
+            .ilike('name', String(payload.teacher_name).trim())
+            .in('role', ['teacher', 'hod', 'principal'])
+            .limit(1)
+            .maybeSingle();
+          if (prof?.id) payload.teacher_id = prof.id;
+        } catch { }
+      }
+      let { data, error } = await supabase.from('timetables').insert(payload).select().single();
       if (error) {
         const admin = await getAdminClient();
         if (admin) {
-          const res = await admin.from('timetables').insert(slot).select().single();
+          const res = await admin.from('timetables').insert(payload).select().single();
           if (!res.error && res.data) {
             data = res.data;
             error = null;
@@ -597,11 +635,36 @@ export const db = {
       }
 
       if (error) throw error;
-      const allStudents = (data || []).map(p => ({
-        ...p,
-        student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-      }));
+
+      // Overlay canonical current_semester & class_name from students table
+      const studentByUid = new Map<string, any>();
+      const studentByEmail = new Map<string, any>();
+      try {
+        const { data: stuRows } = await supabase
+          .from('students')
+          .select('user_id, email, current_semester, class_name, department, status');
+        (stuRows || []).forEach((st: any) => {
+          if (st.user_id) studentByUid.set(st.user_id, st);
+          if (st.email) studentByEmail.set(String(st.email).toLowerCase(), st);
+        });
+      } catch {
+        // ignore if students lookup fails
+      }
+
+      const allStudents = (data || [])
+        .map((p: any) => {
+          const stuMatch = studentByUid.get(p.id) || (p.email ? studentByEmail.get(String(p.email).toLowerCase()) : undefined);
+          return {
+            ...p,
+            class_name: stuMatch?.class_name || p.class_name,
+            department: stuMatch?.department || p.department,
+            current_semester: stuMatch?.current_semester ?? p.preferences?.current_semester ?? undefined,
+            status: stuMatch?.status || p.status,
+            student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+          };
+        })
+        .filter((p: any) => !p.status || String(p.status).toLowerCase() === 'active');
 
       if (!className) return allStudents;
       return allStudents.filter(student => matchesStudentClass(className, student));
@@ -643,11 +706,36 @@ export const db = {
       }
 
       if (error) throw error;
-      const allStudents = (data || []).map((p: any) => ({
-        ...p,
-        student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-      }));
+
+      // Overlay canonical current_semester & class_name from students table
+      const studentByUid = new Map<string, any>();
+      const studentByEmail = new Map<string, any>();
+      try {
+        const { data: stuRows } = await supabase
+          .from('students')
+          .select('user_id, email, current_semester, class_name, department, status');
+        (stuRows || []).forEach((st: any) => {
+          if (st.user_id) studentByUid.set(st.user_id, st);
+          if (st.email) studentByEmail.set(String(st.email).toLowerCase(), st);
+        });
+      } catch {
+        // ignore if students lookup fails
+      }
+
+      const allStudents = (data || [])
+        .map((p: any) => {
+          const stuMatch = studentByUid.get(p.id) || (p.email ? studentByEmail.get(String(p.email).toLowerCase()) : undefined);
+          return {
+            ...p,
+            class_name: stuMatch?.class_name || p.class_name,
+            department: stuMatch?.department || p.department,
+            current_semester: stuMatch?.current_semester ?? p.preferences?.current_semester ?? undefined,
+            status: stuMatch?.status || p.status,
+            student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+          };
+        })
+        .filter((p: any) => !p.status || String(p.status).toLowerCase() === 'active');
 
       // Filter students strictly matching the teacher's assigned classes
       return allStudents.filter(student =>
@@ -678,11 +766,30 @@ export const db = {
           .order('name');
 
         if (!error && data && data.length > 0) {
-          return data.map(p => ({
-            ...p,
-            student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-            roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-          }));
+          const stuByUid = new Map<string, any>();
+          const stuByEmail = new Map<string, any>();
+          try {
+            const { data: stuRows } = await supabase
+              .from('students')
+              .select('user_id, email, current_semester, class_name, department, status');
+            (stuRows || []).forEach((st: any) => {
+              if (st.user_id) stuByUid.set(st.user_id, st);
+              if (st.email) stuByEmail.set(String(st.email).toLowerCase(), st);
+            });
+          } catch { }
+
+          return data.map(p => {
+            const stuMatch = stuByUid.get(p.id) || (p.email ? stuByEmail.get(String(p.email).toLowerCase()) : undefined);
+            return {
+              ...p,
+              class_name: stuMatch?.class_name || p.class_name,
+              department: stuMatch?.department || p.department,
+              current_semester: stuMatch?.current_semester ?? p.preferences?.current_semester ?? undefined,
+              status: stuMatch?.status || p.status,
+              student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+              roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            };
+          });
         }
 
         // Fallback for roles (e.g. finance_manager, financier, accountant, receptionist) whose RLS reads public.students
@@ -862,7 +969,14 @@ export const db = {
       }
 
       if (error) throw error;
-      return data || [];
+      const rows = (data || []) as T.TimetableSlot[];
+      if (teacherId) {
+        return rows.filter((s) => {
+          if (s.teacher_id) return s.teacher_id === teacherId;
+          return Boolean(teacherName && s.teacher_name && s.teacher_name.trim().toLowerCase() === teacherName.trim().toLowerCase());
+        });
+      }
+      return rows;
     } catch (err) {
       console.warn('getTeacherTimetables warning:', err);
       return [];
@@ -2384,6 +2498,21 @@ export const db = {
 
       if (studentId) {
         try {
+          const { data: stuRow } = await supabase
+            .from('students')
+            .select('id')
+            .eq('user_id', studentId)
+            .maybeSingle();
+          if (stuRow?.id && stuRow.id !== studentId) {
+            const { data: altData } = await supabase
+              .from('exam_results')
+              .select('*')
+              .eq('student_id', stuRow.id);
+            if (altData && altData.length > 0) return altData.map(formatResult);
+          }
+        } catch { }
+
+        try {
           const tele = await callAdminBackendAction('get_child_telemetry', { studentId });
           if (tele?.success && Array.isArray(tele.exam_results) && tele.exam_results.length > 0) {
             return tele.exam_results.map(formatResult);
@@ -3246,6 +3375,25 @@ export const db = {
       let { data, error } = await query;
       if (studentId && (!data || data.length === 0)) {
         try {
+          const { data: stuRow } = await supabase
+            .from('students')
+            .select('id')
+            .eq('user_id', studentId)
+            .maybeSingle();
+          if (stuRow?.id && stuRow.id !== studentId) {
+            const { data: altFees } = await supabase
+              .from('student_fees')
+              .select('*')
+              .eq('student_id', stuRow.id);
+            if (altFees && altFees.length > 0) {
+              data = altFees;
+              error = null;
+            }
+          }
+        } catch { }
+      }
+      if (studentId && (!data || data.length === 0)) {
+        try {
           const tele = await callAdminBackendAction('get_child_telemetry', { studentId });
           if (tele?.success && Array.isArray(tele.fees) && tele.fees.length > 0) {
             return tele.fees;
@@ -3880,11 +4028,33 @@ export const db = {
         }
       }
 
-      const profileMap = new Map(profiles.map(p => [p.id, {
-        ...p,
-        student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-      }]));
+      const canonByUid = new Map<string, any>();
+      if (studentIds.length > 0) {
+        try {
+          const { data: canonRows } = await supabase
+            .from('students')
+            .select('user_id, current_semester, class_name, department, status')
+            .in('user_id', studentIds);
+          (canonRows || []).forEach((st: any) => {
+            if (st.user_id) canonByUid.set(st.user_id, st);
+          });
+        } catch { }
+      }
+
+      const profileMap = new Map(profiles.map(p => {
+        const canon = canonByUid.get(p.id);
+        const resolvedSem = Number(canon?.current_semester ?? p.preferences?.current_semester ?? 1) || 1;
+        return [p.id, {
+          ...p,
+          class_name: canon?.class_name || p.class_name,
+          department: canon?.department || p.department,
+          current_semester: resolvedSem,
+          current_year: Math.ceil(resolvedSem / 2),
+          status: canon?.status || p.status,
+          student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+          roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+        }];
+      }));
 
       return data
         .map(link => ({
@@ -4043,45 +4213,48 @@ export const db = {
       const baseRows: T.StudentAttendance[] = data || [];
 
       // Also merge from student_attendance_records + class_attendance_sessions so no teacher-marked record is ever missed
-      if (studentId) {
-        try {
-          const { data: recRows } = await supabase
-            .from('student_attendance_records')
-            .select('id, student_id, status, remarks, created_at, session_id')
-            .eq('student_id', studentId);
-          if (recRows && recRows.length > 0) {
-            const sessionIds = Array.from(new Set(recRows.map((r: any) => r.session_id).filter(Boolean)));
+      try {
+        let recQuery = supabase
+          .from('student_attendance_records')
+          .select('id, student_id, status, remarks, created_at, session_id');
+        if (studentId) {
+          recQuery = recQuery.eq('student_id', studentId);
+        } else {
+          recQuery = recQuery.order('created_at', { ascending: false }).limit(500);
+        }
+        const { data: recRows } = await recQuery;
+        if (recRows && recRows.length > 0) {
+          const sessionIds = Array.from(new Set(recRows.map((r: any) => r.session_id).filter(Boolean)));
             const { data: sessRows } = sessionIds.length > 0
               ? await supabase
                   .from('class_attendance_sessions')
-                  .select('id, session_date, period_number, subject_title, subject_code, teacher_id')
+                  .select('id, class_name, session_date, period_number, subject_title, subject_code, teacher_id')
                   .in('id', sessionIds)
               : { data: [] as any[] };
             const sessMap = new Map((sessRows || []).map((s: any) => [s.id, s]));
             const converted: T.StudentAttendance[] = recRows
               .map((r: any) => {
                 const s: any = sessMap.get(r.session_id);
-                if (!s) return null;
-                const periodLabel = `Period ${s.period_number || 1}`;
+                const periodLabel = s ? `Period ${s.period_number || 1}` : 'Period Session';
                 const remarksText = r.remarks
                   ? (/period\s*\d+/i.test(r.remarks) ? r.remarks : `${r.remarks} (${periodLabel})`)
                   : periodLabel;
                 return {
                   id: `rec-${r.id}`,
                   student_id: r.student_id,
-                  date: s.session_date,
+                  date: s?.session_date || (r.created_at ? String(r.created_at).slice(0, 10) : ''),
                   status: normalizeStatus(r.status),
-                  subject: s.subject_title || s.subject_code || 'Lecture Session',
+                  subject: s?.subject_title || s?.subject_code || 'Class Session',
+                  class_name: s?.class_name || undefined,
                   remarks: remarksText,
-                  recorded_by: s.teacher_id || null,
+                  recorded_by: s?.teacher_id || null,
                   created_at: r.created_at,
-                } as T.StudentAttendance;
+                } as T.StudentAttendance & { class_name?: string };
               })
-              .filter(Boolean) as T.StudentAttendance[];
-            return dedupeRows([...baseRows, ...converted]);
-          }
-        } catch { }
-      }
+            .filter((x) => Boolean(x.date)) as T.StudentAttendance[];
+          return dedupeRows([...baseRows, ...converted]);
+        }
+      } catch { }
 
       return dedupeRows(baseRows);
     } catch (err: any) {
@@ -4110,13 +4283,21 @@ export const db = {
     }
   },
 
-  async getStudentAttendanceSummary(studentId: string, className?: string): Promise<{
+  async getStudentAttendanceSummary(
+    studentId: string,
+    className?: string,
+    department?: string,
+    currentSemester?: number | string | null
+  ): Promise<{
     records: T.StudentAttendance[];
     totalConducted: number;
     totalPresent: number;
     totalAbsent: number;
     totalLate: number;
     totalLeave: number;
+    presentDays: number;
+    recordedDays: number;
+    workingDays: number | null;
     percentage: number;
     isEligible: boolean;
     subjectSummary: Array<{
@@ -4139,7 +4320,13 @@ export const db = {
     }>;
   }> {
     try {
-      const records = await this.getStudentAttendance(studentId);
+      const [allRecords, wdConfig] = await Promise.all([
+        this.getStudentAttendance(studentId),
+        semesterWorkingDaysService.getConfig().catch(() => null),
+      ]);
+      const records = className
+        ? allRecords.filter((r: any) => !r.class_name || areClassNamesEquivalent(r.class_name, className))
+        : allRecords;
       let classSessions: T.ClassAttendanceSession[] = [];
       if (className) {
         try {
@@ -4147,17 +4334,19 @@ export const db = {
         } catch { }
       }
 
-      const totalConducted = Math.max(classSessions.length, records.length);
-      const totalPresent = records.filter(r => (r.status || '').toLowerCase() === 'present').length;
-      const totalAbsent = records.filter(r => (r.status || '').toLowerCase() === 'absent').length;
-      const totalLate = records.filter(r => (r.status || '').toLowerCase() === 'late').length;
-      const totalLeave = records.filter(r => ['leave', 'excused'].includes((r.status || '').toLowerCase())).length;
+      const workingDays = resolveSemesterWorkingDays(
+        wdConfig,
+        className || department,
+        currentSemester ?? className
+      );
+      const dayStats = calculateWorkingDayAttendance(records, workingDays);
 
-      // Effective present count: full weight for present, half weight for late
-      const effectivePresent = totalPresent + (totalLate * 0.5);
-      const percentage = totalConducted > 0
-        ? Math.min(100, Math.round((effectivePresent / totalConducted) * 100))
-        : 0;
+      const totalConducted = dayStats.denominatorDays;
+      const totalPresent = dayStats.presentDays;
+      const totalAbsent = dayStats.absentDays;
+      const totalLate = dayStats.lateDays;
+      const totalLeave = dayStats.leaveDays;
+      const percentage = dayStats.percentage;
       const isEligible = percentage >= 75;
 
       // Subject-wise Breakdown
@@ -4210,38 +4399,29 @@ export const db = {
         };
       });
 
-      // Monthly Breakdown
-      const monthMap: Record<string, {
-        conducted: number;
-        present: number;
-        absent: number;
-        dateObj: Date;
-      }> = {};
-
+      // Monthly Breakdown (day-deduplicated per month)
+      const monthGroups = new Map<string, { dateObj: Date; recs: T.StudentAttendance[] }>();
       records.forEach(r => {
         const d = r.date ? new Date(r.date) : new Date();
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        if (!monthMap[key]) {
-          monthMap[key] = { conducted: 0, present: 0, absent: 0, dateObj: d };
+        if (!monthGroups.has(key)) {
+          monthGroups.set(key, { dateObj: d, recs: [] });
         }
-        monthMap[key].conducted += 1;
-        const st = (r.status || '').toLowerCase();
-        if (st === 'present') monthMap[key].present += 1;
-        else if (st === 'absent') monthMap[key].absent += 1;
+        monthGroups.get(key)!.recs.push(r);
       });
 
-      const monthlySummary = Object.entries(monthMap)
+      const monthlySummary = Array.from(monthGroups.entries())
         .sort((a, b) => b[0].localeCompare(a[0]))
-        .map(([month, data]) => {
-          const monthLabel = data.dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-          const pct = data.conducted > 0 ? Math.round((data.present / data.conducted) * 100) : 0;
+        .map(([month, group]) => {
+          const monthLabel = group.dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+          const mStats = calculateWorkingDayAttendance(group.recs, null);
           return {
             month,
             monthLabel,
-            conducted: data.conducted,
-            present: data.present,
-            absent: data.absent,
-            percentage: pct,
+            conducted: mStats.recordedDays,
+            present: mStats.presentDays,
+            absent: mStats.absentDays,
+            percentage: mStats.percentage,
           };
         });
 
@@ -4252,6 +4432,9 @@ export const db = {
         totalAbsent,
         totalLate,
         totalLeave,
+        presentDays: dayStats.presentDays,
+        recordedDays: dayStats.recordedDays,
+        workingDays: dayStats.workingDays,
         percentage,
         isEligible,
         subjectSummary,
@@ -4266,6 +4449,9 @@ export const db = {
         totalAbsent: 0,
         totalLate: 0,
         totalLeave: 0,
+        presentDays: 0,
+        recordedDays: 0,
+        workingDays: null,
         percentage: 0,
         isEligible: false,
         subjectSummary: [],
@@ -4276,21 +4462,28 @@ export const db = {
 
   async getInstitutionalAttendanceMetrics(): Promise<{ rate: number; totalRecords: number; presentRecords: number }> {
     try {
-      let { data, error } = await supabase.from('student_attendance').select('status');
-      if (error) {
-        const admin = await getAdminClient();
-        if (admin) {
-          const res = await admin.from('student_attendance').select('status');
-          if (!res.error && res.data) data = res.data;
-        }
-      }
-      if (!data || data.length === 0) {
+      const [attRows, allStudents, wdConfig] = await Promise.all([
+        this.getStudentAttendance(),
+        this.getStudentsByClass().catch(() => []),
+        semesterWorkingDaysService.getConfig().catch(() => null),
+      ]);
+      if (!attRows || attRows.length === 0) {
         return { rate: 0, totalRecords: 0, presentRecords: 0 };
       }
-      const totalRecords = data.length;
-      const presentRecords = data.filter(d => ['present', 'late', 'on_duty'].includes((d.status || '').toLowerCase())).length;
-      const rate = totalRecords > 0 ? Math.round((presentRecords / totalRecords) * 1000) / 10 : 0;
-      return { rate, totalRecords, presentRecords };
+      const cohort = calculateCohortWorkingDayAttendance(attRows, allStudents, wdConfig);
+      if (cohort.totalWorkingDays > 0) {
+        return {
+          rate: cohort.rate,
+          totalRecords: cohort.totalWorkingDays,
+          presentRecords: cohort.totalPresentDays,
+        };
+      }
+      const dayFallback = calculateWorkingDayAttendance(attRows, null);
+      return {
+        rate: dayFallback.percentage,
+        totalRecords: dayFallback.denominatorDays,
+        presentRecords: dayFallback.presentDays,
+      };
     } catch (err) {
       console.warn('getInstitutionalAttendanceMetrics warning:', err);
       return { rate: 0, totalRecords: 0, presentRecords: 0 };
@@ -5020,7 +5213,6 @@ export const db = {
     try {
       let query = supabase.from('class_attendance_sessions').select('*').order('session_date', { ascending: false }).order('period_number', { ascending: true });
       if (params?.teacherId) query = query.eq('teacher_id', params.teacherId);
-      if (params?.className) query = query.eq('class_name', params.className);
       if (params?.date) query = query.eq('session_date', params.date);
       let { data, error } = await query;
 
@@ -5029,7 +5221,6 @@ export const db = {
         if (admin) {
           let q = admin.from('class_attendance_sessions').select('*').order('session_date', { ascending: false }).order('period_number', { ascending: true });
           if (params?.teacherId) q = q.eq('teacher_id', params.teacherId);
-          if (params?.className) q = q.eq('class_name', params.className);
           if (params?.date) q = q.eq('session_date', params.date);
           const res = await q;
           if (!res.error && res.data && res.data.length > 0) {
@@ -5040,42 +5231,54 @@ export const db = {
       }
 
       if (error) throw error;
-      return data || [];
+      const rows = (data || []) as T.ClassAttendanceSession[];
+      if (params?.className) {
+        return rows.filter((s) => areClassNamesEquivalent(s.class_name, params.className));
+      }
+      return rows;
     } catch (err) {
       return [];
     }
   },
 
-  async getClassAttendanceSession(className: string, sessionDate: string, periodNumber: number): Promise<{
+  async getClassAttendanceSession(className: string, sessionDate: string, periodNumber: number, subject?: string): Promise<{
     session: T.ClassAttendanceSession | null;
     records: any[];
   }> {
     try {
       let client: any = supabase;
-      let { data: session, error } = await client
+      let { data: sessions, error } = await client
         .from('class_attendance_sessions')
         .select('*')
-        .eq('class_name', className)
         .eq('session_date', sessionDate)
-        .eq('period_number', periodNumber)
-        .maybeSingle();
+        .eq('period_number', periodNumber);
 
-      if (error || !session) {
+      if (error || !sessions || sessions.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
           const res = await admin
             .from('class_attendance_sessions')
             .select('*')
-            .eq('class_name', className)
             .eq('session_date', sessionDate)
-            .eq('period_number', periodNumber)
-            .maybeSingle();
-          if (!res.error && res.data) {
-            session = res.data;
+            .eq('period_number', periodNumber);
+          if (!res.error && res.data && res.data.length > 0) {
+            sessions = res.data;
             client = admin;
           }
         }
       }
+
+      const matchingClassSessions = (sessions || []).filter((s: any) =>
+        areClassNamesEquivalent(s.class_name, className)
+      );
+
+      const normalizedSubject = subject?.trim().toLowerCase();
+      const session = normalizedSubject
+        ? matchingClassSessions.find((s: any) =>
+            String(s.subject_code || '').trim().toLowerCase() === normalizedSubject ||
+            String(s.subject_title || '').trim().toLowerCase() === normalizedSubject
+          ) || null
+        : (matchingClassSessions[0] || null);
 
       if (!session) return { session: null, records: [] };
 
@@ -5144,7 +5347,7 @@ export const db = {
         console.warn('Teacher profile class lookup notice:', pe);
       }
 
-      // 3. Fetch any assigned sections
+      // 3. Fetch any assigned sections strictly by teacher UUID (ignore bare Section A/B labels)
       try {
         const { data: teacherSections } = await supabase
           .from('sections')
@@ -5153,56 +5356,27 @@ export const db = {
         if (teacherSections) {
           teacherSections.forEach((sec: any) => {
             const deptName = sec.departments?.name;
-            if (deptName) {
-              profileClasses.push(`${deptName} - Year 1 (Section ${sec.name})`);
+            if (deptName && !/^section\s+[a-z0-9]+$/i.test(String(sec.name || '').trim())) {
+              profileClasses.push(`${deptName} (${sec.name})`);
             }
           });
         }
       } catch (se) { }
 
-      // Combine and deduplicate assigned classes (including sections where assigned as Class Teacher)
-      let sectionClasses: string[] = [];
-      let deptSubjectList: string[] = [];
-      try {
-        const [{ data: deptRows }, { data: secRows }, { data: subjSetting }] = await Promise.all([
-          supabase.from('departments').select('id, name'),
-          teacherName ? supabase.from('sections').select('department_id, name, assigned_teacher_name').ilike('assigned_teacher_name', teacherName.trim()) : Promise.resolve({ data: [] as any[] }),
-          supabase.from('app_settings').select('value').eq('key', 'department_subjects').maybeSingle(),
-        ]);
-        const deptById = new Map((deptRows || []).map((d: any) => [d.id, d.name]));
-        const matchedDeptIds = new Set<string>();
-        for (const sec of secRows || []) {
-          const dName = deptById.get(sec.department_id);
-          if (dName) {
-            sectionClasses.push(`${dName} (${sec.name})`);
-            matchedDeptIds.add(sec.department_id);
-          }
-        }
-        if (profileClasses.length > 0 || slots.length > 0) {
-          for (const d of deptRows || []) {
-            const dLow = String(d.name || '').toLowerCase();
-            if ([...profileClasses, ...slots.map(s => s.class_name)].some(c => String(c || '').toLowerCase().includes(dLow))) {
-              matchedDeptIds.add(d.id);
-            }
-          }
-        }
-        const subjMap = (subjSetting?.value && typeof subjSetting.value === 'object') ? subjSetting.value as Record<string, string[]> : {};
-        matchedDeptIds.forEach((did) => {
-          if (Array.isArray(subjMap[did])) {
-            deptSubjectList.push(...subjMap[did]);
-          }
-        });
-      } catch { }
+      // Deduplicate equivalent class names (e.g. "B.VOC MLT (Semester 2)" vs "B.VOC MLT - Year 1 (Semester 2)"), preferring timetable slot names
+      const seenKeys = new Set<string>();
+      const allAssignedClasses: string[] = [];
+      for (const rawName of [...slots.map(s => s.class_name), ...profileClasses]) {
+        const trimmed = String(rawName || '').trim();
+        if (!trimmed) continue;
+        const key = normalizeAcademicClassKey(trimmed) || trimmed.toLowerCase();
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        allAssignedClasses.push(trimmed);
+      }
 
-      const allAssignedClasses = Array.from(new Set([
-        ...profileClasses,
-        ...sectionClasses,
-        ...slots.map(s => s.class_name).filter(Boolean)
-      ])).filter(Boolean) as string[];
-
-      // Assigned subjects: strictly real timetable subjects + assigned department subjects (no hardcoded defaults)
-      const timetableSubjects = Array.from(new Set(slots.map(s => s.subject))).filter(Boolean);
-      const assignedSubjects = Array.from(new Set([...deptSubjectList, ...timetableSubjects])).filter(Boolean);
+      // Assigned subjects: strictly the subjects explicitly assigned to this teacher in timetables
+      const assignedSubjects = Array.from(new Set(slots.map(s => s.subject))).filter(Boolean);
 
       const classSubjectPairs = Array.from(new Set(slots.map(s => `${s.class_name}|${s.subject}|${s.room || ''}`)))
         .map(str => {
@@ -5299,7 +5473,7 @@ export const db = {
   async assignClassToTeacher(
     teacherId: string,
     className: string,
-    subject: string = 'Core Paramedical Sciences',
+    subject: string = '',
     role: 'class_teacher' | 'subject_teacher' = 'subject_teacher'
   ): Promise<boolean> {
     try {
@@ -5364,10 +5538,21 @@ export const db = {
         })
         .eq('id', teacherId);
 
-      // Add timetable slot if not already present
+      // Add or repair timetable slot so teacher_id is always linked for RLS authorization
       const existingSlots = await this.getTeacherTimetables(teacherId, profile.name);
-      const alreadyHasSlot = existingSlots.some(s => s.class_name === className && s.subject === subject);
-      if (!alreadyHasSlot) {
+      const matchingSlot = existingSlots.find(
+        (s) =>
+          areClassNamesEquivalent(s.class_name, className) &&
+          (!subject || String(s.subject || '').trim().toLowerCase() === subject.trim().toLowerCase())
+      );
+      if (matchingSlot) {
+        if (matchingSlot.teacher_id !== teacherId) {
+          await this.updateTimetableSlot(matchingSlot.id, {
+            teacher_id: teacherId,
+            teacher_name: profile.name || matchingSlot.teacher_name,
+          });
+        }
+      } else {
         await this.createTimetableSlot({
           class_name: className,
           subject,
@@ -5432,7 +5617,7 @@ export const db = {
         const currentList: string[] = Array.isArray(profile.preferences?.assigned_classes)
           ? [...profile.preferences.assigned_classes]
           : [];
-        const updatedList = currentList.filter(c => c !== className);
+        const updatedList = currentList.filter(c => !areClassNamesEquivalent(c, className));
         const updatedPrefs = {
           ...(profile.preferences || {}),
           assigned_classes: updatedList
@@ -5486,50 +5671,81 @@ export const db = {
 
   async createClassAttendanceSession(
     sessionData: Partial<T.ClassAttendanceSession>,
-    records: Array<{ student_id: string; student_name: string; roll_number: string; status: 'Present' | 'Absent' | 'Late' | 'On_Duty'; remarks?: string }>
-  ): Promise<{ success: boolean; session?: T.ClassAttendanceSession; error?: string }> {
+    records: Array<{ student_id: string; student_name: string; roll_number: string; status: 'Present' | 'Absent' | 'Late' | 'On_Duty'; remarks?: string }>,
+    options: { mode?: 'create' | 'update' | 'upsert' } = {}
+  ): Promise<{ success: boolean; session?: T.ClassAttendanceSession; error?: string; isDuplicate?: boolean }> {
     try {
+      const mode = options.mode || 'upsert';
       let client: any = supabase;
 
-      // Check if an attendance session already exists for (class_name, session_date, period_number).
-      // Upsert instead of rejecting so teachers can update existing attendance without creating duplicates.
-      let existingSessionId: string | null = null;
-      const admin = await getAdminClient();
-      const checkClient = admin || client;
-      if (sessionData.class_name && sessionData.session_date && sessionData.period_number) {
-        const { data: existing } = await checkClient
-          .from('class_attendance_sessions')
-          .select('id')
-          .eq('class_name', sessionData.class_name)
-          .eq('session_date', sessionData.session_date)
-          .eq('period_number', sessionData.period_number)
-          .maybeSingle();
-        if (existing?.id) {
-          existingSessionId = existing.id;
+      // Ensure teacher_id matches authenticated user (auth.uid()) for RLS compliance
+      try {
+        const { data: authRes } = await supabase.auth.getUser();
+        if (authRes?.user?.id) {
+          sessionData.teacher_id = authRes.user.id;
         }
-      }
+      } catch { }
 
-      // Ensure required database columns are populated
+      // Ensure required database columns are populated; keep subject_code aligned with timetables.subject for RLS
+      const normalizedSubject = (sessionData.subject_title || sessionData.subject_code || '').trim();
+      if (normalizedSubject) {
+        sessionData.subject_title = sessionData.subject_title?.trim() || normalizedSubject;
+        sessionData.subject_code = sessionData.subject_code?.trim() || normalizedSubject;
+      }
       if (!sessionData.subject_code) {
-        sessionData.subject_code = (sessionData.subject_title || sessionData.class_name || 'GEN').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'SUB101';
+        sessionData.subject_code = normalizedSubject || sessionData.class_name || 'Session';
       }
       if (!sessionData.department) {
-        sessionData.department = 'Paramedical Sciences';
+        sessionData.department = sessionData.class_name || 'General';
       }
       if (!sessionData.teacher_name) {
         sessionData.teacher_name = 'Faculty Teacher';
       }
 
+      const admin = await getAdminClient();
+      const checkClient = admin || client;
+
+      // Check if an attendance session already exists for (class_name, session_date, period_number, subject).
+      let existingSession: any = null;
+      if (sessionData.class_name && sessionData.session_date && sessionData.period_number) {
+        const { data: candidateSessions } = await checkClient
+          .from('class_attendance_sessions')
+          .select('*')
+          .eq('session_date', sessionData.session_date)
+          .eq('period_number', sessionData.period_number);
+
+        const targetSubjLow = (sessionData.subject_code || sessionData.subject_title || '').trim().toLowerCase();
+        const targetBatchLow = (sessionData.batch || 'All').trim().toLowerCase();
+
+        existingSession = (candidateSessions || []).find((s: any) => {
+          if (!areClassNamesEquivalent(s.class_name, sessionData.class_name)) return false;
+          const sCode = String(s.subject_code || '').trim().toLowerCase();
+          const sTitle = String(s.subject_title || '').trim().toLowerCase();
+          const sBatch = String(s.batch || 'All').trim().toLowerCase();
+          const subjectMatch = !targetSubjLow || sCode === targetSubjLow || sTitle === targetSubjLow;
+          return subjectMatch && sBatch === targetBatchLow;
+        }) || null;
+      }
+
+      if (existingSession?.id && mode === 'create') {
+        return {
+          success: false,
+          isDuplicate: true,
+          session: existingSession,
+          error: 'Attendance for this class, subject, period, and date has already been submitted. Use Update Attendance to modify it.',
+        };
+      }
+
+      let existingSessionId: string | null = existingSession?.id || null;
       let session: any = null;
       let sessErr: any = null;
+
       if (existingSessionId) {
+        // Never overwrite immutable columns (teacher_id, created_at) on UPDATE
         const updRes = await checkClient
           .from('class_attendance_sessions')
           .update({
-            teacher_id: sessionData.teacher_id,
             teacher_name: sessionData.teacher_name,
-            subject_code: sessionData.subject_code,
-            subject_title: sessionData.subject_title,
             total_enrolled: sessionData.total_enrolled,
             total_present: sessionData.total_present,
             total_absent: sessionData.total_absent,
@@ -5554,21 +5770,125 @@ export const db = {
             sessErr = res.error;
           }
         }
+
+        // Handle unique constraint race condition (23505) without creating duplicates
+        if (sessErr?.code === '23505') {
+          if (mode === 'create') {
+            return {
+              success: false,
+              isDuplicate: true,
+              error: 'Attendance for this class, subject, period, and date has already been submitted. Use Update Attendance to modify it.',
+            };
+          }
+          if (sessionData.class_name && sessionData.session_date && sessionData.period_number) {
+            const { data: raceSessions } = await checkClient
+              .from('class_attendance_sessions')
+              .select('*')
+              .eq('class_name', sessionData.class_name)
+              .eq('session_date', sessionData.session_date)
+              .eq('period_number', sessionData.period_number);
+            const targetSubjLow = (sessionData.subject_code || sessionData.subject_title || '').trim().toLowerCase();
+            const matchedRace = (raceSessions || []).find((s: any) => {
+              const sCode = String(s.subject_code || '').trim().toLowerCase();
+              const sTitle = String(s.subject_title || '').trim().toLowerCase();
+              return !targetSubjLow || sCode === targetSubjLow || sTitle === targetSubjLow;
+            }) || null;
+            if (matchedRace?.id) {
+              existingSessionId = matchedRace.id;
+              const updRace = await checkClient
+                .from('class_attendance_sessions')
+                .update({
+                  teacher_name: sessionData.teacher_name,
+                  total_enrolled: sessionData.total_enrolled,
+                  total_present: sessionData.total_present,
+                  total_absent: sessionData.total_absent,
+                  status: sessionData.status || 'Completed',
+                })
+                .eq('id', existingSessionId)
+                .select()
+                .single();
+              session = updRace.data;
+              sessErr = updRace.error;
+            }
+          }
+        }
       }
 
       if (sessErr || !session) throw sessErr || new Error('Session save failed');
 
       if (records.length > 0) {
         if (existingSessionId) {
-          await checkClient.from('student_attendance_records').delete().eq('session_id', session.id);
+          // Teachers do not have DELETE RLS on student_attendance_records; update existing rows in place
+          const { data: existingRecords } = await checkClient
+            .from('student_attendance_records')
+            .select('id, student_id')
+            .eq('session_id', session.id);
+
+          const recIdByStudent = new Map<string, string>();
+          for (const er of existingRecords || []) {
+            recIdByStudent.set(er.student_id, er.id);
+          }
+
+          const toInsert: any[] = [];
+          for (const r of records) {
+            const existingRecId = recIdByStudent.get(r.student_id);
+            if (existingRecId) {
+              const { error: recUpdErr } = await checkClient
+                .from('student_attendance_records')
+                .update({
+                  student_name: r.student_name,
+                  roll_number: r.roll_number,
+                  status: r.status,
+                  remarks: r.remarks ?? null,
+                })
+                .eq('id', existingRecId);
+              if (recUpdErr) throw recUpdErr;
+            } else {
+              toInsert.push({ ...r, session_id: session.id });
+            }
+          }
+
+          if (toInsert.length > 0) {
+            let { error: recInsErr } = await checkClient.from('student_attendance_records').insert(toInsert);
+            if (recInsErr && admin) {
+              const res = await admin.from('student_attendance_records').insert(toInsert);
+              recInsErr = res.error;
+            }
+            if (recInsErr) {
+              if (recInsErr.code === '42501') {
+                throw Object.assign(
+                  new Error(
+                    `Student attendance record RLS rejected insert for "${session.class_name}". Verify enrolled students' profiles.class_name matches "${session.class_name}" and status is active.`
+                  ),
+                  { code: '42501' }
+                );
+              }
+              throw recInsErr;
+            }
+          }
+        } else {
+          const enriched = records.map(r => ({ ...r, session_id: session.id }));
+          let { error: recErr } = await checkClient.from('student_attendance_records').insert(enriched);
+          if (recErr && admin) {
+            const res = await admin.from('student_attendance_records').insert(enriched);
+            recErr = res.error;
+          }
+          if (recErr) {
+            // Roll back the empty newly-created session so Edit Mode is not stuck with 0 records
+            try {
+              await checkClient.from('class_attendance_sessions').delete().eq('id', session.id);
+            } catch { }
+            if (recErr.code === '42501') {
+              throw Object.assign(
+                new Error(
+                  `Student attendance record RLS rejected insert for "${session.class_name}". Verify enrolled students' profiles.class_name matches "${session.class_name}" and status is active.`
+                ),
+                { code: '42501' }
+              );
+            }
+            throw recErr;
+          }
         }
-        const enriched = records.map(r => ({ ...r, session_id: session.id }));
-        let { error: recErr } = await checkClient.from('student_attendance_records').insert(enriched);
-        if (recErr && admin) {
-          const res = await admin.from('student_attendance_records').insert(enriched);
-          recErr = res.error;
-        }
-        if (recErr) console.warn('student_attendance_records upsert warning:', recErr);
 
         // Auto-sync into central student_attendance table (upsert by student_id + date + subject + periodTag)
         const targetDate = sessionData.session_date || new Date().toISOString().split('T')[0];
@@ -5623,7 +5943,7 @@ export const db = {
         }
 
         if (rowsToInsert.length > 0) {
-          let { error: attSyncErr } = await client.from('student_attendance').insert(rowsToInsert);
+          let { error: attSyncErr } = await checkClient.from('student_attendance').insert(rowsToInsert);
           if (attSyncErr && admin) {
             await admin.from('student_attendance').insert(rowsToInsert);
           }
@@ -5643,9 +5963,21 @@ export const db = {
         }
       }
       return { success: true, session };
-    } catch (err) {
+    } catch (err: any) {
       console.error('createClassAttendanceSession error:', err);
-      return { success: false };
+      const rawMsg = String(err?.message || '');
+      const isRlsError =
+        err?.code === '42501' ||
+        rawMsg.toLowerCase().includes('row-level security') ||
+        rawMsg.toLowerCase().includes('permission denied');
+      let friendlyError = rawMsg || 'Could not record attendance.';
+      if (isRlsError) {
+        friendlyError =
+          rawMsg.includes('24 hours') || rawMsg.includes('profiles.class_name')
+            ? rawMsg
+            : 'You are not authorized to submit attendance for this class and subject. Please verify your timetable assignment.';
+      }
+      return { success: false, error: friendlyError };
     }
   },
 

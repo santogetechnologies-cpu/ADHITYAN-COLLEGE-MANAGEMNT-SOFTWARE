@@ -222,8 +222,8 @@ const ReportConcern = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/50 backdrop-blur-sm">
-        <div className="container mx-auto px-4 py-4">
+      <header className="w-full border-b bg-card/50 backdrop-blur-sm">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center gap-4">
             <Button 
               variant="ghost" 

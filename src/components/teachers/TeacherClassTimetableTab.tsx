@@ -131,13 +131,17 @@ export function TeacherClassTimetableTab({ selectedClass }: TeacherClassTimetabl
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assigned Classes</span>
-            <div className="text-xl font-bold text-[#1D61E7] mt-0.5">{distinctClasses.length} Batches</div>
+            <div className="text-xl font-bold text-[#1D61E7] mt-0.5">
+              {distinctClasses.length} {distinctClasses.length === 1 ? 'Class' : 'Classes'}
+            </div>
             <p className="text-[11px] text-slate-500 truncate">{distinctClasses.join(', ') || 'None'}</p>
           </div>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Teaching Subjects</span>
-            <div className="text-xl font-bold text-emerald-700 mt-0.5">{distinctSubjects.length} Courses</div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assigned Subjects</span>
+            <div className="text-xl font-bold text-emerald-700 mt-0.5">
+              {distinctSubjects.length} {distinctSubjects.length === 1 ? 'Subject' : 'Subjects'}
+            </div>
             <p className="text-[11px] text-slate-500 truncate">{distinctSubjects.join(', ') || 'None'}</p>
           </div>
         </div>

@@ -20,7 +20,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/services/supabase/database';
 import { campusOpsService } from '@/services/campusOpsService';
-import { evaluatePromotionEligibility } from '@/lib/promotionHelpers';
+import { buildPromotedClassName, evaluatePromotionEligibility } from '@/lib/promotionHelpers';
 import { getCourseSemesters, type CollegeCourse } from '@/constants/courses';
 import { ArrowUpCircle, CheckCircle2, Loader2, Search, Users } from 'lucide-react';
 import type { LifecycleStudentRow } from './types';
@@ -133,14 +133,32 @@ export function PromotionSection({ students, courses, loading, onRefresh }: Prom
     if (!confirmIds || confirmIds.length === 0 || busy) return;
     setBusy(true);
     try {
-      const fromSem = currentSem === ALL ? null : Number(currentSem);
       const res = await campusOpsService.promote(
         confirmIds,
         'promote',
         maxSemForSelection,
-        academicYear.trim() || undefined,
-        fromSem
+        academicYear.trim() || undefined
       );
+
+      const syncPayloads = confirmIds
+        .map((sid) => {
+          const st = students.find((x) => x.id === sid);
+          if (!st || st.status !== 'active' || st.current_semester >= maxSemForSelection) return null;
+          const nextSem = st.current_semester + 1;
+          return {
+            studentId: st.id,
+            userId: st.user_id,
+            email: st.email,
+            semester: nextSem,
+            className: buildPromotedClassName(st.class_name, st.department, nextSem),
+            department: st.department,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (syncPayloads.length > 0) {
+        await campusOpsService.syncStudentSemesters(syncPayloads);
+      }
 
       await Promise.all(
         confirmIds.map((sid) => {

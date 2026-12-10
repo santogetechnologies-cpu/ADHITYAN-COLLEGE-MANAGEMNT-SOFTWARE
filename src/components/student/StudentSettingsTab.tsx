@@ -28,6 +28,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { storageService } from '@/services/storageService';
 import { parentLinkingService, LinkedGuardian } from '@/services/parentLinkingService';
+import { ChangePasswordCard } from '@/components/shared/ChangePasswordCard';
+import { InstitutionContactsDirectory } from '@/components/shared/InstitutionContactsDirectory';
 
 export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
   const { user, updateUserProfile, updatePassword } = useAuth();
@@ -503,33 +505,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
           </Card>
 
           {/* Change Password Card */}
-          <Card className="bg-white border-slate-200/80 shadow-2xs rounded-2xl">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="text-base font-bold text-slate-900 flex items-center">
-                <ShieldCheck className="w-4 h-4 mr-2 text-emerald-600" />
-                Change Account Password
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Update your student login password (minimum 6 characters).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-5 space-y-3 text-xs">
-              <form onSubmit={handlePasswordChange} className="space-y-3 max-w-md">
-                <div className="space-y-1">
-                  <Label htmlFor="st-new-pwd">New Password (minimum 6 characters)</Label>
-                  <Input id="st-new-pwd" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="st-confirm-pwd">Confirm Password</Label>
-                  <Input id="st-confirm-pwd" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
-                </div>
-                <Button type="submit" size="sm" disabled={updatingPassword}>
-                  {updatingPassword ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : null}
-                  {updatingPassword ? 'Updating...' : 'Update Password'}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+          <ChangePasswordCard />
 
           {/* Linked Guardians & Parent Details Card */}
           <Card className="bg-white border-slate-200/80 shadow-2xs rounded-2xl">
@@ -591,6 +567,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
           </Card>
         </div>
       </div>
+      <InstitutionContactsDirectory department={user?.department} />
     </div>
   );
 }

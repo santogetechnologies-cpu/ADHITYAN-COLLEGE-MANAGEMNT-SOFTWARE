@@ -5,7 +5,7 @@
 //   initiate_bulk      -> initiates real bank transfers for selected approved payroll items (no simulation)
 //   verify_payout      -> verifies a payout status & UTR directly with the bank API and settles atomically
 
-import { json, preflight, readJson } from "../_shared/http.ts";
+import { json, preflight, readJson, withEdgeHandler } from "../_shared/http.ts";
 import { authenticate, requireRole, rateLimit, audit } from "../_shared/auth.ts";
 import {
   fetchBankAccountBalance,
@@ -17,6 +17,7 @@ import {
 
 const env = (k: string) => Deno.env.get(k);
 const MAX_SINGLE_PAYOUT_INR = 500_000;
+const MAX_BULK_TRANSFERS = 50;
 
 function mapBankStatus(raw: string): "Queued" | "Processing" | "Verified" | "Failed" | "Reversed" {
   const s = (raw || "").toLowerCase();
@@ -33,7 +34,7 @@ function maskAcc(acc: string): string {
   return `${"*".repeat(clean.length - 4)}${clean.slice(-4)}`;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withEdgeHandler("corporate-payout", async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
 
@@ -71,6 +72,9 @@ Deno.serve(async (req) => {
   }
 
   if (action === "verify_beneficiary") {
+    if (!(await rateLimit(admin, `payout:verify-ben:${caller.id}`, 20, 300))) {
+      return json(req, 429, { error: "Too many verification requests. Wait a few minutes.", code: "RATE_LIMITED" });
+    }
     const recordId = String(body?.serviceRecordId ?? "").trim();
     const employeeName = String(body?.employeeName ?? "").trim();
     const employeeCode = String(body?.employeeCode ?? "").trim();
@@ -117,6 +121,9 @@ Deno.serve(async (req) => {
   }
 
   if (action === "verify_payout") {
+    if (!(await rateLimit(admin, `payout:verify-pay:${caller.id}`, 30, 300))) {
+      return json(req, 429, { error: "Too many payout verification requests. Wait a few minutes.", code: "RATE_LIMITED" });
+    }
     const payoutId = String(body?.payoutId ?? "").trim();
     if (!payoutId) {
       return json(req, 400, { error: "payoutId is required.", code: "VALIDATION_ERROR" });
@@ -155,6 +162,9 @@ Deno.serve(async (req) => {
     const transfers = Array.isArray(body?.transfers) ? body.transfers : [];
     if (!runId || transfers.length === 0) {
       return json(req, 400, { error: "runId and non-empty transfers array are required.", code: "VALIDATION_ERROR" });
+    }
+    if (transfers.length > MAX_BULK_TRANSFERS) {
+      return json(req, 400, { error: `Maximum ${MAX_BULK_TRANSFERS} transfers per batch. Please paginate in smaller batches.`, code: "BATCH_TOO_LARGE" });
     }
 
     const { data: runRow, error: runErr } = await admin
@@ -315,4 +325,4 @@ Deno.serve(async (req) => {
   }
 
   return json(req, 400, { error: "Unsupported action.", code: "VALIDATION_ERROR" });
-});
+}));

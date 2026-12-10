@@ -12,7 +12,7 @@
 // so no code is stored or logged by us. REQUIRES: SMTP configured in the Supabase project
 // (Auth > SMTP) and the "Magic Link"/OTP e-mail template containing {{ .Token }}.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { json, preflight, readJson, clientIp } from "../_shared/http.ts";
+import { json, preflight, readJson, clientIp, withEdgeHandler } from "../_shared/http.ts";
 import { serviceClient, rateLimit } from "../_shared/auth.ts";
 
 const ACTIVATABLE_ROLES = ["student", "parent"];
@@ -22,7 +22,7 @@ function mask(email: string): string {
   return email.replace(/^(.)(.*)(@.*)$/, (_m, a, b, c) => a + "*".repeat(Math.max(2, b.length)) + c);
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withEdgeHandler("auth-first-login", async (req) => {
   const pre = preflight(req); if (pre) return pre;
   const body = await readJson(req, 8_192);
   if (!body) return json(req, 400, { error: "Invalid request.", code: "VALIDATION_ERROR" });
@@ -78,4 +78,4 @@ Deno.serve(async (req) => {
     return json(req, 200, { success: true, message: "Password set. You can now sign in.", email: profile!.email, role: profile!.role });
   }
   return json(req, 400, { error: "Unknown step.", code: "VALIDATION_ERROR" });
-});
+}));

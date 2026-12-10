@@ -1,136 +1,199 @@
-import { 
-  Home, 
-  BookOpen, 
-  FileText, 
-  BarChart3, 
-  Calendar, 
-  ShoppingBag, 
-  Bus, 
-  AlertCircle, 
-  Settings, 
-  LogOut, 
-  GraduationCap,
-  CreditCard,
-  Clock,
-  Sparkles,
-  Building
-} from 'lucide-react';
+import React from 'react';
+import { LogOut, Sparkles } from 'lucide-react';
 import { InstitutionName } from '@/lib/institution';
+import {
+  NavHomeSvg,
+  NavAttendanceSvg,
+  NavTimetableSvg,
+  NavAssignmentsSvg,
+  NavFeesSvg,
+  NavAiTutorSvg,
+  NavDailyUpdatesSvg,
+  NavPerformanceSvg,
+  NavExamsSvg,
+  NavStoreSvg,
+  NavBusSvg,
+  NavHostelSvg,
+  NavPlacementSvg,
+  NavComplaintsSvg,
+  NavSettingsSvg,
+} from './StudentPortalSvgs';
 
-interface SidebarProps {
+interface DesktopSidebarProps {
   currentView: string;
   onSelectView: (view: string) => void;
   onLogout: () => void;
   pendingAssignmentsCount?: number;
+  collegeName?: string;
+  collegeLogoUrl?: string;
 }
 
-export function CampusProDesktopSidebar({ 
-  currentView, 
-  onSelectView, 
+interface SidebarNavItem {
+  id: string;
+  label: string;
+  badge?: number;
+  icon: React.ComponentType<{ className?: string; active?: boolean }>;
+}
+
+export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
+  currentView,
+  onSelectView,
   onLogout,
-  pendingAssignmentsCount = 0 
-}: SidebarProps) {
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: Home },
-    { id: 'attendance', label: 'Attendance', icon: Clock },
-    { id: 'timetable', label: 'Class Timetable', icon: Calendar },
-    { id: 'daily-updates', label: 'Daily Teaching Updates', icon: BookOpen },
-    { id: 'learning', label: 'AI Assistant', icon: Sparkles },
-    { id: 'assignments', label: 'Assignments & Homework', icon: FileText, badge: pendingAssignmentsCount > 0 ? pendingAssignmentsCount : undefined },
-    { id: 'performance', label: 'Performance Analytics', icon: BarChart3 },
-    { id: 'exams', label: 'Upcoming Exams & Marks', icon: GraduationCap },
-    { id: 'fees', label: 'Fees & Receipts', icon: CreditCard },
-    { id: 'store', label: 'Store', icon: ShoppingBag },
-    { id: 'transport', label: 'Bus Tracking', icon: Bus },
-    { id: 'hostel', label: 'Hostel & Out-Pass', icon: Building },
-    { id: 'placement', label: 'Placements', icon: GraduationCap },
-    { id: 'complaints', label: 'Raise Complaints', icon: AlertCircle },
+  pendingAssignmentsCount = 0,
+  collegeName,
+  collegeLogoUrl,
+}) => {
+  const resolvedLogoSrc = collegeLogoUrl || '/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png';
+  const coreItems: SidebarNavItem[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: NavHomeSvg },
+    { id: 'attendance', label: 'Attendance', icon: NavAttendanceSvg },
+    { id: 'timetable', label: 'Timetable', icon: NavTimetableSvg },
+    { id: 'assignments', label: 'Assignments', icon: NavAssignmentsSvg, badge: pendingAssignmentsCount },
+    { id: 'fees', label: 'Fees & Payments', icon: NavFeesSvg },
   ];
 
+  const academicItems: SidebarNavItem[] = [
+    { id: 'learning', label: 'AI Assistant', icon: NavAiTutorSvg },
+    { id: 'daily-updates', label: 'Daily Updates', icon: NavDailyUpdatesSvg },
+    { id: 'performance', label: 'Performance', icon: NavPerformanceSvg },
+    { id: 'exams', label: 'Exams & Results', icon: NavExamsSvg },
+  ];
+
+  const campusItems: SidebarNavItem[] = [
+    { id: 'store', label: 'Campus Store', icon: NavStoreSvg },
+    { id: 'transport', label: 'Bus Tracking', icon: NavBusSvg },
+    { id: 'hostel', label: 'Hostel & Mess', icon: NavHostelSvg },
+    { id: 'placement', label: 'Placements', icon: NavPlacementSvg },
+    { id: 'complaints', label: 'Helpdesk', icon: NavComplaintsSvg },
+  ];
+
+  const renderNavButton = (item: SidebarNavItem) => {
+    const Icon = item.icon;
+    const isActive = currentView === item.id;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => onSelectView(item.id)}
+        className={`group relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-semibold transition-all duration-200 ${
+          isActive
+            ? 'bg-[#1D61E7] text-white shadow-sm shadow-blue-600/25'
+            : 'text-slate-700 hover:bg-[#EFF6FF] hover:text-[#0F3774]'
+        }`}
+      >
+        {/* Active left accent bar */}
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full bg-[#0F3774]"
+          />
+        )}
+
+        <span
+          className={`flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+            isActive ? 'text-white' : 'text-[#1D61E7]'
+          }`}
+        >
+          <Icon className="w-5 h-5" active={isActive} />
+        </span>
+
+        <span className="truncate flex-1 text-left">{item.label}</span>
+
+        {item.badge !== undefined && item.badge > 0 && (
+          <span
+            className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold ${
+              isActive ? 'bg-white text-[#1D61E7]' : 'bg-blue-100 text-[#1D61E7]'
+            }`}
+          >
+            {item.badge}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <aside className="w-64 xl:w-72 bg-[#071E47]/95 xl:bg-[#071E47]/90 backdrop-blur-xl border-r border-blue-900/50 flex flex-col justify-between h-screen sticky top-0 shrink-0 z-30 select-none text-white shadow-xl shadow-blue-950/20">
-      {/* Top Branding */}
-      <div>
-        <div className="p-4 xl:p-5 flex items-center space-x-3 border-b border-blue-900/40">
-          <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/10 p-1 flex items-center justify-center shrink-0 border border-white/20 shadow-md">
-            <img 
-              src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png" 
-              alt="Adithyan College Logo" 
+    <aside className="hidden lg:flex flex-col fixed inset-y-0 left-0 w-[264px] h-screen bg-white border-r border-blue-100 select-none z-30">
+      {/* Brand Header */}
+      <div className="px-5 pt-5 pb-4 border-b border-blue-100/80">
+        <button
+          type="button"
+          onClick={() => onSelectView('dashboard')}
+          className="flex items-center gap-3 w-full text-left group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#F4F8FE] border border-blue-200/80 flex items-center justify-center p-1.5 shrink-0 shadow-xs group-hover:border-[#1D61E7] transition-colors">
+            <img
+              src={resolvedLogoSrc}
+              alt={collegeName && collegeName !== 'Your Institution' ? `${collegeName} Logo` : 'College Logo'}
               className="w-full h-full object-contain"
             />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold text-white tracking-tight leading-snug truncate">
-              <InstitutionName />
-            </h1>
-            <p className="text-[10px] font-medium text-blue-200/70">Student Portal</p>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[14.5px] font-extrabold tracking-tight text-slate-900 truncate">
+                {collegeName && collegeName !== 'Your Institution' ? collegeName : <InstitutionName />}
+              </span>
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-blue-50 text-[#1D61E7] text-[10px] font-bold uppercase tracking-wider border border-blue-100 shrink-0">
+                <Sparkles className="w-2.5 h-2.5" />
+                ERP
+              </span>
+            </div>
+            <p className="text-[11px] font-semibold text-slate-600 truncate">
+              Student Academic Portal
+            </p>
           </div>
-        </div>
-
-        {/* Navigation List */}
-        <nav className="p-3.5 space-y-1 overflow-y-auto max-h-[calc(100vh-230px)] scrollbar-thin scrollbar-thumb-blue-900">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onSelectView(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                  isActive
-                    ? 'bg-[#1D61E7] text-white shadow-md shadow-blue-950/50 ring-1 ring-white/20'
-                    : 'text-blue-100/75 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <div className="flex items-center space-x-3">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-blue-300/80'}`} />
-                  <span>{item.label}</span>
-                </div>
-                {item.badge !== undefined && (
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-blue-500/30 text-blue-100 border border-blue-400/30'
-                  }`}>
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        </button>
       </div>
 
-      {/* Bottom Area: Settings, Logout, and Architecture Watermark */}
-      <div className="p-3.5 border-t border-blue-900/40 space-y-1 relative">
+      {/* Navigation Groups */}
+      <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-5" aria-label="Student portal navigation">
+        <div>
+          <p className="px-3 mb-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+            Core Portal
+          </p>
+          <div className="space-y-1">{coreItems.map(renderNavButton)}</div>
+        </div>
+
+        <div>
+          <p className="px-3 mb-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+            Academics &amp; AI
+          </p>
+          <div className="space-y-1">{academicItems.map(renderNavButton)}</div>
+        </div>
+
+        <div>
+          <p className="px-3 mb-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+            Campus Services
+          </p>
+          <div className="space-y-1">{campusItems.map(renderNavButton)}</div>
+        </div>
+      </nav>
+
+      {/* Footer Actions */}
+      <div className="p-4 border-t border-blue-100/80 bg-[#F8FBFF] space-y-1">
         <button
+          type="button"
           onClick={() => onSelectView('settings')}
-          className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+          className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-semibold transition-all duration-200 ${
             currentView === 'settings'
-              ? 'bg-[#1D61E7] text-white shadow-md shadow-blue-950/50 ring-1 ring-white/20'
-              : 'text-blue-100/75 hover:text-white hover:bg-white/10'
+              ? 'bg-[#1D61E7] text-white shadow-sm'
+              : 'text-slate-700 hover:bg-blue-100/70 hover:text-[#0F3774]'
           }`}
         >
-          <Settings className="w-4 h-4 text-blue-300/80" />
+          <NavSettingsSvg className="w-5 h-5" active={currentView === 'settings'} />
           <span>Settings</span>
         </button>
 
         <button
+          type="button"
           onClick={onLogout}
-          className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-300 hover:text-white hover:bg-rose-500/20 transition-all"
+          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-semibold text-rose-700 hover:bg-rose-50 transition-colors"
         >
-          <LogOut className="w-4 h-4 text-rose-400" />
-          <span>Logout</span>
+          <LogOut className="w-5 h-5 shrink-0" />
+          <span>Sign Out</span>
         </button>
-
-        {/* Architectural Campus Watermark Illustration */}
-        <div className="pt-2 px-2 pointer-events-none opacity-20 invert brightness-200">
-          <img 
-            src="/assets/campus-watermark.svg" 
-            alt="Campus Architecture" 
-            className="w-full h-12 object-contain"
-          />
-        </div>
       </div>
     </aside>
   );
-}
-
+};

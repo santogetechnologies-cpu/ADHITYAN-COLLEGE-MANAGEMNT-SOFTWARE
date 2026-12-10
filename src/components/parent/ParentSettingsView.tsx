@@ -10,6 +10,8 @@ import { KeyRound, User, Loader2, Camera, Save, Bell } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { storageService } from '@/services/supabase/storage';
+import { ChangePasswordCard } from '@/components/shared/ChangePasswordCard';
+import { InstitutionContactsDirectory } from '@/components/shared/InstitutionContactsDirectory';
 
 export function ParentSettingsView() {
   const { user, updatePassword, updateUserProfile } = useAuth();
@@ -236,54 +238,10 @@ export function ParentSettingsView() {
         </Card>
 
         {/* Change Password Card */}
-        <Card className="rounded-2xl border-border shadow-xs">
-          <CardHeader className="pb-3 border-b border-border/50">
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-emerald-600" />
-              Update Account Password
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Set a strong password for your next login sessions
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-5">
-            <form onSubmit={handleUpdatePassword} className="space-y-4 text-xs">
-              <div className="space-y-1.5">
-                <Label htmlFor="p-new-pwd">New Password (minimum 6 characters)</Label>
-                <Input
-                  id="p-new-pwd"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="p-confirm-pwd">Confirm New Password</Label>
-                <Input
-                  id="p-confirm-pwd"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-
-              <Button type="submit" disabled={updating} className="w-full bg-[#1D61E7] hover:bg-blue-700 text-white font-semibold">
-                {updating ? (
-                  <span className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Saving Password...
-                  </span>
-                ) : (
-                  'Update Password'
-                )}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+        <div className="space-y-4">
+          <ChangePasswordCard />
+          <InstitutionContactsDirectory compact />
+        </div>
       </div>
     </div>
   );

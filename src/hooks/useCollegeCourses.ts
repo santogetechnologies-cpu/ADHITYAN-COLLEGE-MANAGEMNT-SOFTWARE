@@ -2,23 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { Course } from '@/types/database.types';
 import { CollegeCourse, OFFICIAL_COURSES } from '@/constants/courses';
 import { collegeDataService, DataChangeEventPayload } from '@/services/collegeDataService';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 
 export function useCollegeCourses(collegeId?: string) {
-  const [courses, setCourses] = useState<Course[]>(() => {
-    // Initial sync from OFFICIAL_COURSES so SSR / instant first-paint has data
-    return OFFICIAL_COURSES.map(c => ({
-      id: c.id,
-      code: c.code,
-      name: c.name,
-      duration_years: c.durationYears,
-      type: c.type,
-      department: c.department,
-      tuition_fee: c.tuitionFee,
-      description: c.description,
-      eligibility: '10+2 with Science / Relevant Stream',
-      status: 'active'
-    }));
-  });
+  const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   const fetchCourses = useCallback(async (force = false) => {
@@ -51,6 +38,16 @@ export function useCollegeCourses(collegeId?: string) {
       window.removeEventListener('college_data_updated', handleDataChange);
     };
   }, [fetchCourses]);
+
+  const handleRealtimeDeptSync = useCallback(() => {
+    void fetchCourses(true);
+  }, [fetchCourses]);
+
+  useRealtimeSubscription({
+    table: 'departments',
+    onChange: handleRealtimeDeptSync,
+    onReconnect: handleRealtimeDeptSync,
+  });
 
   // Compatibility CollegeCourse format
   const collegeCourses: CollegeCourse[] = courses.map(c => ({

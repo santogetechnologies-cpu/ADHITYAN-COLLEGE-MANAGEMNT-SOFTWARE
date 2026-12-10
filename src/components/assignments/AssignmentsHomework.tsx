@@ -35,6 +35,7 @@ export function AssignmentsHomework() {
   const { user } = useAuth();
   const { toast } = useToast();
   const isTeacherOrAdmin = ['teacher', 'admin', 'principal'].includes(user?.role || '');
+  const isReadOnlyStudent = Boolean(user?.is_graduated);
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [submissions, setSubmissions] = useState<Record<string, AssignmentSubmission>>({});
@@ -64,7 +65,11 @@ export function AssignmentsHomework() {
     try {
       setLoading(true);
       const [assignmentList, submissionList] = await Promise.all([
-        db.getAssignments(isTeacherOrAdmin ? undefined : (user?.class_name || undefined)),
+        db.getAssignments(
+          isTeacherOrAdmin
+            ? undefined
+            : { className: user?.class_name, department: user?.department, studentId: user?.id }
+        ),
         isTeacherOrAdmin 
           ? db.getAssignmentSubmissions() 
           : (user?.id ? db.getAssignmentSubmissions(user.id) : Promise.resolve([]))
@@ -85,7 +90,7 @@ export function AssignmentsHomework() {
     } finally {
       setLoading(false);
     }
-  }, [user?.class_name, user?.id, isTeacherOrAdmin]);
+  }, [user?.class_name, user?.department, user?.id, isTeacherOrAdmin]);
 
   useEffect(() => {
     loadData();
@@ -426,7 +431,7 @@ export function AssignmentsHomework() {
                           >
                             View Submission
                           </Button>
-                          {status !== 'graded' && (
+                          {status !== 'graded' && !isReadOnlyStudent && (
                             <Button
                               size="sm"
                               className="text-xs h-8 rounded-xl bg-blue-50 text-[#1D61E7] hover:bg-blue-100 border border-blue-200 font-semibold"
@@ -436,6 +441,10 @@ export function AssignmentsHomework() {
                             </Button>
                           )}
                         </div>
+                      ) : isReadOnlyStudent ? (
+                        <Badge variant="outline" className="text-[11px] text-amber-700 border-amber-200 bg-amber-50">
+                          Read-Only (Graduated)
+                        </Badge>
                       ) : (
                         <Button
                           size="sm"

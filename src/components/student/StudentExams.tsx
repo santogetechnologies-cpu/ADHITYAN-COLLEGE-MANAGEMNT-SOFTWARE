@@ -104,6 +104,12 @@ export function StudentExams() {
   useRealtimeSubscription({ table: 'hall_tickets', onChange: loadExamDeskData, onReconnect: loadExamDeskData });
   useRealtimeSubscription({ table: 'exam_results', onChange: loadExamDeskData, onReconnect: loadExamDeskData });
 
+  useEffect(() => {
+    const onResultsUpdated = () => { loadExamDeskData(); };
+    window.addEventListener('exam-results-updated', onResultsUpdated);
+    return () => window.removeEventListener('exam-results-updated', onResultsUpdated);
+  }, [loadExamDeskData]);
+
   // Map hall tickets to student
   const studentHallTickets = useMemo(() => {
     if (!user) return [];
@@ -204,15 +210,16 @@ export function StudentExams() {
 
   // Helper to get published marks for a given exam
   const getExamMarks = useCallback((exam: Exam): ExamResult[] => {
-    const isPublished = exam.status === 'Results Published' || exam.status === 'published' || exam.results_published;
-    if (!isPublished) return [];
-
-    // Filter results matching this exam
     const matched = examResults.filter(r => r.exam_id === exam.id);
-    if (matched.length > 0) return matched;
-
-    // Match all student results if single exam session
-    return examResults;
+    const hasPublishedRow = matched.some((r: any) => r.is_published === true);
+    const isPublished =
+      exam.status === 'Results Published' ||
+      exam.status === 'published' ||
+      exam.results_published === true ||
+      exam.is_published === true ||
+      hasPublishedRow;
+    if (!isPublished) return [];
+    return matched;
   }, [examResults]);
 
   // Handle Timetable Print
@@ -726,7 +733,11 @@ export function StudentExams() {
             const totalObtained = resultsList.reduce((sum, r) => sum + Number(r.marks_obtained || 0), 0);
             const totalMax = resultsList.reduce((sum, r) => sum + Number(r.max_marks || 100), 0);
             const percentage = totalMax > 0 ? Math.round((totalObtained / totalMax) * 100) : 0;
-            const allPassed = resultsList.every(r => (Number(r.marks_obtained) / Number(r.max_marks || 100)) >= 0.4);
+            const allPassed = resultsList.every(r =>
+              (r as any).result_status
+                ? String((r as any).result_status).toLowerCase() === 'pass'
+                : (Number(r.marks_obtained) / Number(r.max_marks || 100)) >= 0.4
+            );
 
             return (
               <div className="space-y-5 pt-2">
@@ -753,7 +764,7 @@ export function StudentExams() {
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 font-bold uppercase block">Semester</span>
-                      <span className="font-bold text-slate-900">{marksModalExam.semester || 'Semester 1'}</span>
+                      <span className="font-bold text-slate-900">{marksModalExam.semester || studentSemester || 'Current Semester'}</span>
                     </div>
                   </div>
                 </div>
@@ -776,7 +787,9 @@ export function StudentExams() {
                         const maxM = Number(res.max_marks || 100);
                         const obtM = Number(res.marks_obtained || 0);
                         const pct = Math.round((obtM / maxM) * 100);
-                        const isPass = pct >= 40;
+                        const isPass = (res as any).result_status
+                          ? String((res as any).result_status).toLowerCase() === 'pass'
+                          : pct >= 40;
 
                         return (
                           <tr key={res.id || i} className="hover:bg-slate-50/70">

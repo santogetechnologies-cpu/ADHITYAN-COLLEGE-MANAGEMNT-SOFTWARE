@@ -17,8 +17,8 @@ export function NAACHeader() {
   const { naacData } = useNAAC();
 
   return (
-    <header className="border-b bg-card shadow-sm sticky top-0 z-40">
-      <div className="flex items-center justify-between gap-3 px-3 sm:px-6 py-3">
+    <header className="w-full border-b bg-card shadow-sm sticky top-0 z-40">
+      <div className="w-full flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-3">
         {/* Left section */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <SidebarTrigger className="shrink-0" />
