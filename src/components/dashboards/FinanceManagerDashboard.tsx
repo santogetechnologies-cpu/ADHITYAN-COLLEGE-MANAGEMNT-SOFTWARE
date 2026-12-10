@@ -3,6 +3,7 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { hrPayrollFundService, type HRFundLedger, type HRPayrollRequirement } from '@/services/hrPayrollFundService';
 import { corporatePayoutService, type CorporateTransferRecord, type PayoutGatewayStatus } from '@/services/corporatePayoutService';
 import { CorporateTreasuryPanel } from '@/components/finance/CorporateTreasuryPanel';
+import { DepartmentSemesterFeeManager } from '@/components/finance/DepartmentSemesterFeeManager';
 import type { StaffPayrollRun } from '@/types/database.types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -26,13 +27,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { 
-  CreditCard, 
-  DollarSign, 
-  TrendingUp, 
-  TrendingDown, 
+import {
+  CreditCard,
+  DollarSign,
+  TrendingUp,
+  TrendingDown,
   Users,
-  Wallet, 
+  Wallet,
   PiggyBank,
   FileText,
   AlertCircle,
@@ -78,6 +79,8 @@ export default function FinanceManagerDashboard() {
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [students, setStudents] = useState<Profile[]>([]);
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<string[]>([]);
+  const [feeViewMode, setFeeViewMode] = useState<'dept_sem' | 'table'>('dept_sem');
   const [hrFundLedger, setHrFundLedger] = useState<HRFundLedger | null>(null);
   const [hrRequirements, setHrRequirements] = useState<HRPayrollRequirement[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<StaffPayrollRun[]>([]);
@@ -200,9 +203,9 @@ export default function FinanceManagerDashboard() {
   const monthlyPayrollTotal = payrollTransactions.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
 
   const totalExpenses = transactions
-    .filter(t => 
-      t.type?.toLowerCase().includes('procurement') || 
-      t.type?.toLowerCase().includes('maintenance') || 
+    .filter(t =>
+      t.type?.toLowerCase().includes('procurement') ||
+      t.type?.toLowerCase().includes('maintenance') ||
       t.type?.toLowerCase().includes('payroll') ||
       t.type?.toLowerCase().includes('utilities') ||
       t.type?.toLowerCase().includes('supplies') ||
@@ -219,33 +222,33 @@ export default function FinanceManagerDashboard() {
   const netBalance = Math.max(0, totalCollected - totalExpenses);
 
   const financialStats = [
-    { 
-      title: 'Total Fee Realized', 
-      value: `₹${totalCollected.toLocaleString('en-IN')}`, 
-      icon: DollarSign, 
-      trend: `${activeFees.length} active fee accounts`, 
-      positive: true 
+    {
+      title: 'Total Fee Realized',
+      value: `₹${totalCollected.toLocaleString('en-IN')}`,
+      icon: DollarSign,
+      trend: `${activeFees.length} active fee accounts`,
+      positive: true
     },
-    { 
-      title: 'Outstanding Dues', 
-      value: `₹${totalOutstanding.toLocaleString('en-IN')}`, 
-      icon: AlertCircle, 
-      trend: `${pendingStudentsCount + overdueStudentsCount} pending collections`, 
-      positive: overdueStudentsCount === 0 
+    {
+      title: 'Outstanding Dues',
+      value: `₹${totalOutstanding.toLocaleString('en-IN')}`,
+      icon: AlertCircle,
+      trend: `${pendingStudentsCount + overdueStudentsCount} pending collections`,
+      positive: overdueStudentsCount === 0
     },
-    { 
-      title: 'Operating Expenses', 
-      value: `₹${totalExpenses.toLocaleString('en-IN')}`, 
-      icon: TrendingDown, 
-      trend: `${transactions.length} ledger vouchers recorded`, 
-      positive: false 
+    {
+      title: 'Operating Expenses',
+      value: `₹${totalExpenses.toLocaleString('en-IN')}`,
+      icon: TrendingDown,
+      trend: `${transactions.length} ledger vouchers recorded`,
+      positive: false
     },
-    { 
-      title: 'Net Cash Reserve', 
-      value: `₹${netBalance.toLocaleString('en-IN')}`, 
-      icon: PiggyBank, 
-      trend: 'Fiscal net surplus', 
-      positive: netBalance > 0 
+    {
+      title: 'Net Cash Reserve',
+      value: `₹${netBalance.toLocaleString('en-IN')}`,
+      icon: PiggyBank,
+      trend: 'Fiscal net surplus',
+      positive: netBalance > 0
     }
   ];
 
@@ -254,7 +257,7 @@ export default function FinanceManagerDashboard() {
     return studentFees.filter((fee: any) => {
       // Search
       const q = feeSearch.trim().toLowerCase();
-      const searchMatch = !q || 
+      const searchMatch = !q ||
         fee.student_name?.toLowerCase().includes(q) ||
         fee.class_name?.toLowerCase().includes(q) ||
         fee.student_id?.toLowerCase().includes(q) ||
@@ -262,12 +265,14 @@ export default function FinanceManagerDashboard() {
         fee.description?.toLowerCase().includes(q) ||
         fee.term_label?.toLowerCase().includes(q);
 
-      // Course filter
-      const courseMatch = feeCourseFilter === 'all' || 
-        fee.class_name?.toLowerCase().includes(feeCourseFilter.toLowerCase());
+      // Course / Department filter
+      const linkedStu = students.find((s) => s.id === fee.student_id || (fee.student_record_id && s.id === fee.student_record_id));
+      const courseMatch = feeCourseFilter === 'all' ||
+        fee.class_name?.toLowerCase().includes(feeCourseFilter.toLowerCase()) ||
+        linkedStu?.department?.toLowerCase() === feeCourseFilter.toLowerCase();
 
       // Semester filter
-      const semMatch = feeSemesterFilter === 'all' || 
+      const semMatch = feeSemesterFilter === 'all' ||
         fee.class_name?.toLowerCase().includes(feeSemesterFilter.toLowerCase()) ||
         fee.term_label?.toLowerCase().includes(feeSemesterFilter.toLowerCase());
 
@@ -283,7 +288,7 @@ export default function FinanceManagerDashboard() {
     () => studentFees.filter((f: any) =>
       Number(f.total_due) > 0 &&
       ((paymentForm.student_record_id && f.student_record_id === paymentForm.student_record_id) ||
-       (paymentForm.student_id && f.student_id === paymentForm.student_id))),
+        (paymentForm.student_id && f.student_id === paymentForm.student_id))),
     [studentFees, paymentForm.student_id, paymentForm.student_record_id]
   );
   const selectedPaymentFee: any = openFeesForPayment.find((f: any) => f.id === paymentForm.student_fee_id);
@@ -432,9 +437,9 @@ export default function FinanceManagerDashboard() {
         dueDate: fee.due_date
       });
       if (ok) {
-        toast({ 
-          title: 'Reminder Dispatched', 
-          description: `Fee payment alert dispatched to ${fee.student_name} and linked parent for ₹${Number(fee.total_due).toLocaleString('en-IN')}.` 
+        toast({
+          title: 'Reminder Dispatched',
+          description: `Fee payment alert dispatched to ${fee.student_name} and linked parent for ₹${Number(fee.total_due).toLocaleString('en-IN')}.`
         });
         loadFinanceData();
       }
@@ -460,8 +465,8 @@ export default function FinanceManagerDashboard() {
       remarks: submittedReq
         ? `HR Submitted Payroll Requirement for ${submittedReq.monthYear} (${submittedReq.employeeCount} staff: ₹${submittedReq.totalRequired.toLocaleString('en-IN')})`
         : approvedTotal > 0
-        ? `Approved HR Payroll Funding (₹${approvedTotal.toLocaleString('en-IN')})`
-        : '',
+          ? `Approved HR Payroll Funding (₹${approvedTotal.toLocaleString('en-IN')})`
+          : '',
     });
     setAllocateFundsOpen(true);
   };
@@ -513,9 +518,9 @@ export default function FinanceManagerDashboard() {
         type: payrollForm.type
       });
       if (ok) {
-        toast({ 
-          title: 'Payroll Disbursed', 
-          description: `Disbursed ₹${Number(payrollForm.amount).toLocaleString('en-IN')} to ${payrollForm.employees} employees in ${payrollForm.department}.` 
+        toast({
+          title: 'Payroll Disbursed',
+          description: `Disbursed ₹${Number(payrollForm.amount).toLocaleString('en-IN')} to ${payrollForm.employees} employees in ${payrollForm.department}.`
         });
         setPayrollDialogOpen(false);
         loadFinanceData();
@@ -681,9 +686,8 @@ export default function FinanceManagerDashboard() {
                     <div className="text-2xl font-black text-slate-900">
                       {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : stat.value}
                     </div>
-                    <p className={`text-xs flex items-center gap-1 mt-1 font-semibold ${
-                      stat.positive ? 'text-emerald-600' : 'text-amber-600'
-                    }`}>
+                    <p className={`text-xs flex items-center gap-1 mt-1 font-semibold ${stat.positive ? 'text-emerald-600' : 'text-amber-600'
+                      }`}>
                       {stat.positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                       {stat.trend}
                     </p>
@@ -716,7 +720,7 @@ export default function FinanceManagerDashboard() {
                     {collectionPercentage}% of target collected to date
                   </p>
                 </div>
-                
+
                 <div className="grid grid-cols-3 gap-3 pt-2">
                   <div className="text-center p-3 bg-emerald-50 rounded-xl border border-emerald-200">
                     <div className="text-lg font-black text-emerald-700">{paidStudentsCount}</div>
@@ -803,11 +807,10 @@ export default function FinanceManagerDashboard() {
                   {transactions.slice(0, 6).map((tx) => (
                     <div key={tx.id} className="py-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center space-x-3">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
-                          tx.type?.toLowerCase().includes('fee') ? 'bg-emerald-50 text-emerald-600' :
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${tx.type?.toLowerCase().includes('fee') ? 'bg-emerald-50 text-emerald-600' :
                           tx.type?.toLowerCase().includes('refund') ? 'bg-amber-50 text-amber-600' :
-                          'bg-blue-50 text-blue-600'
-                        }`}>
+                            'bg-blue-50 text-blue-600'
+                          }`}>
                           {tx.type?.toLowerCase().includes('fee') ? <DollarSign className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
                         </div>
                         <div>
@@ -818,9 +821,8 @@ export default function FinanceManagerDashboard() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <span className={`font-black ${
-                          tx.type?.toLowerCase().includes('fee') ? 'text-emerald-600' : 'text-slate-900'
-                        }`}>
+                        <span className={`font-black ${tx.type?.toLowerCase().includes('fee') ? 'text-emerald-600' : 'text-slate-900'
+                          }`}>
                           {tx.type?.toLowerCase().includes('fee') ? '+' : '-'}₹{Number(tx.amount).toLocaleString('en-IN')}
                         </span>
                         <div className="text-[10px]">
@@ -841,35 +843,140 @@ export default function FinanceManagerDashboard() {
       {/* 2. STUDENT FEES TAB */}
       {activeFinanceTab === 'student_fees' && (
         <div className="space-y-4">
-          {/* Controls Bar */}
-          <div className="bg-white p-4 border border-slate-200 rounded-2xl shadow-2xs space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex-1 flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
-                  <Input
-                    placeholder="Search by Student ID, Name or Class..."
-                    value={feeSearch}
-                    onChange={(e) => setFeeSearch(e.target.value)}
-                    className="pl-8 h-8 text-xs rounded-xl"
-                  />
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs">
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant={feeViewMode === 'dept_sem' ? 'default' : 'outline'}
+                onClick={() => setFeeViewMode('dept_sem')}
+                className="h-8 text-xs"
+              >
+                Department → Semester Flow
+              </Button>
+              <Button
+                size="sm"
+                variant={feeViewMode === 'table' ? 'default' : 'outline'}
+                onClick={() => setFeeViewMode('table')}
+                className="h-8 text-xs"
+              >
+                All Student Fees Table
+              </Button>
+            </div>
+            <div className="flex items-center space-x-2">
+              <Button size="sm" onClick={() => setAddFeeInvoiceOpen(true)} className="h-8 text-xs">
+                <Plus className="w-3.5 h-3.5 mr-1" /> Single Invoice
+              </Button>
+              <Button size="sm" onClick={() => openCollectDialog()} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                <CreditCard className="w-3.5 h-3.5 mr-1" /> Collect Payment
+              </Button>
+            </div>
+          </div>
+
+          {feeViewMode === 'dept_sem' ? (
+            <DepartmentSemesterFeeManager onFeesChanged={loadFinanceData} />
+          ) : (
+            <>
+              {/* Controls Bar */}
+              <div className="bg-white p-4 border border-slate-200 rounded-2xl shadow-2xs space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex-1 flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+                      <Input
+                        placeholder="Search by Student ID, Name or Class..."
+                        value={feeSearch}
+                        onChange={(e) => setFeeSearch(e.target.value)}
+                        className="pl-8 h-8 text-xs rounded-xl"
+                      />
+                    </div>
+                    <Select value={feeCourseFilter} onValueChange={(v) => { setFeeCourseFilter(v); setFeeSemesterFilter('all'); }}>
+                      <SelectTrigger className="w-[180px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Courses" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Courses</SelectItem>
+                        {Array.from(new Set([
+                          ...students.map((s) => s.department).filter(Boolean) as string[],
+                          ...studentFees.map((f: any) => f.class_name).filter(Boolean) as string[],
+                        ])).sort().map((c) => (
+                          <SelectItem key={c} value={c}>{c}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select value={feeSemesterFilter} onValueChange={setFeeSemesterFilter}>
+                      <SelectTrigger className="w-[130px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Semesters" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Semesters</SelectItem>
+                        {Array.from(new Set(
+                          studentFees
+                            .filter((f: any) => feeCourseFilter === 'all' || f.class_name?.toLowerCase().includes(feeCourseFilter.toLowerCase()))
+                            .map((f: any) => f.term_label)
+                            .filter(Boolean) as string[]
+                        )).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((sem) => (
+                          <SelectItem key={sem} value={sem}>{sem}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select value={feeStatusFilter} onValueChange={setFeeStatusFilter}>
+                      <SelectTrigger className="w-[130px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Status" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="paid">Paid</SelectItem>
+                        <SelectItem value="partially_paid">Partially Paid</SelectItem>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="overdue">Overdue</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-center space-x-2">
+                    <Button size="sm" onClick={() => setAddFeeInvoiceOpen(true)} className="h-8 text-xs">
+                      <Plus className="w-3.5 h-3.5 mr-1" /> Single Invoice
+                    </Button>
+                    <Button size="sm" onClick={() => openCollectDialog()} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                      <CreditCard className="w-3.5 h-3.5 mr-1" /> Collect Payment
+                    </Button>
+                  </div>
                 </div>
-                <Select value={feeCourseFilter} onValueChange={setFeeCourseFilter}>
-                  <SelectTrigger className="w-[180px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Courses" /></SelectTrigger>
+                <Select
+                  value={feeCourseFilter}
+                  onValueChange={(v) => {
+                    setFeeCourseFilter(v);
+                    setFeeSemesterFilter('all');
+                  }}
+                >
+                  <SelectTrigger className="w-[180px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Departments" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Courses</SelectItem>
-                    {OFFICIAL_COURSES.map(c => (
-                      <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
-                    ))}
+                    <SelectItem value="all">All Departments</SelectItem>
+                    {Array.from(
+                      new Set([
+                        ...departmentsList,
+                        ...students.map((s) => s.department).filter(Boolean) as string[],
+                      ])
+                    )
+                      .sort()
+                      .map((dept) => (
+                        <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
                 <Select value={feeSemesterFilter} onValueChange={setFeeSemesterFilter}>
-                  <SelectTrigger className="w-[130px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Semesters" /></SelectTrigger>
+                  <SelectTrigger className="w-[140px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Semesters" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Semesters</SelectItem>
-                    {[1, 2, 3, 4, 5, 6].map(sem => (
-                      <SelectItem key={sem} value={`Semester ${sem}`}>Semester {sem}</SelectItem>
-                    ))}
+                    {Array.from(
+                      new Set(
+                        studentFees
+                          .filter((f: any) =>
+                            feeCourseFilter === 'all' ||
+                            f.class_name?.toLowerCase().includes(feeCourseFilter.toLowerCase())
+                          )
+                          .map((f: any) => f.term_label)
+                          .filter(Boolean) as string[]
+                      )
+                    )
+                      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+                      .map((sem) => (
+                        <SelectItem key={sem} value={sem}>{sem}</SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
                 <Select value={feeStatusFilter} onValueChange={setFeeStatusFilter}>
@@ -884,169 +991,159 @@ export default function FinanceManagerDashboard() {
                 </Select>
               </div>
 
-              <div className="flex items-center space-x-2">
-                <Button size="sm" onClick={() => setAddFeeInvoiceOpen(true)} className="h-8 text-xs">
-                  <Plus className="w-3.5 h-3.5 mr-1" /> Single Invoice
-                </Button>
-                <Button size="sm" onClick={() => openCollectDialog()} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-                  <CreditCard className="w-3.5 h-3.5 mr-1" /> Collect Payment
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {/* Student Fees Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
-                  <tr>
-                    <th className="p-3">Student & ID</th>
-                    <th className="p-3">Program / Semester</th>
-                    <th className="p-3">Total Invoiced</th>
-                    <th className="p-3">Paid Amount</th>
-                    <th className="p-3">Balance Due</th>
-                    <th className="p-3">Due Date</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredFees.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="p-8 text-center text-slate-400">
-                        No student fee records found matching your filters.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredFees.map((fee) => {
-                      const matchedStudent = students.find((s: any) =>
-                        (fee.student_id && s.id === fee.student_id) ||
-                        (fee.student_record_id && s.student_record_id === fee.student_record_id)
-                      );
-                      const displayId = fee.student_code || matchedStudent?.student_id || matchedStudent?.roll_number || '—';
-
-                      return (
-                        <tr key={fee.id} className="hover:bg-slate-50/50">
-                          <td className="p-3">
-                            <div className="font-bold text-slate-900">{fee.student_name}</div>
-                            <div className="text-[10px] text-slate-400 font-mono">{displayId}</div>
-                          </td>
-                          <td className="p-3 text-slate-700 font-medium">
-                            {fee.class_name}
-                            {fee.description && <div className="text-[10px] text-slate-500 font-normal">{fee.description}{fee.term_label ? ` · ${fee.term_label}` : ''}</div>}
-                          </td>
-                          <td className="p-3 font-semibold text-slate-800">
-                            ₹{(Number(fee.total_due) + Number(fee.paid_amount)).toLocaleString('en-IN')}
-                          </td>
-                          <td className="p-3 font-bold text-emerald-600">
-                            ₹{Number(fee.paid_amount).toLocaleString('en-IN')}
-                          </td>
-                          <td className="p-3 font-bold text-rose-600">
-                            ₹{Number(fee.total_due).toLocaleString('en-IN')}
-                          </td>
-                          <td className="p-3 text-slate-500 font-mono text-[11px]">
-                            {fee.due_date}
-                          </td>
-                          <td className="p-3">
-                            <Badge
-                              variant={
-                                fee.status === 'paid' ? 'default' :
-                                fee.status === 'overdue' ? 'destructive' :
-                                fee.status === 'partially_paid' ? 'outline' : 'secondary'
-                              }
-                              className={`text-[10px] font-bold capitalize ${
-                                fee.status === 'paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                fee.status === 'partially_paid' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                fee.status === 'waived' || fee.status === 'cancelled' ? 'bg-zinc-100 text-zinc-600 border-zinc-200' : ''
-                              }`}
-                            >
-                              {fee.status?.replace('_', ' ')}
-                            </Badge>
-                          </td>
-                          <td className="p-3 text-right space-x-1">
-                            {fee.status !== 'paid' && fee.status !== 'cancelled' && fee.status !== 'waived' && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
-                                  onClick={() => openCollectDialog({
-                                    student_id: fee.student_id || '',
-                                    student_record_id: fee.student_record_id || '',
-                                    student_name: fee.student_name,
-                                    student_fee_id: fee.id,
-                                    amount: String(fee.total_due),
-                                  })}
-                                >
-                                  Collect
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs text-amber-600 border-amber-200 hover:bg-amber-50 rounded-lg"
-                                  onClick={() => handleSendReminder(fee)}
-                                >
-                                  <Bell className="w-3 h-3 mr-1" /> Remind
-                                </Button>
-                                {canConfigureFees && (
-                                  <Button size="sm" variant="outline" className="h-7 text-xs rounded-lg" onClick={() => setAdjustFee(fee)}>
-                                    Adjust
-                                  </Button>
-                                )}
-                              </>
-                            )}
-
-                            {Number(fee.paid_amount) > 0 && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs text-rose-600 hover:bg-rose-50"
-                                onClick={() => {
-                                  setRefundForm({
-                                    student_id: fee.student_id || '',
-                                    student_name: fee.student_name,
-                                    fee_id: fee.id,
-                                    amount: String(Math.min(10000, Number(fee.paid_amount))),
-                                    reason: 'Fee Concession Adjustment',
-                                    payment_method: 'Bank Transfer'
-                                  });
-                                  setRefundDialogOpen(true);
-                                }}
-                              >
-                                <RotateCcw className="w-3 h-3 mr-1" /> Refund
-                              </Button>
-                            )}
-
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 text-xs"
-                              onClick={() => {
-                                const existingReceipt = receipts.find(r => (r as any).student_fee_id === fee.id);
-                                if (existingReceipt) {
-                                  setSelectedReceipt(existingReceipt);
-                                  setReceiptModalOpen(true);
-                                } else {
-                                  toast({
-                                    title: 'No official receipt issued yet',
-                                    description: Number(fee.paid_amount) > 0
-                                      ? 'Check the Receipts & Audit tab for payment receipts.'
-                                      : 'Record a payment first to issue an official receipt.',
-                                  });
-                                }
-                              }}
-                            >
-                              <Receipt className="w-3.5 h-3.5" />
-                            </Button>
+              {/* Student Fees Table */}
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                      <tr>
+                        <th className="p-3">Student & ID</th>
+                        <th className="p-3">Program / Semester</th>
+                        <th className="p-3">Total Invoiced</th>
+                        <th className="p-3">Paid Amount</th>
+                        <th className="p-3">Balance Due</th>
+                        <th className="p-3">Due Date</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredFees.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="p-8 text-center text-slate-400">
+                            No student fee records found matching your filters.
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                      ) : (
+                        filteredFees.map((fee) => {
+                          const matchedStudent = students.find((s: any) =>
+                            (fee.student_id && s.id === fee.student_id) ||
+                            (fee.student_record_id && s.student_record_id === fee.student_record_id)
+                          );
+                          const displayId = fee.student_code || matchedStudent?.student_id || matchedStudent?.roll_number || '—';
+
+                          return (
+                            <tr key={fee.id} className="hover:bg-slate-50/50">
+                              <td className="p-3">
+                                <div className="font-bold text-slate-900">{fee.student_name}</div>
+                                <div className="text-[10px] text-slate-400 font-mono">{displayId}</div>
+                              </td>
+                              <td className="p-3 text-slate-700 font-medium">
+                                {fee.class_name}
+                                {fee.description && <div className="text-[10px] text-slate-500 font-normal">{fee.description}{fee.term_label ? ` · ${fee.term_label}` : ''}</div>}
+                              </td>
+                              <td className="p-3 font-semibold text-slate-800">
+                                ₹{(Number(fee.total_due) + Number(fee.paid_amount)).toLocaleString('en-IN')}
+                              </td>
+                              <td className="p-3 font-bold text-emerald-600">
+                                ₹{Number(fee.paid_amount).toLocaleString('en-IN')}
+                              </td>
+                              <td className="p-3 font-bold text-rose-600">
+                                ₹{Number(fee.total_due).toLocaleString('en-IN')}
+                              </td>
+                              <td className="p-3 text-slate-500 font-mono text-[11px]">
+                                {fee.due_date}
+                              </td>
+                              <td className="p-3">
+                                <Badge
+                                  variant={
+                                    fee.status === 'paid' ? 'default' :
+                                      fee.status === 'overdue' ? 'destructive' :
+                                        fee.status === 'partially_paid' ? 'outline' : 'secondary'
+                                  }
+                                  className={`text-[10px] font-bold capitalize ${fee.status === 'paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                    fee.status === 'partially_paid' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                      fee.status === 'waived' || fee.status === 'cancelled' ? 'bg-zinc-100 text-zinc-600 border-zinc-200' : ''
+                                    }`}
+                                >
+                                  {fee.status?.replace('_', ' ')}
+                                </Badge>
+                              </td>
+                              <td className="p-3 text-right space-x-1">
+                                {fee.status !== 'paid' && fee.status !== 'cancelled' && fee.status !== 'waived' && Number(fee.total_due) > 0 && (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
+                                      onClick={() => openCollectDialog({
+                                        student_id: fee.student_id || '',
+                                        student_record_id: fee.student_record_id || '',
+                                        student_name: fee.student_name,
+                                        student_fee_id: fee.id,
+                                        amount: String(fee.total_due),
+                                      })}
+                                    >
+                                      Collect
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 text-xs text-amber-600 border-amber-200 hover:bg-amber-50 rounded-lg"
+                                      onClick={() => handleSendReminder(fee)}
+                                    >
+                                      <Bell className="w-3 h-3 mr-1" /> Remind
+                                    </Button>
+                                    {canConfigureFees && (
+                                      <Button size="sm" variant="outline" className="h-7 text-xs rounded-lg" onClick={() => setAdjustFee(fee)}>
+                                        Adjust
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
+
+                                {Number(fee.paid_amount) > 0 && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-xs text-rose-600 hover:bg-rose-50"
+                                    onClick={() => {
+                                      setRefundForm({
+                                        student_id: fee.student_id || '',
+                                        student_name: fee.student_name,
+                                        fee_id: fee.id,
+                                        amount: String(Math.min(10000, Number(fee.paid_amount))),
+                                        reason: 'Fee Concession Adjustment',
+                                        payment_method: 'Bank Transfer'
+                                      });
+                                      setRefundDialogOpen(true);
+                                    }}
+                                  >
+                                    <RotateCcw className="w-3 h-3 mr-1" /> Refund
+                                  </Button>
+                                )}
+
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 text-xs"
+                                  onClick={() => {
+                                    const existingReceipt = receipts.find(r => (r as any).student_fee_id === fee.id);
+                                    if (existingReceipt) {
+                                      setSelectedReceipt(existingReceipt);
+                                      setReceiptModalOpen(true);
+                                    } else {
+                                      toast({
+                                        title: 'No official receipt issued yet',
+                                        description: Number(fee.paid_amount) > 0
+                                          ? 'Check the Receipts & Audit tab for payment receipts.'
+                                          : 'Record a payment first to issue an official receipt.',
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <Receipt className="w-3.5 h-3.5" />
+                                </Button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1186,16 +1283,23 @@ export default function FinanceManagerDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {OFFICIAL_COURSES.map((course) => {
-                      const courseFees = studentFees.filter(f => f.class_name?.toLowerCase().includes(course.name.toLowerCase()));
+                    {Array.from(
+                      new Set([
+                        ...students.map((s) => s.department).filter(Boolean) as string[],
+                        ...studentFees.map((f: any) => f.class_name).filter(Boolean) as string[],
+                      ])
+                    )
+                      .sort()
+                      .map((courseName) => {
+                      const courseFees = studentFees.filter(f => f.class_name?.toLowerCase().includes(courseName.toLowerCase()));
                       const cInvoiced = courseFees.reduce((sum, f) => sum + Number(f.total_due) + Number(f.paid_amount), 0);
                       const cPaid = courseFees.reduce((sum, f) => sum + Number(f.paid_amount), 0);
                       const cDue = courseFees.reduce((sum, f) => sum + Number(f.total_due), 0);
                       const cPct = cInvoiced > 0 ? Math.round((cPaid / cInvoiced) * 100) : 100;
 
                       return (
-                        <tr key={course.id} className="hover:bg-slate-50/50">
-                          <td className="p-3 font-bold text-slate-900">{course.name}</td>
+                        <tr key={courseName} className="hover:bg-slate-50/50">
+                          <td className="p-3 font-bold text-slate-900">{courseName}</td>
                           <td className="p-3 text-slate-600 font-semibold">{courseFees.length}</td>
                           <td className="p-3 font-semibold text-slate-800">₹{cInvoiced.toLocaleString('en-IN')}</td>
                           <td className="p-3 font-bold text-emerald-600">₹{cPaid.toLocaleString('en-IN')}</td>
@@ -1378,38 +1482,30 @@ export default function FinanceManagerDashboard() {
               <StudentSearchSelect
                 value={newInvoice.student_id}
                 onSelect={(st: any) => {
+                  const existingDue = st
+                    ? studentFees
+                        .filter((f: any) => f.student_id === st.id || (st.student_record_id && f.student_record_id === st.student_record_id))
+                        .reduce((s, f: any) => s + Number(f.total_due || 0), 0)
+                    : 0;
                   setNewInvoice(prev => ({
                     ...prev,
                     student_id: st?.id || '',
                     student_record_id: st?.student_record_id || '',
                     student_name: st?.name || '',
                     class_name: st?.class_name || st?.department || prev.class_name,
+                    total_due: existingDue > 0 ? String(existingDue) : prev.total_due,
                   }));
                 }}
-                placeholder="Search by AIP Student ID or Name..."
+                placeholder="Search by Student ID or Name..."
               />
+              {newInvoice.student_name && (
+                <div className="mt-1.5 text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border">
+                  <span className="font-semibold text-slate-900">{newInvoice.student_name}</span>
+                  {newInvoice.class_name ? ` • ${newInvoice.class_name}` : ''}
+                </div>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs font-bold">Program / Semester</Label>
-                <Select
-                  value={newInvoice.class_name}
-                  onValueChange={(val) => setNewInvoice({ ...newInvoice, class_name: val })}
-                >
-                  <SelectTrigger className="h-8 text-xs mt-1">
-                    <SelectValue placeholder="Select Course & Semester" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-60">
-                    {OFFICIAL_COURSES.flatMap(c => 
-                      [1, 2, 3, 4, 5, 6].map(sem => (
-                        <SelectItem key={`${c.name}-Sem${sem}`} value={`${c.name} - Semester ${sem}`}>
-                          {c.name} - Semester {sem}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
               <div>
                 <Label className="text-xs font-bold">Total Due (INR) *</Label>
                 <Input
@@ -1421,16 +1517,16 @@ export default function FinanceManagerDashboard() {
                   required
                 />
               </div>
-            </div>
-            <div>
-              <Label className="text-xs font-bold">Due Date</Label>
-              <Input
-                type="date"
-                value={newInvoice.due_date}
-                onChange={(e) => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
-                className="h-8 text-xs mt-1"
-                required
-              />
+              <div>
+                <Label className="text-xs font-bold">Due Date</Label>
+                <Input
+                  type="date"
+                  value={newInvoice.due_date}
+                  onChange={(e) => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
+                  className="h-8 text-xs mt-1"
+                  required
+                />
+              </div>
             </div>
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setAddFeeInvoiceOpen(false)} className="h-8 text-xs">Cancel</Button>
@@ -1474,8 +1570,8 @@ export default function FinanceManagerDashboard() {
               </div>
               <div>
                 <Label className="text-xs font-bold">Disbursement Mode</Label>
-                <Select 
-                  value={refundForm.payment_method} 
+                <Select
+                  value={refundForm.payment_method}
                   onValueChange={(val) => setRefundForm({ ...refundForm, payment_method: val })}
                 >
                   <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>
@@ -1521,8 +1617,8 @@ export default function FinanceManagerDashboard() {
           <form onSubmit={handleDisbursePayroll} className="space-y-3.5 text-xs">
             <div>
               <Label className="text-xs font-bold">Staff Department</Label>
-              <Select 
-                value={payrollForm.department} 
+              <Select
+                value={payrollForm.department}
                 onValueChange={(val) => setPayrollForm({ ...payrollForm, department: val })}
               >
                 <SelectTrigger className="h-8 text-xs mt-1"><SelectValue /></SelectTrigger>

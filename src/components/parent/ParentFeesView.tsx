@@ -30,6 +30,7 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { db } from '@/services/supabase/database';
 import { StudentFee, FeeReceipt, Profile } from '@/types/database.types';
 import { FeeReceiptModal } from '@/components/shared/FeeReceiptModal';
+import { FeeBreakdownCard } from '@/components/shared/FeeBreakdownCard';
 
 interface ParentFeesViewProps {
   student: Profile;
@@ -91,7 +92,7 @@ export function ParentFeesView({ student }: ParentFeesViewProps) {
           onClick={() => setIsPayOpen(true)}
           className="bg-[#1D61E7] hover:bg-blue-700 text-white font-semibold flex items-center gap-2"
         >
-          <CreditCard className="w-4 h-4" /> How to Pay Fees
+          <CreditCard className="w-4 h-4" /> Pay Fees Online
         </Button>
       </div>
 
@@ -125,6 +126,9 @@ export function ParentFeesView({ student }: ParentFeesViewProps) {
           </CardContent>
         </Card>
       </div>
+
+      {/* Fee Breakdown Card */}
+      <FeeBreakdownCard fees={fees} onPayOnline={() => setIsPayOpen(true)} />
 
       {/* Receipts Table */}
       <Card className="rounded-2xl border-border shadow-xs">

@@ -357,7 +357,8 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
       return { status: 403, body: { error: 'Access denied: Faculty privileges required.', code: 'FORBIDDEN' } };
     }
   } else if (isFinanceOperation) {
-    if (!['finance_manager', 'principal', 'admin'].includes(callerRole || '')) {
+    const isSelfPayAllowed = action === 'collect_fee_payment' && ['student', 'parent'].includes(callerRole || '');
+    if (!isSelfPayAllowed && !['finance_manager', 'principal', 'admin'].includes(callerRole || '')) {
       return { status: 403, body: { error: 'Access denied: Finance Manager or Administrator privileges required.', code: 'FORBIDDEN' } };
     }
   } else if (isAdmissionAndParentOperation) {
@@ -431,6 +432,43 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const amount = Number(p.amount);
         if (!p.student_fee_id || !Number.isFinite(amount) || amount <= 0) {
           return { status: 400, body: { error: 'payment.student_fee_id and a positive payment.amount are required.', code: 'VALIDATION_ERROR' } };
+        }
+        // Server-side ownership verification for Student & Parent self-payments
+        if (['student', 'parent'].includes(callerRole || '')) {
+          const { data: feeRow } = await supabaseAdmin
+            .from('student_fees')
+            .select('id, student_id, student_record_id')
+            .eq('id', p.student_fee_id)
+            .maybeSingle();
+          if (!feeRow) {
+            return { status: 404, body: { error: 'Fee record not found.', code: 'NOT_FOUND' } };
+          }
+          let authorized = false;
+          if (callerRole === 'student') {
+            if (feeRow.student_id === callerUser?.id) {
+              authorized = true;
+            } else if (feeRow.student_record_id) {
+              const { data: stu } = await supabaseAdmin
+                .from('students')
+                .select('id')
+                .eq('id', feeRow.student_record_id)
+                .eq('user_id', callerUser?.id)
+                .maybeSingle();
+              if (stu) authorized = true;
+            }
+          } else if (callerRole === 'parent') {
+            const { data: links } = await supabaseAdmin
+              .from('parent_student_links')
+              .select('student_id')
+              .eq('parent_id', callerUser?.id);
+            const childIds = new Set((links || []).map((l: any) => l.student_id).filter(Boolean));
+            if ((feeRow.student_id && childIds.has(feeRow.student_id)) || (feeRow.student_record_id && childIds.has(feeRow.student_record_id))) {
+              authorized = true;
+            }
+          }
+          if (!authorized) {
+            return { status: 403, body: { error: 'Access denied: You can only pay your own allocated fees.', code: 'FORBIDDEN' } };
+          }
         }
         const { data, error } = await supabaseAdmin.rpc('record_fee_payment', {
           p_student_fee_id: p.student_fee_id, p_amount: amount, p_payment_mode: String(p.payment_mode ?? ''),
