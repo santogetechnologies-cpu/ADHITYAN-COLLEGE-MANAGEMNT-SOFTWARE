@@ -230,7 +230,7 @@ export default function AdminOverview() {
         value: metrics.users.staffAndAdmin.toLocaleString(),
         sub: 'Operational & admin',
         svgKind: 'staff' as const,
-        route: '/admin/hr',
+        route: '/admin/users',
         hoverClass: 'hover:border-amber-400 hover:shadow-[0_12px_28px_-8px_rgba(217,119,6,0.22)]',
       },
       {
@@ -308,11 +308,10 @@ export default function AdminOverview() {
                     key={r.id}
                     type="button"
                     onClick={() => setDateRange(r.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                      dateRange === r.id
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-700 hover:bg-white hover:text-slate-900 hover:shadow-2xs'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${dateRange === r.id
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-700 hover:bg-white hover:text-slate-900 hover:shadow-2xs'
+                      }`}
                   >
                     {r.label}
                   </button>
@@ -592,8 +591,8 @@ export default function AdminOverview() {
                 approval.urgency === 'high'
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
                   : approval.urgency === 'medium'
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200';
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-slate-50 text-slate-600 border-slate-200';
 
               return (
                 <motion.div key={index} whileHover={{ x: 4 }} transition={{ type: 'spring', stiffness: 400, damping: 25 }}>
@@ -680,23 +679,23 @@ export default function AdminOverview() {
             {loading || !metrics
               ? [...Array(6)].map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl bg-slate-100/80" />)
               : quickMetrics.map((stat) => (
-                  <Link
-                    key={stat.title}
-                    to={stat.route}
-                    className={`rounded-2xl bg-white border border-slate-200/80 shadow-2xs p-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${stat.hoverClass} group`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-700 truncate">
-                        {stat.title}
-                      </span>
-                      <QuickMetricSvg kind={stat.svgKind} />
-                    </div>
-                    <div>
-                      <div className="mt-1 text-xl font-extrabold tracking-tight text-slate-900">{stat.value}</div>
-                      <div className="text-[11px] text-slate-700 font-medium truncate">{stat.sub}</div>
-                    </div>
-                  </Link>
-                ))}
+                <Link
+                  key={stat.title}
+                  to={stat.route}
+                  className={`rounded-2xl bg-white border border-slate-200/80 shadow-2xs p-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${stat.hoverClass} group`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 truncate">
+                      {stat.title}
+                    </span>
+                    <QuickMetricSvg kind={stat.svgKind} />
+                  </div>
+                  <div>
+                    <div className="mt-1 text-xl font-extrabold tracking-tight text-slate-900">{stat.value}</div>
+                    <div className="text-[11px] text-slate-700 font-medium truncate">{stat.sub}</div>
+                  </div>
+                </Link>
+              ))}
           </div>
         </TiltCard>
 
@@ -713,9 +712,8 @@ export default function AdminOverview() {
           {metrics ? (
             <div className="space-y-3 flex-1">
               <div className="grid grid-cols-2 gap-2.5">
-                <Link
-                  to="/admin/exams"
-                  className="p-3 rounded-2xl bg-white border border-slate-200/80 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-[0_10px_24px_-8px_rgba(16,185,129,0.2)]"
+                <div
+                  className="p-3 rounded-2xl bg-white border border-slate-200/80"
                 >
                   <div className="text-[11px] text-slate-600 font-semibold flex items-center gap-1">
                     <UserCheck className="w-3.5 h-3.5 text-emerald-600" /> Attendance Rate
@@ -723,7 +721,7 @@ export default function AdminOverview() {
                   <div className="text-lg font-extrabold text-slate-900 mt-1">
                     {metrics.academics.attendanceRate !== null ? `${metrics.academics.attendanceRate}%` : 'No records'}
                   </div>
-                </Link>
+                </div>
                 <Link
                   to="/admin/exams"
                   className="p-3 rounded-2xl bg-white border border-slate-200/80 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400 hover:shadow-[0_10px_24px_-8px_rgba(99,102,241,0.2)]"
@@ -800,8 +798,8 @@ export default function AdminOverview() {
                   activity.type === 'success'
                     ? 'bg-emerald-500'
                     : activity.type === 'warning'
-                    ? 'bg-amber-500'
-                    : 'bg-blue-500';
+                      ? 'bg-amber-500'
+                      : 'bg-blue-500';
 
                 return (
                   <div key={activity.id} className="rounded-2xl bg-white border border-slate-200/80 p-3.5 flex items-start gap-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-sm">

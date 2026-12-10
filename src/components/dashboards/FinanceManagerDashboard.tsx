@@ -124,7 +124,7 @@ export default function FinanceManagerDashboard() {
     student_id: '',
     student_record_id: '',
     student_name: '',
-    class_name: `${OFFICIAL_COURSES[0].name} - Semester 1`,
+    class_name: OFFICIAL_COURSES[0]?.name ? `${OFFICIAL_COURSES[0].name} (Semester 1)` : '',
     total_due: '65000',
     due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
   });
@@ -377,7 +377,7 @@ export default function FinanceManagerDashboard() {
           student_id: '',
           student_record_id: '',
           student_name: '',
-          class_name: `${OFFICIAL_COURSES[0].name} - Semester 1`,
+          class_name: OFFICIAL_COURSES[0]?.name ? `${OFFICIAL_COURSES[0].name} (Semester 1)` : '',
           total_due: '65000',
           due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
         });
