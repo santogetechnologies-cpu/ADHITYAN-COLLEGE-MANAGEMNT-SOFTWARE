@@ -44,8 +44,7 @@ export default function DataCentre() {
   const mine = DATASETS.filter(d => d.roles.includes(user?.role ?? ''));
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Navigation />
+    <Navigation className="min-h-screen bg-slate-50">
       <main className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
         <div><h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><Database className="w-6 h-6" /> Search & Export</h1>
           <p className="text-sm text-slate-500">Find a person across the college, or download a list as a spreadsheet. Every export is recorded in the audit log.</p></div>
@@ -64,6 +63,6 @@ export default function DataCentre() {
             <div key={d.key} className="border rounded-lg p-3 flex items-center justify-between gap-3"><div><div className="font-medium text-sm">{d.label}</div><div className="text-xs text-slate-500">{d.help}</div></div>
               <Button size="sm" variant="outline" disabled={busy === d.key} onClick={() => exportSet(d.key)}>{busy === d.key ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 mr-1" />} CSV</Button></div>))}</CardContent></Card>}
       </main>
-    </div>
+    </Navigation>
   );
 }

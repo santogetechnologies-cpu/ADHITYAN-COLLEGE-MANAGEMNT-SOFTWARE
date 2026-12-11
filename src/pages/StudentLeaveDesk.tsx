@@ -30,8 +30,7 @@ export default function StudentLeaveDesk() {
   const shown = rows.filter(r => filter === 'all' || r.status === 'Pending');
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Navigation />
+    <Navigation className="min-h-screen bg-slate-50">
       <main className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div><h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><CalendarOff className="w-6 h-6" /> Student Leave Requests</h1>
@@ -49,6 +48,6 @@ export default function StudentLeaveDesk() {
                   <Button size="sm" variant="outline" className="text-rose-700" disabled={busy === r.id || (notes[r.id] ?? '').trim().length < 3} onClick={() => decide(r.id, 'Reject')}>Reject</Button></div>
                   : r.decision_note ? <div className="text-xs text-slate-500">Note: {r.decision_note}</div> : null}</CardContent></Card>))}
       </main>
-    </div>
+    </Navigation>
   );
 }

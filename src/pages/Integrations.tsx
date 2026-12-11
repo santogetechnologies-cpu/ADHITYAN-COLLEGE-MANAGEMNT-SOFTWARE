@@ -184,8 +184,7 @@ export default function Integrations() {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Navigation />
+    <Navigation className="min-h-screen bg-slate-50">
       <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <div><h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><Plug className="w-6 h-6" /> Gateway &amp; Integrations</h1>
           <p className="text-sm text-slate-500">Connect payments, e-mail, SMS and WhatsApp. Keys are encrypted on the server and are never shown again after saving.</p></div>
@@ -209,6 +208,6 @@ export default function Integrations() {
           )}
         </>}
       </main>
-    </div>
+    </Navigation>
   );
 }

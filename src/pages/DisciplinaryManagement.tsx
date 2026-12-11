@@ -216,8 +216,7 @@ const DisciplinaryManagement = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
+    <Navigation className="min-h-screen bg-background">
       <main className="container mx-auto px-4 py-6">
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-foreground mb-2">Disciplinary Management</h1>
@@ -549,7 +548,7 @@ const DisciplinaryManagement = () => {
           incidents={incidents}
         />
       </main>
-    </div>
+    </Navigation>
   );
 };
 

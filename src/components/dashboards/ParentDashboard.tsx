@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PortalSidebar, usePortalSidebarState, type PortalNavSection } from '@/components/navigation/PortalSidebar';
+import { iconForPath } from '@/components/navigation/icons';
+import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -106,6 +110,9 @@ export function ParentDashboard() {
 
   // Navigation tab state (16 comprehensive views)
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
+    usePortalSidebarState('adhityan_parent_sidebar_collapsed');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Multi-child state
   const [loading, setLoading] = useState(true);
@@ -251,54 +258,92 @@ export function ParentDashboard() {
       .slice(0, 2)
       .toUpperCase();
 
+  const parentSidebarSections: PortalNavSection[] = [
+    {
+      id: 'parent-navigation',
+      label: 'Parent Portal',
+      items: NAV_TABS.map((tab) => ({
+        id: tab.id,
+        label: tab.label,
+        icon: iconForPath(tab.id, tab.label),
+        active: activeTab === tab.id,
+        onClick: () => setActiveTab(tab.id),
+      })),
+    },
+    {
+      id: 'parent-support',
+      label: 'Support',
+      items: [
+        {
+          id: 'report-concern',
+          label: 'Report Concern',
+          to: '/report-concern',
+          icon: iconForPath('/report-concern', 'Report Concern'),
+        },
+      ],
+    },
+  ];
+
+  const renderShell = (content: ReactNode) => (
+    <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
+      <PortalSidebar
+        sections={parentSidebarSections}
+        homeTo="/dashboard/parent"
+        subtitle="Parent Portal"
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+        onLogout={() => {
+          logout();
+          navigate('/');
+        }}
+        footerNote="Guardian Workspace"
+      />
+
+      <div
+        className={`flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out ${
+          sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]'
+        }`}
+      >
+        {renderTopNavbar()}
+        {content}
+      </div>
+    </div>
+  );
+
   const renderTopNavbar = () => (
-    <header className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-xl border-b border-slate-200">
-      <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Left: Logo + Clean Text Links */}
-        <div className="flex items-center gap-6 min-w-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('dashboard')}
-            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
-          >
-            <img
-              src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
-              alt="College Logo"
-              className="h-9 w-9 rounded-xl object-contain bg-slate-50 p-1 border border-slate-200 shadow-2xs"
-            />
-            <span className="font-bold text-slate-900 text-base tracking-tight hidden sm:inline">
-              Adithyan ERP
-            </span>
-          </button>
+    <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center gap-3 border-b border-slate-200/70 bg-white/85 px-4 backdrop-blur-xl sm:px-6 lg:px-7">
+      <button
+        type="button"
+        onClick={() => setMobileSidebarOpen(true)}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+        aria-label="Open navigation"
+      >
+        <Menu className="h-5 w-5" />
+      </button>
 
-          <nav className="hidden md:flex items-center gap-5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('dashboard')}
-              className={`text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-                }`}
-            >
-              Parent Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('transit')}
-              className={`text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'transit' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-                }`}
-            >
-              Track Transit
-            </button>
-            <Link
-              to="/report-concern"
-              className="text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-            >
-              Report Concern
-            </Link>
-          </nav>
-        </div>
+      <button
+        type="button"
+        onClick={toggleSidebarCollapsed}
+        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:flex"
+        aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      >
+        {sidebarCollapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
+      </button>
 
-        {/* Right: Notification Bell (red dot), Settings icon, User Profile Initials + Upload */}
-        <div className="flex items-center gap-2.5 shrink-0">
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-slate-900">
+          {NAV_TABS.find((tab) => tab.id === activeTab)?.label || 'Parent Portal'}
+        </h1>
+        <p className="truncate text-[11.5px] font-medium text-slate-500">
+          Guardian Workspace
+        </p>
+      </div>
+
+      {/* Right: Notification Bell (red dot), Settings icon, User Profile Initials + Upload */}
+      <div className="flex items-center gap-1.5 shrink-0 sm:gap-2.5">
           <Button
             variant="ghost"
             size="icon"
@@ -391,16 +436,13 @@ export function ParentDashboard() {
             </DropdownMenu>
           </div>
         </div>
-      </div>
     </header>
   );
 
   // STATE: NO CHILDREN LINKED
   if (!loading && linkedChildren.length === 0) {
-    return (
-      <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
-        {renderTopNavbar()}
-        <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    return renderShell(
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
           <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
             <div className="flex items-center space-x-4">
               <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
@@ -438,15 +480,11 @@ export function ParentDashboard() {
             </CardContent>
           </Card>
         </main>
-      </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
-      {renderTopNavbar()}
-
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+  return renderShell(
+    <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* HERO SECTION (Deep Blue to Indigo Banner + Ward Selector Card) */}
         <section className="relative overflow-hidden bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
@@ -493,31 +531,6 @@ export function ParentDashboard() {
             </div>
           </div>
         </section>
-
-        {/* HORIZONTAL PILL TABS (Scrollable, hidden scrollbar) */}
-        <div className="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex items-center gap-1.5 p-1.5 bg-white border border-slate-200 rounded-2xl shadow-sm w-max min-w-full">
-            {NAV_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${isActive
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
         {/* TAB CONTENT RENDERING */}
         <AnimatePresence mode="wait">
@@ -866,7 +879,6 @@ export function ParentDashboard() {
             )}
           </motion.div>
         </AnimatePresence>
-      </main>
-    </div>
+    </main>
   );
 }

@@ -133,7 +133,7 @@ export default function ReceptionistDashboard() {
     parent_name: '',
     contact: '',
     email: '',
-    grade: OFFICIAL_COURSES[0].name,
+    grade: OFFICIAL_COURSES[0]?.name || '',
     priority: 'medium' as 'low' | 'medium' | 'high',
     status: 'pending' as 'pending' | 'in_progress' | 'resolved',
     notes: ''
@@ -377,7 +377,7 @@ export default function ReceptionistDashboard() {
           parent_name: '',
           contact: '',
           email: '',
-          grade: OFFICIAL_COURSES[0].name,
+          grade: OFFICIAL_COURSES[0]?.name || '',
           priority: 'medium',
           status: 'pending',
           notes: ''

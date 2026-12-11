@@ -100,8 +100,7 @@ export default function CertificateGeneration() {
   const issuedThisMonth = certificates.filter((c) => c.status === 'Issued' && new Date(c.issue_date) >= monthStart).length;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
+    <Navigation className="min-h-screen bg-background">
       <main className="container mx-auto px-4 py-6 space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Certificates</h1>
@@ -190,6 +189,6 @@ export default function CertificateGeneration() {
           </TabsContent>
         </Tabs>
       </main>
-    </div>
+    </Navigation>
   );
 }

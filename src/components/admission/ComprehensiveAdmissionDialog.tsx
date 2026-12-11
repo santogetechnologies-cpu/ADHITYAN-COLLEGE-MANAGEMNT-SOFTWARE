@@ -108,6 +108,55 @@ export function ComprehensiveAdmissionDialog({
   const { toast } = useToast();
   const { collegeCourses: coursesList } = useCollegeCourses();
   const [activeTab, setActiveTab] = useState('student');
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
+  const TAB_ORDER = ['student', 'parent', 'academic', 'docs', 'fee'] as const;
+
+  const validateSection = (section: string): boolean => {
+    const errs: Record<string, string> = {};
+    if (section === 'student') {
+      if (!studentData.studentId.trim()) errs.studentId = 'Student ID is required.';
+      else if (studentIdCheck.available === false) errs.studentId = 'Student ID is already assigned.';
+      if (!studentData.name.trim()) errs.studentName = 'Student Full Name is required.';
+      if (!studentData.email.trim()) errs.studentEmail = 'Student Email Address is required.';
+      if (!studentData.phone.trim()) errs.studentPhone = 'Student Mobile Phone is required.';
+    } else if (section === 'parent') {
+      if (!parentData.name.trim()) errs.parentName = 'Parent / Guardian Name is required.';
+      if (!parentData.phone.trim()) errs.parentPhone = 'Parent Mobile Phone is required.';
+    } else if (section === 'academic') {
+      if (!academicData.eligibilityVerified) errs.eligibilityVerified = 'Please verify candidate eligibility.';
+      if (!eligibilityResult.valid) errs.eligibilityCutoff = eligibilityResult.message || 'Below minimum eligibility cutoff.';
+    } else if (section === 'docs') {
+      const missingDocs = documents.filter((d) => d.required && d.status !== 'Uploaded');
+      if (missingDocs.length > 0) {
+        errs.docs = `Please upload all mandatory documents: ${missingDocs.map((d) => d.type).join(', ')}.`;
+      }
+    }
+    setSectionErrors(errs);
+    const firstErr = Object.values(errs)[0];
+    if (firstErr) {
+      toast({ title: 'Required Fields Missing', description: firstErr, variant: 'destructive' });
+      return false;
+    }
+    return true;
+  };
+
+  const goToSection = (target: string) => {
+    const curIdx = TAB_ORDER.indexOf(activeTab as any);
+    const tgtIdx = TAB_ORDER.indexOf(target as any);
+    if (tgtIdx <= curIdx) {
+      setSectionErrors({});
+      setActiveTab(target);
+      return;
+    }
+    for (let i = curIdx; i < tgtIdx; i++) {
+      if (!validateSection(TAB_ORDER[i])) {
+        setActiveTab(TAB_ORDER[i]);
+        return;
+      }
+    }
+    setSectionErrors({});
+    setActiveTab(target);
+  };
   const [submitting, setSubmitting] = useState(false);
   // one key per deposit attempt: a retry returns the same receipt instead of charging twice
   const depositKeyRef = useRef<string>(crypto.randomUUID());
@@ -734,7 +783,7 @@ export function ComprehensiveAdmissionDialog({
           </div>
 
           <form onSubmit={(e) => { e.preventDefault(); handleSubmitAdmission(); }} className="space-y-4 pt-2">
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <Tabs value={activeTab} onValueChange={goToSection} className="w-full">
               <TabsList className="grid grid-cols-5 w-full text-xs h-auto p-1 bg-muted/60 rounded-xl">
                 <TabsTrigger value="student" className="py-2 flex items-center gap-1.5 text-xs">
                   <GraduationCap className="h-3.5 w-3.5" /> 1. Student Details
@@ -927,7 +976,7 @@ export function ComprehensiveAdmissionDialog({
                 </div>
 
                 <div className="flex justify-end pt-2">
-                  <Button type="button" onClick={() => setActiveTab('parent')} className="text-xs">
+                  <Button type="button" onClick={() => goToSection('parent')} className="text-xs">
                     Next: Parent / Guardian Details →
                   </Button>
                 </div>
@@ -1013,7 +1062,7 @@ export function ComprehensiveAdmissionDialog({
                   <Button type="button" variant="outline" onClick={() => setActiveTab('student')} className="text-xs">
                     ← Back to Student
                   </Button>
-                  <Button type="button" onClick={() => setActiveTab('academic')} className="text-xs">
+                  <Button type="button" onClick={() => goToSection('academic')} className="text-xs">
                     Next: Academics & Course →
                   </Button>
                 </div>
@@ -1202,7 +1251,7 @@ export function ComprehensiveAdmissionDialog({
                   <Button type="button" variant="outline" onClick={() => setActiveTab('parent')} className="text-xs">
                     ← Back to Parent
                   </Button>
-                  <Button type="button" onClick={() => setActiveTab('docs')} className="text-xs">
+                  <Button type="button" onClick={() => goToSection('docs')} className="text-xs">
                     Next: Document Uploads →
                   </Button>
                 </div>
@@ -1305,7 +1354,12 @@ export function ComprehensiveAdmissionDialog({
                   <Button type="button" variant="outline" onClick={() => setActiveTab('academic')} className="text-xs">
                     ← Back to Academics
                   </Button>
-                  <Button type="button" onClick={() => setActiveTab('fee')} className="text-xs">
+                  <Button
+                    type="button"
+                    onClick={() => goToSection('fee')}
+                    disabled={documents.some((d) => d.required && d.status !== 'Uploaded')}
+                    className="text-xs"
+                  >
                     Next: Counter Fee Deposit →
                   </Button>
                 </div>

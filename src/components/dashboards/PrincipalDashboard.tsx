@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
@@ -58,15 +58,23 @@ import {
   Calendar, 
   Building2, 
   Loader2, 
-  ShieldCheck 
+  ShieldCheck,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 import { InstitutionName } from '@/lib/institution';
+import { usePortalSidebarState } from '@/components/navigation/PortalSidebar';
 
 export default function PrincipalDashboard() {
   const { user, logout } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // When mounted inside the unified /admin shell the admin sidebar is already
+  // present, so the principal portal must not render a second sidebar.
+  const insideAdminShell = location.pathname.startsWith('/admin');
 
   // Active View sync with query param `?view=...`
   const currentView: PrincipalView = (searchParams.get('view') as PrincipalView) || 'dashboard';
@@ -76,6 +84,10 @@ export default function PrincipalDashboard() {
 
   // Mobile sidebar drawer state
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Desktop sidebar collapse state (persisted across visits)
+  const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
+    usePortalSidebarState('adhityan_principal_sidebar_collapsed');
 
   // Loading states
   const [loading, setLoading] = useState(true);
@@ -748,40 +760,58 @@ export default function PrincipalDashboard() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50/60 flex">
+    <div className="min-h-screen bg-slate-50/60">
       {/* -------------------------------------------------------------------- */}
       {/* 1. DEDICATED PRINCIPAL SIDEBAR (EXACTLY 13 MODULES)                  */}
       {/* -------------------------------------------------------------------- */}
-      <PrincipalSidebar
-        currentView={currentView}
-        onSelectView={handleSelectView}
-        onLogout={logout}
-        mobileOpen={mobileSidebarOpen}
-        onMobileClose={() => setMobileSidebarOpen(false)}
-        counts={{
-          students: studentProfiles.length,
-          faculty: facultyProfiles.length,
-          departments: departments.length,
-          pendingApprovals: totalPendingApprovals,
-          pendingAdmissions: pendingAdmissionsCount
-        }}
-        principalName={principalProfile?.name || user?.name || 'Principal'}
-      />
+      {!insideAdminShell && (
+        <PrincipalSidebar
+          currentView={currentView}
+          onSelectView={handleSelectView}
+          onLogout={logout}
+          mobileOpen={mobileSidebarOpen}
+          onMobileClose={() => setMobileSidebarOpen(false)}
+          counts={{
+            students: studentProfiles.length,
+            faculty: facultyProfiles.length,
+            departments: departments.length,
+            pendingApprovals: totalPendingApprovals,
+            pendingAdmissions: pendingAdmissionsCount
+          }}
+          principalName={principalProfile?.name || user?.name || 'Principal'}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapsed}
+        />
+      )}
 
       {/* -------------------------------------------------------------------- */}
       {/* 2. MAIN EXECUTIVE CONTENT WORKSPACE                                  */}
       {/* -------------------------------------------------------------------- */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div
+        className={`flex min-h-screen min-w-0 flex-col overflow-y-auto transition-[padding-left] duration-300 ease-out ${
+          insideAdminShell ? '' : sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]'
+        }`}
+      >
         {/* Top Executive Header Bar */}
         <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              className={`${insideAdminShell ? 'hidden' : 'lg:hidden'} p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100`}
               aria-label="Open Navigation"
             >
               <Menu className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              className={`${insideAdminShell ? 'hidden' : 'hidden lg:flex'} p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100`}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="w-[18px] h-[18px]" /> : <PanelLeftClose className="w-[18px] h-[18px]" />}
             </button>
 
             <div className="min-w-0">

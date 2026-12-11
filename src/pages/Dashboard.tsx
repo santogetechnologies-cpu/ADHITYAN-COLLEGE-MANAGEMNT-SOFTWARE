@@ -213,7 +213,7 @@ const DashboardInner = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <Navigation className="min-h-screen bg-background">
       {isPreviewMode && (
         <div className="bg-amber-500 text-white px-4 py-2 text-xs font-semibold flex items-center justify-between sticky top-0 z-50">
           <span>Institutional Administrator Preview Mode: {activeRole.toUpperCase()} Portal ({user.email})</span>
@@ -222,11 +222,10 @@ const DashboardInner = () => {
           </Button>
         </div>
       )}
-      <Navigation />
       <main className="w-full px-4 sm:px-6 lg:px-8 py-6 min-w-0">
         {renderDashboard()}
       </main>
-    </div>
+    </Navigation>
   );
 };
 

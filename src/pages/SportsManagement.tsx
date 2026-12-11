@@ -66,11 +66,10 @@ export default function SportsManagement() {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [events, teams]);
 
-  if (loading) return <div className="min-h-screen bg-background"><Navigation /><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></div>;
+  if (loading) return <Navigation className="min-h-screen bg-background"><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></Navigation>;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
+    <Navigation className="min-h-screen bg-background">
       <main className="container mx-auto px-4 py-6 space-y-6">
         <div><h1 className="text-3xl font-bold">Sports &amp; activities</h1><p className="text-muted-foreground">Events, teams and participation.</p></div>
         {error && <p className="text-sm text-destructive flex items-center gap-1"><AlertTriangle className="h-4 w-4" />{error}</p>}
@@ -132,6 +131,6 @@ export default function SportsManagement() {
           <div className="space-y-1"><Label>Members</Label><Input type="number" min="0" value={tm.members} onChange={(e) => setTm({ ...tm, members: e.target.value })} /></div>
           <div className="space-y-1"><Label>Achievements (comma separated)</Label><Input value={tm.achievements} onChange={(e) => setTm({ ...tm, achievements: e.target.value })} /></div>
         </div><DialogFooter><Button variant="outline" onClick={() => setTmOpen(false)}>Cancel</Button><Button onClick={saveTm} disabled={busy}>Save</Button></DialogFooter></DialogContent></Dialog>
-    </div>
+    </Navigation>
   );
 }

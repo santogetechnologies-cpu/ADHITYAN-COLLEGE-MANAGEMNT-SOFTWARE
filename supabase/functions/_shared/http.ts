@@ -12,7 +12,12 @@ export function corsHeaders(req: Request): Record<string, string> {
   const allowed = (Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const origin = req.headers.get("Origin") ?? "";
   if (allowed.length === 0) return { ...BASE_HEADERS, "Access-Control-Allow-Origin": "*" };
-  if (allowed.includes(origin) || origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")) {
+  if (
+    allowed.includes(origin) ||
+    origin === "https://adhityan-college-managemnt-software.vercel.app" ||
+    origin.startsWith("http://localhost:") ||
+    origin.startsWith("http://127.0.0.1:")
+  ) {
     return { ...BASE_HEADERS, "Access-Control-Allow-Origin": origin };
   }
   return { ...BASE_HEADERS };

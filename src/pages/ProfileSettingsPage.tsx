@@ -7,8 +7,7 @@ export default function ProfileSettingsPage() {
   const { user } = useAuth();
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation showBackButton />
+    <Navigation className="min-h-screen bg-background" title="Profile & Settings">
       <main className="container mx-auto px-4 py-6 max-w-4xl space-y-6">
         <div className="flex items-center gap-3 border-b pb-4">
           <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
@@ -23,6 +22,6 @@ export default function ProfileSettingsPage() {
         </div>
         <AccountSettingsPanel />
       </main>
-    </div>
+    </Navigation>
   );
 }

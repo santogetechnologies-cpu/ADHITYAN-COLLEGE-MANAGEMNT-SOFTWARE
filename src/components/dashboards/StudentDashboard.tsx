@@ -71,6 +71,27 @@ export function StudentDashboard() {
 
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  // Desktop sidebar collapse state (persisted across visits)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('adhityan_student_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('adhityan_student_sidebar_collapsed', String(next));
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
+  }, []);
+
   // Real-time IST Session State
   const [timeInfo, setTimeInfo] = useState<IndiaTimeInfo>(() => getIndiaTimeInfo());
   const [sessionCheckedIn, setSessionCheckedIn] = useState<boolean>(false);
@@ -347,7 +368,11 @@ export function StudentDashboard() {
       {/* =========================================================================
           DESKTOP SIDEBAR (Visible on lg: 1024px and up)
       ========================================================================= */}
-      <div className="hidden lg:block lg:w-[264px] shrink-0">
+      <div
+        className={`hidden shrink-0 transition-[width] duration-300 ease-out lg:block ${
+          sidebarCollapsed ? 'lg:w-[84px]' : 'lg:w-[264px]'
+        }`}
+      >
         <CampusProDesktopSidebar
           currentView={currentView}
           onSelectView={setCurrentView}
@@ -355,6 +380,8 @@ export function StudentDashboard() {
           pendingAssignmentsCount={pendingAssignmentsCount}
           collegeName={currentCollege?.name}
           collegeLogoUrl={currentCollege?.logo_url}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapsed}
         />
       </div>
 

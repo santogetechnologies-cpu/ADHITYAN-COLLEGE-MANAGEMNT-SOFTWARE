@@ -308,8 +308,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
   };
 
   return (
-    <div className={embedded ? 'space-y-6' : 'min-h-screen bg-background'}>
-      {!embedded && <Navigation />}
+    <Navigation bare={embedded} className="min-h-screen bg-background">
       <main className={embedded ? 'space-y-6' : 'container max-w-6xl mx-auto p-6 space-y-6'}>
         {!embedded && (
           <div className="flex items-center space-x-2 mb-6">
@@ -655,6 +654,6 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
           </TabsContent>
         </Tabs>
       </main>
-    </div>
+    </Navigation>
   );
 }

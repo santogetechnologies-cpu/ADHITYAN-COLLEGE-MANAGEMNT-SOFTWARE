@@ -8,81 +8,81 @@ All colors MUST be HSL for consistency.
 
 @layer base {
   :root {
-    /* Base colors */
-    --background: 210 40% 98%;
-    --foreground: 215 25% 15%;
+    /* Base colors - Clean Light Grey & Deep Navy #304B8E */
+    --background: 210 20% 98%;
+    --foreground: 223 50% 22%;
 
     /* Card system */
     --card: 0 0% 100%;
-    --card-foreground: 215 25% 15%;
+    --card-foreground: 223 50% 22%;
 
     /* Popover system */
     --popover: 0 0% 100%;
-    --popover-foreground: 215 25% 15%;
+    --popover-foreground: 223 50% 22%;
 
-    /* Primary - Deep Educational Blue */
-    --primary: 215 84% 25%;
-    --primary-foreground: 0 0% 98%;
-    --primary-light: 215 84% 35%;
-    --primary-dark: 215 84% 15%;
+    /* Primary - Ocean Blue #4688BD */
+    --primary: 207 47% 51%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 207 47% 60%;
+    --primary-dark: 223 50% 37%;
 
-    /* Secondary - Growth Green */
-    --secondary: 160 84% 35%;
-    --secondary-foreground: 0 0% 98%;
-    --secondary-light: 160 84% 45%;
-    --secondary-dark: 160 84% 25%;
+    /* Secondary - Clean Light Grey Surface */
+    --secondary: 210 20% 95%;
+    --secondary-foreground: 223 50% 28%;
+    --secondary-light: 210 20% 98%;
+    --secondary-dark: 210 18% 90%;
 
     /* Muted tones */
-    --muted: 210 30% 96%;
-    --muted-foreground: 215 15% 45%;
+    --muted: 210 20% 96%;
+    --muted-foreground: 223 25% 42%;
 
-    /* Accent - Energy Amber */
-    --accent: 45 95% 55%;
-    --accent-foreground: 215 25% 15%;
-    --accent-light: 45 95% 65%;
-    --accent-dark: 45 95% 45%;
+    /* Accent - Cyan #83D7EA */
+    --accent: 191 71% 72%;
+    --accent-foreground: 223 50% 22%;
+    --accent-light: 191 71% 82%;
+    --accent-dark: 191 71% 58%;
 
     /* Status colors */
-    --success: 160 84% 35%;
-    --success-foreground: 0 0% 98%;
-    --warning: 45 95% 55%;
-    --warning-foreground: 215 25% 15%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
+    --success: 160 65% 36%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 223 50% 20%;
+    --destructive: 0 78% 55%;
+    --destructive-foreground: 0 0% 100%;
 
     /* Border and input */
-    --border: 215 20% 88%;
-    --input: 215 20% 92%;
-    --ring: 215 84% 25%;
+    --border: 214 20% 90%;
+    --input: 214 20% 92%;
+    --ring: 207 47% 51%;
 
     /* Layout and radius */
     --radius: 0.75rem;
 
-    /* Gradients for beautiful effects */
-    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-light)));
-    --gradient-secondary: linear-gradient(135deg, hsl(var(--secondary)), hsl(var(--secondary-light)));
-    --gradient-hero: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--secondary)));
-    --gradient-accent: linear-gradient(135deg, hsl(var(--accent)), hsl(var(--accent-light)));
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, #4688BD, #304B8E);
+    --gradient-secondary: linear-gradient(135deg, #F8FAFC, #83D7EA);
+    --gradient-hero: linear-gradient(135deg, #304B8E, #4688BD);
+    --gradient-accent: linear-gradient(135deg, #83D7EA, #4688BD);
 
     /* Shadows for depth */
-    --shadow-sm: 0 2px 4px -2px hsl(var(--primary) / 0.1);
-    --shadow-md: 0 8px 16px -4px hsl(var(--primary) / 0.15);
-    --shadow-lg: 0 16px 32px -8px hsl(var(--primary) / 0.2);
-    --shadow-xl: 0 24px 48px -12px hsl(var(--primary) / 0.25);
+    --shadow-sm: 0 2px 4px -2px hsl(223 50% 37% / 0.08);
+    --shadow-md: 0 8px 16px -4px hsl(223 50% 37% / 0.12);
+    --shadow-lg: 0 16px 32px -8px hsl(223 50% 37% / 0.16);
+    --shadow-xl: 0 24px 48px -12px hsl(223 50% 37% / 0.2);
 
     /* Animations */
-    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-bounce: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-bounce: all 0.45s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    /* Sidebar system */
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 215 25% 15%;
-    --sidebar-primary: 215 84% 25%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 215 20% 96%;
-    --sidebar-accent-foreground: 215 25% 15%;
-    --sidebar-border: 215 20% 88%;
-    --sidebar-ring: 215 84% 25%;
+    /* Sidebar system - Deep Navy #304B8E */
+    --sidebar-background: 223 50% 37%;
+    --sidebar-foreground: 56 36% 96%;
+    --sidebar-primary: 191 71% 72%;
+    --sidebar-primary-foreground: 223 50% 20%;
+    --sidebar-accent: 223 50% 30%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 223 45% 28%;
+    --sidebar-ring: 191 71% 72%;
   }
 
   .dark {
@@ -130,15 +130,9 @@ All colors MUST be HSL for consistency.
   }
 
   html {
-    font-size: 16px;
+    font-size: 14px;
     overflow-x: clip;
     max-width: 100%;
-  }
-
-  @media (min-width: 768px) {
-    html {
-      font-size: 17px;
-    }
   }
 
   body {

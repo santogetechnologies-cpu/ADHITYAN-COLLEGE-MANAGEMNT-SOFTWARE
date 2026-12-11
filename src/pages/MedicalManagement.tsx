@@ -96,11 +96,10 @@ export default function MedicalManagement() {
   const activeAlerts = alerts.filter((a) => a.active);
   const urgent = activeAlerts.find((a) => a.severity === 'Urgent') ?? activeAlerts[0];
 
-  if (loading) return <div className="min-h-screen bg-background"><Navigation /><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></div>;
+  if (loading) return <Navigation className="min-h-screen bg-background"><div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></Navigation>;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
+    <Navigation className="min-h-screen bg-background">
       <main className="container mx-auto px-4 py-6 space-y-6">
         <div className="flex items-center justify-between">
           <div><h1 className="text-3xl font-bold">Medical &amp; Infirmary</h1><p className="text-muted-foreground">Health records, infirmary visits, emergency contacts and wellness alerts. Medical data is visible only to authorised staff.</p></div>
@@ -202,6 +201,6 @@ export default function MedicalManagement() {
           <div className="space-y-1"><Label>Message</Label><Textarea value={al.message} onChange={(e) => setAl({ ...al, message: e.target.value })} /></div>
           <div className="space-y-1"><Label>Severity</Label><Select value={al.severity} onValueChange={(v) => setAl({ ...al, severity: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{['Info', 'Caution', 'Urgent'].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div></div>
         <DialogFooter><Button variant="outline" onClick={() => setAlOpen(false)}>Cancel</Button><Button disabled={save.busy} onClick={() => { if (!al.title.trim() || !al.message.trim()) return toast({ title: 'Title and message are required', variant: 'destructive' }); void save.run(() => medicalService.saveAlert({ title: al.title.trim(), message: al.message.trim(), severity: al.severity }), 'Alert published', () => setAlOpen(false)); }}>Publish</Button></DialogFooter></DialogContent></Dialog>
-    </div>
+    </Navigation>
   );
 }

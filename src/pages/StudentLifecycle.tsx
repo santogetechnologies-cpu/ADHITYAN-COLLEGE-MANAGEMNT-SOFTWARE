@@ -209,8 +209,7 @@ export default function StudentLifecycle() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Navigation />
+    <Navigation className="min-h-screen bg-slate-50">
       <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -401,6 +400,6 @@ export default function StudentLifecycle() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Navigation>
   );
 }

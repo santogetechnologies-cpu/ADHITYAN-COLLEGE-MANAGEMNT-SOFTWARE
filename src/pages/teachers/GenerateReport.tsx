@@ -391,8 +391,7 @@ export default function GenerateReport() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
+    <Navigation className="min-h-screen bg-background">
       <main className="container max-w-6xl mx-auto p-6 space-y-6">
         <div className="flex items-center space-x-2 mb-6">
           <FileText className="w-6 h-6 text-primary" />
@@ -721,6 +720,6 @@ export default function GenerateReport() {
           </DialogContent>
         </Dialog>
       </main>
-    </div>
+    </Navigation>
   );
 }

@@ -1,141 +1,199 @@
-import { Button } from '@/components/ui/button';
+import React, { useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { Link, useLocation } from 'react-router-dom';
-import { NotificationCenter } from '@/components/NotificationCenter';
-import { UserSettings } from '@/components/UserSettings';
-import { ROLE_CONFIGS } from '@/config/roles';
-import { InstitutionName } from '@/lib/institution';
+import { ROLE_CONFIGS, type RoleNavItem } from '@/config/roles';
+import { ADMIN_SIDEBAR_CATEGORIES } from '@/config/adminSidebarNavigation';
+import { cn } from '@/lib/utils';
+import { iconForPath, type SidebarIconProps } from '@/components/navigation/icons';
 import {
-  GraduationCap,
-  LogOut,
-  User,
-  ArrowLeft
-} from 'lucide-react';
+  PortalSidebar,
+  PortalTopbar,
+  activeLabelForPath,
+  usePortalSidebarState,
+  type PortalNavSection,
+} from '@/components/navigation/PortalSidebar';
 
 interface NavigationProps {
+  children?: React.ReactNode;
+  className?: string;
+  contentClassName?: string;
+  /** Retained for backwards compatibility with existing page callers. */
   showBackButton?: boolean;
   backUrl?: string;
   backLabel?: string;
+  title?: string;
+  /** When true the page is embedded inside another shell and should render bare content. */
+  bare?: boolean;
 }
 
-export function Navigation({ showBackButton = false, backUrl = '/dashboard', backLabel }: NavigationProps = {}) {
+function sectionKeyForPath(path: string): { id: string; label: string } {
+  if (path.startsWith('/teachers') || path.startsWith('/exam-management') || path.startsWith('/library-management')) {
+    return { id: 'academics', label: 'Academics' };
+  }
+  if (path.startsWith('/finance') || path.startsWith('/accounts')) {
+    return { id: 'finance', label: 'Finance' };
+  }
+  if (
+    path.startsWith('/admin') ||
+    path.startsWith('/admission-management') ||
+    path.startsWith('/account-provisioning') ||
+    path.startsWith('/data-centre')
+  ) {
+    return { id: 'administration', label: 'Administration' };
+  }
+  if (
+    path.startsWith('/track-bus') ||
+    path === '/store' ||
+    path.startsWith('/achievements') ||
+    path.startsWith('/report-concern') ||
+    path.startsWith('/message-teacher')
+  ) {
+    return { id: 'campus', label: 'Campus & Support' };
+  }
+  return { id: 'workspace', label: 'Workspace' };
+}
+
+function groupRoleNavItems(items: RoleNavItem[], home: string): PortalNavSection[] {
+  const order = ['workspace', 'academics', 'administration', 'finance', 'campus'];
+  const labels: Record<string, string> = {
+    workspace: 'Workspace',
+    academics: 'Academics',
+    administration: 'Administration',
+    finance: 'Finance',
+    campus: 'Campus & Support',
+  };
+
+  const grouped = new Map<string, RoleNavItem[]>();
+  items.forEach((item, index) => {
+    const group = index === 0 || item.path === home ? 'workspace' : sectionKeyForPath(item.path).id;
+    if (!grouped.has(group)) grouped.set(group, []);
+    grouped.get(group)!.push(item);
+  });
+
+  return order
+    .filter((key) => (grouped.get(key)?.length ?? 0) > 0)
+    .map((key) => ({
+      id: key,
+      label: labels[key],
+      items: (grouped.get(key) || []).map((item) => ({
+        id: `${key}-${item.path}`,
+        label: item.label,
+        to: item.path,
+        icon: iconForPath(item.path, item.label),
+        end: item.path === '/admin' || item.path === '/dashboard',
+      })),
+    }));
+}
+
+function adminSectionsForRole(role: string): PortalNavSection[] {
+  return ADMIN_SIDEBAR_CATEGORIES.map((category) => ({
+    id: category.id,
+    label: category.name,
+    items: category.items
+      .filter((item) => role === 'admin' || item.roles.includes(role))
+      .map((item) => ({
+        id: item.id,
+        label: item.title,
+        to: item.url,
+        icon: iconForPath(item.url, item.title),
+        badge: item.badge,
+        description: item.description,
+        end: item.url === '/admin',
+      })),
+  })).filter((section) => section.items.length > 0);
+}
+
+function humanizePath(pathname: string): string | undefined {
+  const segment = pathname.split('/').filter(Boolean).pop();
+  if (!segment) return undefined;
+  return segment
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+export function Navigation({
+  children,
+  className,
+  contentClassName,
+  title,
+  bare = false,
+}: NavigationProps) {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { collapsed, toggleCollapsed } = usePortalSidebarState();
+  const [mobileOpen, setMobileOpen] = React.useState(false);
 
+  const role = user?.role || 'student';
+  const roleConfig = ROLE_CONFIGS[role];
+  const home = roleConfig?.home || '/dashboard';
+
+  const sections = useMemo<PortalNavSection[]>(() => {
+    if (!user) return [];
+    if (user.role === 'admin' || user.role === 'principal') {
+      return adminSectionsForRole(user.role);
+    }
+    const items = roleConfig?.navItems || [];
+    return groupRoleNavItems(items, home);
+  }, [user, roleConfig, home]);
+
+  if (bare) return <>{children}</>;
   if (!user) return null;
-  // Never render the legacy secondary Navigation inside the unified /admin Command Centre layout
-  if (location.pathname.startsWith('/admin')) return null;
 
-  const currentRoleConfig = ROLE_CONFIGS[user.role];
-  const navItems = currentRoleConfig?.navItems || [];
-  const defaultHome = currentRoleConfig?.home || '/dashboard';
-  const resolvedBackUrl = backUrl === '/dashboard' ? defaultHome : backUrl;
+  // The unified /admin workspace and NAAC admin workspace own their layout.
+  // Render only page content there so the page does not get a nested sidebar.
+  if (location.pathname.startsWith('/admin')) {
+    return <>{children}</>;
+  }
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/', { replace: true });
+  };
+
+  const currentLabel =
+    title ||
+    activeLabelForPath(sections, location.pathname) ||
+    humanizePath(location.pathname) ||
+    roleConfig?.label ||
+    'Portal';
+
+  const subtitle = roleConfig?.label
+    ? `${roleConfig.label} Workspace`
+    : 'College Management ERP';
 
   return (
-    <header className="w-full border-b bg-card shadow-sm sticky top-0 z-50">
-      <div className="w-full px-4 sm:px-6 lg:px-8 py-3.5">
-        <div className="flex items-center justify-between gap-4">
-          {/* Logo and Title */}
-          <div className="flex items-center space-x-3 shrink-0">
-            <Link to={defaultHome} className="flex items-center space-x-3 hover:opacity-90 transition-opacity">
-              <img
-                src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
-                alt="Adithyan College"
-                className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border shadow-sm"
-              />
-              <div>
-                <h1 className="text-xl font-bold text-foreground leading-none"><InstitutionName /></h1>
-                <p className="text-xs text-muted-foreground mt-1">College Management ERP</p>
-              </div>
-            </Link>
-          </div>
+    <div className={cn('min-h-screen w-full bg-background', className)}>
+      <PortalSidebar
+        sections={sections}
+        homeTo={home}
+        subtitle={subtitle}
+        collapsed={collapsed}
+        onToggleCollapse={toggleCollapsed}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+        onLogout={handleLogout}
+      />
 
-          {/* Role-Specific Navigation Links (Desktop) */}
-          <nav className="hidden lg:flex items-center space-x-1 min-w-0 overflow-x-auto">
-            {navItems.map((item) => {
-              const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(item.path));
-              return (
-                <Button
-                  key={item.path}
-                  variant={isActive ? "secondary" : "ghost"}
-                  size="sm"
-                  asChild
-                  className="text-sm font-medium whitespace-nowrap"
-                >
-                  <Link to={item.path}>
-                    {item.label}
-                  </Link>
-                </Button>
-              );
-            })}
-          </nav>
-
-          {/* User Actions */}
-          <div className="flex items-center space-x-3 shrink-0">
-            {/* Notifications */}
-            <NotificationCenter />
-
-            {/* Settings Icon */}
-            <UserSettings />
-
-            {/* User Profile */}
-            <div className="flex items-center space-x-3">
-              <div className="flex items-center space-x-2">
-                {user.avatar ? (
-                  <img
-                    src={user.avatar}
-                    alt={user.name}
-                    className="w-8 h-8 rounded-full border-2 border-border object-cover"
-                  />
-                ) : (
-                  <div className="w-8 h-8 bg-gradient-primary rounded-full flex items-center justify-center">
-                    <User className="w-4 h-4 text-primary-foreground" />
-                  </div>
-                )}
-                <div className="text-sm hidden sm:block">
-                  <div className="font-semibold text-sm leading-none">{user.name}</div>
-                  <div className="text-xs text-muted-foreground capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
-                </div>
-              </div>
-
-              {/* Logout */}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={logout}
-                title="Sign Out"
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <LogOut className="w-5 h-5" />
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Navigation Row */}
-        {navItems.length > 0 && (
-          <div className="lg:hidden flex items-center space-x-1 overflow-x-auto pt-2 border-t mt-2 scrollbar-none">
-            {navItems.map((item) => {
-              const isActive = location.pathname === item.path;
-              return (
-                <Button
-                  key={item.path}
-                  variant={isActive ? "secondary" : "ghost"}
-                  size="sm"
-                  asChild
-                  className="text-sm whitespace-nowrap h-8 px-3"
-                >
-                  <Link to={item.path}>
-                    {item.label}
-                  </Link>
-                </Button>
-              );
-            })}
-          </div>
+      <div
+        className={cn(
+          'flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out',
+          collapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]',
         )}
+      >
+        <PortalTopbar
+          title={currentLabel}
+          subtitle={roleConfig?.label}
+          collapsed={collapsed}
+          onToggleCollapse={toggleCollapsed}
+          onOpenMobile={() => setMobileOpen(true)}
+        />
+        <div className={cn('min-w-0 flex-1', contentClassName)}>{children}</div>
       </div>
-    </header>
+    </div>
   );
 }
 
 export default Navigation;
+
+export type { SidebarIconProps };
