@@ -6,6 +6,7 @@ import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 interface Props {
   children: ReactNode;
   fallback?: ReactNode;
+  resetKey?: string;
 }
 
 interface State {
@@ -27,6 +28,16 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
     this.setState({ errorInfo });
   }
+
+  public componentDidUpdate(prevProps: Props) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: undefined, errorInfo: undefined });
+    }
+  }
+
+  private handleRetry = () => {
+    this.setState({ hasError: false, error: undefined, errorInfo: undefined });
+  };
 
   private handleReload = () => {
     window.location.reload();
@@ -55,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {process.env.NODE_ENV === 'development' && this.state.error && (
+              {import.meta.env.DEV && this.state.error && (
                 <div className="p-3 bg-muted rounded text-sm font-mono text-muted-foreground">
                   <details>
                     <summary className="cursor-pointer">Error Details</summary>
@@ -69,12 +80,19 @@ export class ErrorBoundary extends Component<Props, State> {
               )}
               <div className="flex gap-2">
                 <Button 
-                  onClick={this.handleReload} 
+                  onClick={this.handleRetry} 
                   className="flex-1"
                   variant="default"
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
-                  Refresh Page
+                  Try Again
+                </Button>
+                <Button 
+                  onClick={this.handleReload} 
+                  className="flex-1"
+                  variant="outline"
+                >
+                  Reload
                 </Button>
                 <Button 
                   onClick={this.handleGoHome}

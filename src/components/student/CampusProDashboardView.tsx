@@ -217,7 +217,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                   {timeInfo.greeting || 'Welcome back'}
                 </p>
                 <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight leading-snug break-words">
-                  {firstName}, ready for today&apos;s classes?
+                  {firstName}
                 </h1>
               </div>
             </div>

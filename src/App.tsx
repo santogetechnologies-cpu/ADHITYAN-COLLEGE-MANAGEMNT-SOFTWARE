@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/context/AuthContext";
 import { PresenceProvider } from "@/context/PresenceContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -16,71 +16,77 @@ import { DialogHost } from '@/lib/dialogs';
 import { useAuth } from '@/context/AuthContext';
 import { CollegeProvider } from '@/context/CollegeContext';
 import { VisualCustomizerProvider } from '@/context/VisualCustomizerContext';
-import { lazy, Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { PageLoader } from '@/components/PageLoader';
 import { AppSafetyNet } from '@/components/AppSafetyNet';
 import { Navigation } from '@/components/Navigation';
 
 // Each screen is downloaded the first time it is opened, so the app starts fast.
-const AdminReports = lazy(() => import('@/pages/admin/AdminReports'));
-const AdminAnalytics = lazy(() => import('@/pages/admin/AdminAnalytics'));
-const AdminSettings = lazy(() => import('@/pages/admin/AdminSettings'));
-const ProfileSettingsPage = lazy(() => import('@/pages/ProfileSettingsPage'));
-const AdminOverview = lazy(() => import('@/components/admin/AdminOverview'));
-const PrincipalDashboard = lazy(() => import('@/components/dashboards/PrincipalDashboard'));
-const UserManagement = lazy(() => import('@/components/admin/UserManagement'));
-const DepartmentManagement = lazy(() => import('@/components/admin/DepartmentManagement'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const MessageTeacher = lazy(() => import('./pages/MessageTeacher'));
-const TrackSchoolBus = lazy(() => import('./pages/TrackSchoolBus'));
-const ViewAchievements = lazy(() => import('./pages/ViewAchievements'));
-const ReportConcern = lazy(() => import('./pages/ReportConcern'));
-const CreateAssignment = lazy(() => import('@/pages/teachers/CreateAssignment'));
-const MessageParents = lazy(() => import('@/pages/teachers/MessageParents'));
-const GenerateReport = lazy(() => import('@/pages/teachers/GenerateReport'));
-const DailyTeachingUpdate = lazy(() => import('@/components/teachers/DailyTeachingUpdate').then(m => ({ default: m.DailyTeachingUpdate })));
-const TeacherAssignments = lazy(() => import('./components/admin/TeacherAssignments'));
-const TimetableManagement = lazy(() => import('./components/admin/TimetableManagement'));
-const NAACDashboard = lazy(() => import('./pages/naac/NAACDashboard'));
-const Criterion1 = lazy(() => import('./pages/naac/Criterion1'));
-const Criterion2 = lazy(() => import('./pages/naac/Criterion2'));
-const Criterion3 = lazy(() => import('./pages/naac/Criterion3'));
-const Criterion4 = lazy(() => import('./pages/naac/Criterion4'));
-const Criterion5 = lazy(() => import('./pages/naac/Criterion5'));
-const Criterion6 = lazy(() => import('./pages/naac/Criterion6'));
-const Criterion7 = lazy(() => import('./pages/naac/Criterion7'));
-const Repository = lazy(() => import('./pages/naac/Repository'));
-const Reports = lazy(() => import('./pages/naac/Reports'));
-const Settings = lazy(() => import('./pages/naac/Settings'));
-const EventsManagement = lazy(() => import('@/components/admin/EventsManagement').then(m => ({ default: m.EventsManagement })));
-const ExamManagement = lazy(() => import('@/pages/ExamManagement'));
-const LibraryManagement = lazy(() => import('@/pages/LibraryManagement'));
-const AdmissionManagement = lazy(() => import('@/pages/AdmissionManagement'));
-const AlumniManagement = lazy(() => import('@/pages/AlumniManagement'));
-const StudentLifecycle = lazy(() => import('@/pages/StudentLifecycle'));
-const StudentLeaveDesk = lazy(() => import('@/pages/StudentLeaveDesk'));
-const Announcements = lazy(() => import('@/pages/Announcements'));
-const Integrations = lazy(() => import('@/pages/Integrations'));
-const DataCentre = lazy(() => import('@/pages/DataCentre'));
-const AuditLogViewer = lazy(() => import('@/pages/AuditLogViewer'));
-const MedicalManagement = lazy(() => import('@/pages/MedicalManagement'));
-const CertificateGeneration = lazy(() => import('@/pages/CertificateGeneration'));
-const SportsManagement = lazy(() => import('@/pages/SportsManagement'));
-const DisciplinaryManagement = lazy(() => import('@/pages/DisciplinaryManagement'));
-const Store = lazy(() => import('@/pages/Store'));
-const ReceptionistDashboard = lazy(() => import('@/components/dashboards/ReceptionistDashboard'));
-const StoreManagerDashboard = lazy(() => import('@/components/dashboards/StoreManagerDashboard'));
-const FinanceManagerDashboard = lazy(() => import('@/components/dashboards/FinanceManagerDashboard'));
-const TransportDriverDashboard = lazy(() => import('@/components/dashboards/TransportDriverDashboard'));
-const TransportAdminDesk = lazy(() => import('@/components/transport/TransportAdminDesk'));
-const SuperAdminControlCenter = lazy(() => import('@/components/admin/superAdmin/SuperAdminControlCenter'));
-const AccountProvisioningWorkspace = lazy(() => import('@/components/admin/accountProvisioning/AccountProvisioningWorkspace'));
-const SalaryPaymentPage = lazy(() => import('@/pages/hr/SalaryPaymentPage'));
+const AdminReports = lazyWithRetry(() => import('@/pages/admin/AdminReports'));
+const AdminAnalytics = lazyWithRetry(() => import('@/pages/admin/AdminAnalytics'));
+const AdminSettings = lazyWithRetry(() => import('@/pages/admin/AdminSettings'));
+const ProfileSettingsPage = lazyWithRetry(() => import('@/pages/ProfileSettingsPage'));
+const AdminOverview = lazyWithRetry(() => import('@/components/admin/AdminOverview'));
+const PrincipalDashboard = lazyWithRetry(() => import('@/components/dashboards/PrincipalDashboard'));
+const UserManagement = lazyWithRetry(() => import('@/components/admin/UserManagement'));
+const DepartmentManagement = lazyWithRetry(() => import('@/components/admin/DepartmentManagement'));
+const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
+const MessageTeacher = lazyWithRetry(() => import('./pages/MessageTeacher'));
+const TrackSchoolBus = lazyWithRetry(() => import('./pages/TrackSchoolBus'));
+const ViewAchievements = lazyWithRetry(() => import('./pages/ViewAchievements'));
+const ReportConcern = lazyWithRetry(() => import('./pages/ReportConcern'));
+const CreateAssignment = lazyWithRetry(() => import('@/pages/teachers/CreateAssignment'));
+const MessageParents = lazyWithRetry(() => import('@/pages/teachers/MessageParents'));
+const GenerateReport = lazyWithRetry(() => import('@/pages/teachers/GenerateReport'));
+const DailyTeachingUpdate = lazyWithRetry(() => import('@/components/teachers/DailyTeachingUpdate').then(m => ({ default: m.DailyTeachingUpdate })));
+const TeacherAssignments = lazyWithRetry(() => import('./components/admin/TeacherAssignments'));
+const TimetableManagement = lazyWithRetry(() => import('./components/admin/TimetableManagement'));
+const NAACDashboard = lazyWithRetry(() => import('./pages/naac/NAACDashboard'));
+const Criterion1 = lazyWithRetry(() => import('./pages/naac/Criterion1'));
+const Criterion2 = lazyWithRetry(() => import('./pages/naac/Criterion2'));
+const Criterion3 = lazyWithRetry(() => import('./pages/naac/Criterion3'));
+const Criterion4 = lazyWithRetry(() => import('./pages/naac/Criterion4'));
+const Criterion5 = lazyWithRetry(() => import('./pages/naac/Criterion5'));
+const Criterion6 = lazyWithRetry(() => import('./pages/naac/Criterion6'));
+const Criterion7 = lazyWithRetry(() => import('./pages/naac/Criterion7'));
+const Repository = lazyWithRetry(() => import('./pages/naac/Repository'));
+const Reports = lazyWithRetry(() => import('./pages/naac/Reports'));
+const Settings = lazyWithRetry(() => import('./pages/naac/Settings'));
+const EventsManagement = lazyWithRetry(() => import('@/components/admin/EventsManagement').then(m => ({ default: m.EventsManagement })));
+const ExamManagement = lazyWithRetry(() => import('@/pages/ExamManagement'));
+const LibraryManagement = lazyWithRetry(() => import('@/pages/LibraryManagement'));
+const AdmissionManagement = lazyWithRetry(() => import('@/pages/AdmissionManagement'));
+const AlumniManagement = lazyWithRetry(() => import('@/pages/AlumniManagement'));
+const StudentLifecycle = lazyWithRetry(() => import('@/pages/StudentLifecycle'));
+const StudentLeaveDesk = lazyWithRetry(() => import('@/pages/StudentLeaveDesk'));
+const Announcements = lazyWithRetry(() => import('@/pages/Announcements'));
+const Integrations = lazyWithRetry(() => import('@/pages/Integrations'));
+const DataCentre = lazyWithRetry(() => import('@/pages/DataCentre'));
+const AuditLogViewer = lazyWithRetry(() => import('@/pages/AuditLogViewer'));
+const MedicalManagement = lazyWithRetry(() => import('@/pages/MedicalManagement'));
+const CertificateGeneration = lazyWithRetry(() => import('@/pages/CertificateGeneration'));
+const SportsManagement = lazyWithRetry(() => import('@/pages/SportsManagement'));
+const DisciplinaryManagement = lazyWithRetry(() => import('@/pages/DisciplinaryManagement'));
+const Store = lazyWithRetry(() => import('@/pages/Store'));
+const ReceptionistDashboard = lazyWithRetry(() => import('@/components/dashboards/ReceptionistDashboard'));
+const StoreManagerDashboard = lazyWithRetry(() => import('@/components/dashboards/StoreManagerDashboard'));
+const FinanceManagerDashboard = lazyWithRetry(() => import('@/components/dashboards/FinanceManagerDashboard'));
+const TransportDriverDashboard = lazyWithRetry(() => import('@/components/dashboards/TransportDriverDashboard'));
+const TransportAdminDesk = lazyWithRetry(() => import('@/components/transport/TransportAdminDesk'));
+const SuperAdminControlCenter = lazyWithRetry(() => import('@/components/admin/superAdmin/SuperAdminControlCenter'));
+const AccountProvisioningWorkspace = lazyWithRetry(() => import('@/components/admin/accountProvisioning/AccountProvisioningWorkspace'));
+const SalaryPaymentPage = lazyWithRetry(() => import('@/pages/hr/SalaryPaymentPage'));
 
 
 function TransportRouteSwitch() {
   const { user } = useAuth();
   return user?.role === 'admin' || user?.role === 'principal' ? <TransportAdminDesk /> : <TransportDriverDashboard />;
+}
+
+function RouteErrorBoundary({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  return <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>{children}</ErrorBoundary>;
 }
 
 const App = () => (
@@ -96,6 +102,7 @@ const App = () => (
             <Sonner />
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
               <AppSafetyNet />
+              <RouteErrorBoundary>
               <Suspense fallback={<PageLoader />}>
               <Routes>
                 {/* Public Route */}
@@ -478,6 +485,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
               </Suspense>
+              </RouteErrorBoundary>
             </BrowserRouter>
           </TooltipProvider>
             </PresenceProvider>

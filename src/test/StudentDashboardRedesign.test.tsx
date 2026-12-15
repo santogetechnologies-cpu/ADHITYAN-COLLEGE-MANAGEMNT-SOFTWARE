@@ -145,7 +145,8 @@ describe('Student Portal Dashboard Redesign', () => {
       />,
     );
 
-    expect(screen.getByText(/Aarav, ready for today's classes\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Aarav' })).toBeInTheDocument();
+    expect(screen.queryByText(/ready for today's classes/i)).not.toBeInTheDocument();
     expect(screen.getByText('91%')).toBeInTheDocument();
     expect(screen.getByText('84%')).toBeInTheDocument();
     expect(screen.getByText('7d')).toBeInTheDocument();

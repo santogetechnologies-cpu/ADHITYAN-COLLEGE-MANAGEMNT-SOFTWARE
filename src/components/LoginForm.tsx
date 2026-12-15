@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { toast } from '@/hooks/use-toast';
-import { Loader2, User, Mail, Lock, KeyRound, ShieldAlert, Sparkles, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Loader2, User, Mail, Lock, KeyRound, ShieldAlert, Sparkles, CheckCircle2, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { ROLE_CONFIGS } from '@/config/roles';
 import { parentLinkingService } from '@/services/parentLinkingService';
 import { studentParentAuthService } from '@/services/studentParentAuthService';
@@ -54,6 +54,7 @@ export const ROLE_LABELS: Record<string, string> = {
 export function LoginForm({ role, onBack }: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetStep, setResetStep] = useState<'email' | 'otp' | 'password'>('email');
   const [resetOtp, setResetOtp] = useState('');
@@ -655,13 +656,22 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
                 <Input
                   id="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pl-10"
+                  className="pl-10 pr-10"
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
