@@ -396,6 +396,45 @@ class BulkAccountProvisioningService {
     return results;
   }
 
+  private async postBulkProvisionAction(
+    action: 'bulk_provision_student_accounts' | 'bulk_provision_parent_accounts' | 'bulk_provision_combined_accounts',
+    rows: any[],
+    failureLabel: string
+  ): Promise<BulkImportExecutionResult> {
+    const isNodeTest = typeof window === 'undefined';
+    if (isNodeTest) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
+      const token = session?.access_token || 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in';
+      const { handleAdminUserOperation } = await import('../server/adminBackend');
+      const res = await handleAdminUserOperation(token, { action, rows });
+      if (res.status !== 200 || !res.body?.success) {
+        throw new Error(res.body?.error || `${failureLabel} (${res.status})`);
+      }
+      return res.body;
+    }
+
+    const token = await getFreshAccessToken();
+    if (!token) {
+      throw new Error('Your session has expired or is missing. Please sign in again.');
+    }
+
+    const response = await fetch(apiUrl('/api/admin/users'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ action, rows })
+    });
+
+    const json = await response.json().catch(() => ({} as any));
+    if (!response.ok || !json.success) {
+      throw new Error(json.error || `${failureLabel} (${response.status})`);
+    }
+    return json;
+  }
+
   /**
    * Execute Student Bulk Import
    */
@@ -405,42 +444,7 @@ class BulkAccountProvisioningService {
       email: r.email || (r as any).student_email || '',
       password: r.password || (r as any).initial_password || '',
     }));
-
-    const { data: { session } } = await supabase.auth.getSession();
-    const isNodeTest = typeof window === 'undefined';
-      if (isNodeTest && !session?.access_token) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
-      const token = session?.access_token || (isNodeTest ? 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in' : '');
-
-    if (typeof window === 'undefined') {
-      const { handleAdminUserOperation } = await import('../server/adminBackend');
-      const res = await handleAdminUserOperation(token, {
-        action: 'bulk_provision_student_accounts',
-        rows: payload
-      });
-      if (res.status !== 200 || !res.body?.success) {
-        throw new Error(res.body?.error || `Bulk student import failed (${res.status})`);
-      }
-      return res.body;
-    }
-
-    const response = await fetch(apiUrl('/api/admin/users'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        action: 'bulk_provision_student_accounts',
-        rows: payload
-      })
-    });
-
-    const json = await response.json();
-    if (!response.ok || !json.success) {
-      throw new Error(json.error || `Bulk student import failed (${response.status})`);
-    }
-
-    return json;
+    return this.postBulkProvisionAction('bulk_provision_student_accounts', payload, 'Bulk student import failed');
   }
 
   /**
@@ -454,42 +458,7 @@ class BulkAccountProvisioningService {
       password: r.password || (r as any).initial_password || '',
       relationship: r.relationship || (r as any).relationship || 'Parent'
     }));
-
-    const { data: { session } } = await supabase.auth.getSession();
-    const isNodeTest = typeof window === 'undefined';
-      if (isNodeTest && !session?.access_token) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
-      const token = session?.access_token || (isNodeTest ? 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in' : '');
-
-    if (typeof window === 'undefined') {
-      const { handleAdminUserOperation } = await import('../server/adminBackend');
-      const res = await handleAdminUserOperation(token, {
-        action: 'bulk_provision_parent_accounts',
-        rows: payload
-      });
-      if (res.status !== 200 || !res.body?.success) {
-        throw new Error(res.body?.error || `Bulk parent import failed (${res.status})`);
-      }
-      return res.body;
-    }
-
-    const response = await fetch(apiUrl('/api/admin/users'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        action: 'bulk_provision_parent_accounts',
-        rows: payload
-      })
-    });
-
-    const json = await response.json();
-    if (!response.ok || !json.success) {
-      throw new Error(json.error || `Bulk parent import failed (${response.status})`);
-    }
-
-    return json;
+    return this.postBulkProvisionAction('bulk_provision_parent_accounts', payload, 'Bulk parent import failed');
   }
 
   /**
@@ -508,42 +477,7 @@ class BulkAccountProvisioningService {
       department: r.department || '',
       class_name: r.className || (r as any).class_name || ''
     }));
-
-    const { data: { session } } = await supabase.auth.getSession();
-    const isNodeTest = typeof window === 'undefined';
-      if (isNodeTest && !session?.access_token) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
-      const token = session?.access_token || (isNodeTest ? 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in' : '');
-
-    if (typeof window === 'undefined') {
-      const { handleAdminUserOperation } = await import('../server/adminBackend');
-      const res = await handleAdminUserOperation(token, {
-        action: 'bulk_provision_combined_accounts',
-        rows: payload
-      });
-      if (res.status !== 200 || !res.body?.success) {
-        throw new Error(res.body?.error || `Combined bulk import failed (${res.status})`);
-      }
-      return res.body;
-    }
-
-    const response = await fetch(apiUrl('/api/admin/users'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        action: 'bulk_provision_combined_accounts',
-        rows: payload
-      })
-    });
-
-    const json = await response.json();
-    if (!response.ok || !json.success) {
-      throw new Error(json.error || `Combined bulk import failed (${response.status})`);
-    }
-
-    return json;
+    return this.postBulkProvisionAction('bulk_provision_combined_accounts', payload, 'Combined bulk import failed');
   }
 }
 

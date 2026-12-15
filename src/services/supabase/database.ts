@@ -8,7 +8,7 @@ import {
   normalizeAcademicCourseKey,
 } from '@/lib/promotionHelpers';
 import { apiUrl } from '@/lib/apiBase';
-import { getFreshAccessToken } from '@/lib/sessionToken';
+import { getFreshAccessToken, forceRefreshAccessToken } from '@/lib/sessionToken';
 import { cachedRequest, invalidateRequestCache } from '@/lib/requestCache';
 import {
   semesterWorkingDaysService,
@@ -64,25 +64,45 @@ async function getAdminClient() {
   return createClient(url, adminKey, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 
-/** POST to the admin API with the signed-in user's token; throws Error(serverMessage) with `.code` on failure. */
+/** POST to the admin API with the signed-in user's token; retries once on 401 after refreshing session. */
 async function callAdminApi(action: string, payload: Record<string, unknown> = {}): Promise<any> {
-  const token = await getFreshAccessToken();
+  let token = await getFreshAccessToken();
   if (!token) {
-    throw Object.assign(new Error('Your session has expired. Please sign in again.'), { code: 'SESSION_EXPIRED' });
+    throw Object.assign(new Error('Your session has expired or is missing. Please sign in again.'), { code: 'SESSION_EXPIRED' });
   }
-  let response: Response;
-  try {
-    response = await fetch(apiUrl('/api/admin/users'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ action, ...payload }),
-    });
-  } catch {
-    throw Object.assign(new Error('Could not reach the server. Check your connection and try again.'), { code: 'NETWORK' });
+
+  const sendRequest = async (bearerToken: string): Promise<Response> => {
+    try {
+      return await fetch(apiUrl('/api/admin/users'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearerToken}` },
+        body: JSON.stringify({ action, ...payload }),
+      });
+    } catch {
+      throw Object.assign(new Error('Could not reach the server. Check your connection and try again.'), { code: 'NETWORK' });
+    }
+  };
+
+  let response = await sendRequest(token);
+  if (response.status === 401) {
+    const refreshed = await forceRefreshAccessToken();
+    if (refreshed && refreshed !== token) {
+      token = refreshed;
+      response = await sendRequest(token);
+    }
   }
+
   const json = await response.json().catch(() => ({} as any));
   if (!response.ok || json.success === false) {
-    throw Object.assign(new Error(json.error || `Request failed (${response.status}).`), { code: json.code, allowed: json.allowed, fields: json.fields });
+    const rawMsg = String(json.error || '');
+    const msg = /auth session missing/i.test(rawMsg)
+      ? 'Your session has expired or is missing. Please sign in again.'
+      : (rawMsg || `Request failed (${response.status}).`);
+    throw Object.assign(new Error(msg), {
+      code: /auth session missing/i.test(rawMsg) ? 'SESSION_EXPIRED' : json.code,
+      allowed: json.allowed,
+      fields: json.fields,
+    });
   }
   return json;
 }

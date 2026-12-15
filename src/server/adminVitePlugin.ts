@@ -31,7 +31,7 @@ export function adminApiPlugin(): Plugin {
 
         try {
           const authHeader = req.headers['authorization'] || '';
-          const token = (authHeader as string).replace('Bearer ', '').trim();
+          const token = String(authHeader).replace(/^Bearer\s+/i, '').trim();
 
           const buffers: Buffer[] = [];
           for await (const chunk of req) {
@@ -74,7 +74,7 @@ export function adminApiPlugin(): Plugin {
 
         try {
           const authHeader = req.headers['authorization'] || '';
-          const token = (authHeader as string).replace('Bearer ', '').trim();
+          const token = String(authHeader).replace(/^Bearer\s+/i, '').trim();
 
           const buffers: Buffer[] = [];
           for await (const chunk of req) {

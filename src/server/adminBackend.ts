@@ -253,19 +253,26 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
       user_metadata: { role: callerRole, college_id: callerCollegeId } 
     };
   } else {
-    const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: { persistSession: false },
-      global: { headers: { Authorization: `Bearer ${token}` } }
+    if (!token) {
+      return { status: 401, body: { error: 'Missing authorization token. Please sign in again.', code: 'UNAUTHORIZED' } };
+    }
+
+    const adminAuthClient = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY || SUPABASE_ANON_KEY, {
+      auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const { data: { user }, error: callerError } = await userClient.auth.getUser();
+    const { data: { user }, error: callerError } = await adminAuthClient.auth.getUser(token);
     if (callerError || !user) {
-      return { status: 401, body: { error: callerError?.message || 'Invalid or expired session. Please log in again.', code: callerError?.code || 'SESSION_EXPIRED' } };
+      const rawMsg = callerError?.message || '';
+      const friendlyMsg = /auth session missing/i.test(rawMsg)
+        ? 'Your session has expired or is missing. Please sign in again.'
+        : (rawMsg || 'Invalid or expired session. Please log in again.');
+      return { status: 401, body: { error: friendlyMsg, code: callerError?.code || 'SESSION_EXPIRED' } };
     }
 
     callerUser = user;
     // The role is read from public.profiles (protected by RLS and a trigger) — NEVER from user_metadata, which the user can edit.
-    const { data: callerProfile } = await userClient.from('profiles').select('role, status').eq('id', callerUser.id).maybeSingle();
+    const { data: callerProfile } = await adminAuthClient.from('profiles').select('role, status').eq('id', callerUser.id).maybeSingle();
     if (!callerProfile || (callerProfile.status && callerProfile.status !== 'active')) {
       return { status: 403, body: { error: 'Your account is not active.', code: 'FORBIDDEN' } };
     }

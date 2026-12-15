@@ -61,6 +61,7 @@ const ACTION_ROLES: Record<string, string[]> = {
   schedule_admission_tests: ADMISSION_ROLES, record_entrance_result: ADMISSION_ROLES,
   publish_merit_list: ADMISSION_ROLES, apply_merit_decisions: ADMISSION_ROLES,
   resolve_login_id: ADMISSION_ROLES, check_student_id_availability: ADMISSION_ROLES,
+  lookup_approved_student_by_id: ADMISSION_ROLES,
   list_unprovisioned_approved_students: ADMISSION_ROLES, provision_student_account: ADMISSION_ROLES,
   list_students_for_parent_linking: ADMISSION_ROLES, create_parent_account_and_link: ADMISSION_ROLES,
   get_official_student_stats: ADMISSION_ROLES,
@@ -76,6 +77,203 @@ const ACTION_ROLES: Record<string, string[]> = {
 };
 
 export type HandlerResult = { status: number; body: any };
+
+/** Normalize student class_name to canonical `<Course> (Semester <N>)` matching timetables & RLS. */
+function canonicalizeStudentClassName(rawClass?: string | null, department?: string | null, fallbackSem = 1): string {
+  const dept = (department || '').trim();
+  const raw = (rawClass || '').trim();
+  const semMatch = raw.match(/(?:semester|sem)\s*(\d+)/i);
+  const sem = semMatch ? Number(semMatch[1]) : fallbackSem;
+  if (!raw || /^sem(?:ester)?\s*\d+$/i.test(raw) || (dept && raw.toLowerCase() === dept.toLowerCase())) {
+    return dept ? `${dept} (Semester ${sem})` : `Semester ${sem}`;
+  }
+  const stripped = raw
+    .replace(/\s*-\s*Year\s+\d+\s*(?:\([^)]*\))?/gi, '')
+    .replace(/\s*\(?\s*Semester\s+\d+\s*\)?/gi, '')
+    .trim();
+  const base = stripped || dept;
+  return base ? `${base} (Semester ${sem})` : raw;
+}
+
+interface VerifiedAdmissionLookup {
+  student_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  department: string;
+  course: string;
+  academic_year: string;
+  current_semester: number;
+  class_name: string;
+  admission_status: string;
+  admission_id: string | null;
+  student_record_id: string | null;
+  verifiedAdmission: any;
+  verifiedStudentRecord: any;
+}
+
+async function resolveApprovedAdmissionForStudentId(
+  supabaseAdmin: any,
+  rawStudentId: string
+): Promise<{ ok: true; data: VerifiedAdmissionLookup } | { ok: false; status: number; code: string; error: string }> {
+  const cleanId = String(rawStudentId || '').trim();
+  if (!cleanId) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'STUDENT_ID_REQUIRED',
+      error: 'Student ID is required and must match an existing approved admission record.',
+    };
+  }
+
+  const sanitizedForOr = cleanId.replace(/[,()]/g, '');
+  const [{ data: matchedApps }, { data: matchedStudents }] = await Promise.all([
+    supabaseAdmin
+      .from('admission_applications')
+      .select('*')
+      .ilike('application_number', cleanId)
+      .limit(2),
+    supabaseAdmin
+      .from('students')
+      .select('*')
+      .or(`student_id.ilike.${sanitizedForOr},roll_number.ilike.${sanitizedForOr}`)
+      .limit(2),
+  ]);
+
+  let verifiedAdmission =
+    (matchedApps || []).find(
+      (a: any) => String(a.application_number || '').trim().toLowerCase() === cleanId.toLowerCase()
+    ) || null;
+
+  let verifiedStudentRecord =
+    (matchedStudents || []).find(
+      (s: any) =>
+        String(s.student_id || '').trim().toLowerCase() === cleanId.toLowerCase() ||
+        String(s.roll_number || '').trim().toLowerCase() === cleanId.toLowerCase()
+    ) || null;
+
+  if (!verifiedStudentRecord && verifiedAdmission?.student_record_id) {
+    const { data: linkedStu } = await supabaseAdmin
+      .from('students')
+      .select('*')
+      .eq('id', verifiedAdmission.student_record_id)
+      .maybeSingle();
+    if (linkedStu) verifiedStudentRecord = linkedStu;
+  }
+
+  if (!verifiedAdmission && verifiedStudentRecord?.id) {
+    const { data: linkedApp } = await supabaseAdmin
+      .from('admission_applications')
+      .select('*')
+      .eq('student_record_id', verifiedStudentRecord.id)
+      .maybeSingle();
+    if (linkedApp) verifiedAdmission = linkedApp;
+  }
+
+  if (!verifiedAdmission && !verifiedStudentRecord) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_STUDENT_ID',
+      error: `Student ID "${cleanId}" was not found in Admission or Student records. Only students with an approved admission can receive a login account.`,
+    };
+  }
+
+  const allowedAdmissionStatuses = ['approved', 'admitted', 'offered', 'enrolled'];
+  if (verifiedAdmission) {
+    const appStatus = String(verifiedAdmission.status || '').trim().toLowerCase();
+    if (!allowedAdmissionStatuses.includes(appStatus)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'ADMISSION_NOT_APPROVED',
+        error: `Cannot create student account: admission "${verifiedAdmission.application_number || cleanId}" has status "${verifiedAdmission.status}". Only approved admissions are eligible.`,
+      };
+    }
+  } else if (verifiedStudentRecord) {
+    const stuStatus = String(verifiedStudentRecord.status || 'active').trim().toLowerCase();
+    if (['withdrawn', 'discontinued', 'rejected', 'pending'].includes(stuStatus)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'ADMISSION_NOT_APPROVED',
+        error: `Cannot create student account: student "${cleanId}" has status "${verifiedStudentRecord.status}".`,
+      };
+    }
+  }
+
+  const canonicalId = String(
+    verifiedAdmission?.application_number ||
+      verifiedStudentRecord?.student_id ||
+      verifiedStudentRecord?.roll_number ||
+      ''
+  ).trim();
+
+  if (!canonicalId || canonicalId.toLowerCase() !== cleanId.toLowerCase()) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'STUDENT_ID_MISMATCH',
+      error: `Student ID mismatch: expected "${canonicalId || 'valid ID'}".`,
+    };
+  }
+
+  const sanitizedCanonical = canonicalId.replace(/[,()]/g, '');
+  const { data: existingProfileWithId } = await supabaseAdmin
+    .from('profiles')
+    .select('id, name, student_id, roll_number')
+    .or(`student_id.eq.${sanitizedCanonical},roll_number.eq.${sanitizedCanonical}`)
+    .limit(1);
+
+  if (existingProfileWithId && existingProfileWithId.length > 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'DUPLICATE_STUDENT_ID',
+      error: `A Student Portal account already exists for Student ID "${canonicalId}" (${existingProfileWithId[0].name}).`,
+    };
+  }
+
+  if (verifiedStudentRecord?.user_id) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'DUPLICATE_LOGIN',
+      error: `Student ID "${canonicalId}" is already linked to an active login account.`,
+    };
+  }
+
+  const dept = String(verifiedStudentRecord?.department || verifiedAdmission?.class_name || '').trim();
+  const course = String(verifiedAdmission?.class_name || verifiedStudentRecord?.department || '').trim();
+  const currentSemester = Number(verifiedStudentRecord?.current_semester) || 1;
+  const className = canonicalizeStudentClassName(verifiedStudentRecord?.class_name, dept || course, currentSemester);
+  const academicYear = String(
+    verifiedAdmission?.academic_year || verifiedStudentRecord?.entry_academic_year || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
+  ).trim();
+  const name = String(verifiedStudentRecord?.name || verifiedAdmission?.applicant_name || '').trim();
+  const phone = String(verifiedStudentRecord?.phone || verifiedAdmission?.phone || '').trim();
+  const email = String(verifiedAdmission?.email || verifiedStudentRecord?.email || '').trim().toLowerCase();
+
+  return {
+    ok: true,
+    data: {
+      student_id: canonicalId,
+      name,
+      phone,
+      email,
+      department: dept,
+      course,
+      academic_year: academicYear,
+      current_semester: currentSemester,
+      class_name: className,
+      admission_status: String(verifiedAdmission?.status || verifiedStudentRecord?.status || 'Approved'),
+      admission_id: verifiedAdmission?.id || null,
+      student_record_id: verifiedStudentRecord?.id || null,
+      verifiedAdmission,
+      verifiedStudentRecord,
+    },
+  };
+}
 
 /** Random initial password. Nobody ever types it: first sign-in goes through the e-mailed activation code. */
 function strongRandomPassword(): string {
@@ -1363,6 +1561,15 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         if (error) return { status: 500, body: { error: 'Enrolment failed; nothing was changed. Please retry.', code: 'ENROLL_FAILED' } };
         if (!data?.success) return { status: data?.code === 'NOT_FOUND' ? 404 : 409, body: { error: data?.error ?? 'Enrolment rejected.', code: data?.code } };
         return { status: 200, body: data };
+      }
+
+      case 'lookup_approved_student_by_id': {
+        const lookup = await resolveApprovedAdmissionForStudentId(supabaseAdmin, body.student_id || '');
+        if (!lookup.ok) {
+          return { status: lookup.status, body: { error: lookup.error, code: lookup.code } };
+        }
+        const { verifiedAdmission: _a, verifiedStudentRecord: _s, ...studentInfo } = lookup.data;
+        return { status: 200, body: { success: true, student: studentInfo } };
       }
 
       case 'list_unprovisioned_approved_students': {
