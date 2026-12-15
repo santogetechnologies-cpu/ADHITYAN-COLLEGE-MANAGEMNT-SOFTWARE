@@ -384,4 +384,66 @@ describe('payrollValidation', () => {
     expect(list[0].type).toBe('salary_credited');
     expect(list[0].reference).toBe('UTR-123');
   });
+
+  it('handles On Duty, Half Day, approved paid leaves, duplicate date prevention, and unverified drafts in payroll', () => {
+    const preview = computeMonthlyStaffPayrollPreview({
+      record: {
+        id: 'sr-3',
+        user_id: 'u-3',
+        employee_code: 'RCP-01',
+        designation: 'Receptionist',
+        department: 'Front Office & Reception',
+        qualification: 'B.Com',
+        date_of_joining: '2025-01-01',
+        employment_type: 'Permanent',
+        basic_pay: 30000,
+        da_pct: 0,
+        hra_pct: 0,
+        special_allowance: 0,
+        epf_opt_out: true,
+        monthly_tds: 0,
+        other_deductions: 0,
+        status: 'Active',
+        created_at: '',
+        updated_at: '',
+      },
+      employeeName: 'Reception Staff',
+      monthIso: '2026-04', // 30 days -> 1000/day
+      settings: {
+        configured: true,
+        epf_rate_pct: 12,
+        epf_wage_ceiling: 15000,
+        esi_rate_pct: 0.75,
+        esi_gross_limit: 21000,
+        professional_tax_monthly: 200,
+        lop_leave_types: ['LOP', 'Unpaid'],
+      },
+      rules: DEFAULT_LEAVE_DEDUCTION_RULES,
+      attendanceRecords: [
+        // On Duty -> paid, presentDays +1
+        { id: 'od1', date: '2026-04-01', monthIso: '2026-04', userId: 'u-3', employeeCode: 'RCP-01', employeeName: 'Reception Staff', department: 'Front Office & Reception', status: 'On Duty', permissionHours: 0, verified: true, updatedAt: '2026-04-01T10:00:00Z' },
+        // Duplicate entries for 2026-04-02 -> newer Present replaces older Absent
+        { id: 'dup-old', date: '2026-04-02', monthIso: '2026-04', userId: 'u-3', employeeCode: 'RCP-01', employeeName: 'Reception Staff', department: 'Front Office & Reception', status: 'Absent', permissionHours: 0, verified: true, updatedAt: '2026-04-02T09:00:00Z' },
+        { id: 'dup-new', date: '2026-04-02', monthIso: '2026-04', userId: 'u-3', employeeCode: 'RCP-01', employeeName: 'Reception Staff', department: 'Front Office & Reception', status: 'Present', permissionHours: 0, verified: true, updatedAt: '2026-04-02T12:00:00Z' },
+        // Leave covered by Approved Casual Leave -> 0 deduction
+        { id: 'cl1', date: '2026-04-03', monthIso: '2026-04', userId: 'u-3', employeeCode: 'RCP-01', employeeName: 'Reception Staff', department: 'Front Office & Reception', status: 'Leave', permissionHours: 0, verified: true, updatedAt: '2026-04-03T10:00:00Z' },
+        // Verified Half Day -> 500 deduction
+        { id: 'hd1', date: '2026-04-04', monthIso: '2026-04', userId: 'u-3', employeeCode: 'RCP-01', employeeName: 'Reception Staff', department: 'Front Office & Reception', status: 'Half Day', permissionHours: 0, verified: true, updatedAt: '2026-04-04T10:00:00Z' },
+        // Unverified Draft Absent -> ignored until verified
+        { id: 'draft1', date: '2026-04-07', monthIso: '2026-04', userId: 'u-3', employeeCode: 'RCP-01', employeeName: 'Reception Staff', department: 'Front Office & Reception', status: 'Absent', permissionHours: 0, verified: false, updatedAt: '2026-04-07T10:00:00Z' },
+      ],
+      approvedLeaves: [
+        { id: 'lv-cl', user_id: 'u-3', staff_name: 'Reception Staff', department: 'Front Office & Reception', leave_type: 'Casual Leave (CL)', start_date: '2026-04-03', end_date: '2026-04-03', total_days: 1, reason: 'Family', status: 'Approved', created_at: '', updated_at: '' },
+      ],
+    });
+
+    expect(preview.onDutyDays).toBe(1);
+    expect(preview.presentDays).toBe(2); // On Duty + deduplicated Present
+    expect(preview.approvedPaidLeaveDays).toBe(1);
+    expect(preview.halfDays).toBe(1);
+    expect(preview.effectiveLopDays).toBe(0);
+    expect(preview.verifiedAttendanceDays).toBe(4);
+    expect(preview.leaveAndPermissionDeduction).toBe(500);
+    expect(preview.finalNetPayable).toBe(29300); // 30000 - 500 half day - 200 PT
+  });
 });

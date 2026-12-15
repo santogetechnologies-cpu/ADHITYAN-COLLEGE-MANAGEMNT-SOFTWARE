@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ApprovedAdmissionsAwaitingLoginSection } from '@/components/admission/ApprovedAdmissionsAwaitingLoginSection';
 
 interface StudentAdmissionSectionProps { onStatusChange: () => void }
 
@@ -37,7 +38,14 @@ export function StudentAdmissionSection({ onStatusChange }: StudentAdmissionSect
   const shown = rows.filter((r) => (stage === 'all' || r.status === stage) && `${r.applicant_name} ${r.application_number}`.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <ApprovedAdmissionsAwaitingLoginSection
+        onAccountProvisioned={() => {
+          void load();
+          onStatusChange();
+        }}
+      />
+
       <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-slate-900 flex items-center"><GraduationCap className="w-5 h-5 mr-2 text-indigo-600" />Admitted applicants</h3>

@@ -360,9 +360,17 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
     'fee_plan_clone'
   ].includes(action);
 
+  const isHrOperation = [
+    'save_hr_attendance'
+  ].includes(action);
+
   if (isStudentPortalOperation) {
     if (!callerRole) {
       return { status: 401, body: { error: 'Authentication required.', code: 'UNAUTHORIZED' } };
+    }
+  } else if (isHrOperation) {
+    if (!['admin', 'principal', 'hr_manager'].includes(callerRole || '')) {
+      return { status: 403, body: { error: 'Access denied: HR Manager, Principal, or Administrator privileges required.', code: 'FORBIDDEN' } };
     }
   } else if (isTeacherOperation) {
     if (!['teacher', 'hod', 'faculty', 'principal', 'admin'].includes(callerRole || '')) {
@@ -639,6 +647,52 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           .upsert({ key, value: items, updated_at: new Date().toISOString() }, { onConflict: 'key' });
         if (upErr) return { status: 500, body: { error: upErr.message } };
         return { status: 200, body: { success: true } };
+      }
+
+      case 'save_hr_attendance': {
+        const monthIso = String(body.monthIso || '').trim();
+        const dateIso = String(body.dateIso || '').trim();
+        const mode = body.mode === 'single' ? 'single' : 'day';
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthIso)) {
+          return { status: 400, body: { error: 'Valid monthIso (YYYY-MM) is required.' } };
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !dateIso.startsWith(monthIso)) {
+          return { status: 400, body: { error: 'Valid dateIso within monthIso is required.' } };
+        }
+        const incoming: any[] = Array.isArray(body.records) ? body.records : [];
+        const settingKey = `hr_staff_attendance_${monthIso.replace(/-/g, '_')}`;
+        const { data: row } = await supabaseAdmin.from('app_settings').select('value').eq('key', settingKey).maybeSingle();
+        const parsed = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value;
+        const existing: any[] = Array.isArray(parsed?.records) ? parsed.records : [];
+
+        const dedup = new Map<string, any>();
+        for (const r of existing) {
+          if (!r || !r.date) continue;
+          if (mode === 'day' && r.date === dateIso) continue;
+          const empKey = String(r.userId || r.employeeCode || '').trim();
+          if (empKey) dedup.set(`${r.date}::${empKey}`, r);
+        }
+        for (const r of incoming) {
+          if (!r || r.date !== dateIso) continue;
+          const empKey = String(r.userId || r.employeeCode || '').trim();
+          if (!empKey) continue;
+          dedup.set(`${r.date}::${empKey}`, { ...r, updatedAt: r.updatedAt || new Date().toISOString() });
+        }
+
+        const merged = Array.from(dedup.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert(
+            {
+              key: settingKey,
+              value: { records: merged },
+              updated_by: callerUser.id,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' }
+          );
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { success: true, records: merged } };
       }
 
       case 'list_sports_registrations': {
@@ -1816,7 +1870,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
         const { data: linkedStudents } = await supabaseAdmin
           .from('students')
-          .select('id, user_id, student_id, roll_number, class_name, current_semester');
+          .select('id, user_id, student_id, roll_number, department, email, class_name, current_semester');
 
         const studentByRecordId = new Map<string, any>();
         const studentByCode = new Map<string, any>();
@@ -1837,6 +1891,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
         const unprovisioned: any[] = [];
         const seenIds = new Set<string>();
+        const seenStudentIds = new Set<string>();
 
         // Check metadata applications
         try {
@@ -1849,7 +1904,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           for (const doc of (docMetas || [])) {
             try {
               const meta = JSON.parse(doc.document_url);
-              if (meta.status === 'Approved' || meta.status === 'Admitted') {
+              if (['Approved', 'Admitted', 'Offered', 'Enrolled'].includes(meta.status)) {
                 const sId = (meta.student_id || meta.studentId || meta.application_no || meta.application_number || '').trim();
                 const sEmail = (meta.email || '').trim().toLowerCase();
                 if (sId && registeredStudentIds.has(sId.toLowerCase())) continue;
@@ -1857,8 +1912,11 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                 if (meta.is_provisioned) continue;
 
                 const appId = meta.id || meta.application_id || doc.id;
-                if (!seenIds.has(appId)) {
+                const sIdKey = sId.toLowerCase();
+                if (!seenIds.has(appId) && (!sIdKey || !seenStudentIds.has(sIdKey))) {
                   seenIds.add(appId);
+                  if (sIdKey) seenStudentIds.add(sIdKey);
+                  const courseName = (meta.class_applied || meta.course || meta.department || meta.class_name || 'Paramedical Sciences').trim();
                   unprovisioned.push({
                     id: appId,
                     student_id: sId,
@@ -1868,9 +1926,12 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                     parent_name: meta.parent_name || meta.parent?.name || 'Guardian',
                     parent_phone: meta.parent_phone || meta.parent?.phone || '',
                     parent_email: meta.parent_email || meta.parent?.email || '',
-                    department: meta.class_applied || meta.class_name || meta.department || 'Paramedical Sciences',
-                    class_name: meta.class_name || 'Semester 1',
+                    department: meta.department || courseName,
+                    course: courseName,
+                    class_name: meta.class_name || `${courseName} (Semester 1)`,
+                    admission_date: meta.submission_date || meta.created_at || doc.created_at,
                     status: meta.status,
+                    account_status: 'Not Created',
                     approved_at: meta.reviewed_at || meta.updated_at || doc.updated_at,
                     remarks: meta.remarks || ''
                   });
@@ -1899,9 +1960,12 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             if (sId && registeredStudentIds.has(sId.toLowerCase())) continue;
             if (sEmail && registeredEmails.has(sEmail)) continue;
 
-            if (!seenIds.has(app.id) && sId) {
+            const sIdKey = sId.toLowerCase();
+            if (!seenIds.has(app.id) && sId && !seenStudentIds.has(sIdKey)) {
               seenIds.add(app.id);
-              const dept = (linkedStu?.department || app.class_name || 'Paramedical Sciences').trim();
+              seenStudentIds.add(sIdKey);
+              const courseName = (app.class_name || linkedStu?.department || 'Paramedical Sciences').trim();
+              const dept = (linkedStu?.department || courseName).trim();
               const cls = canonicalizeStudentClassName(linkedStu?.class_name, dept, Number(linkedStu?.current_semester) || 1);
               unprovisioned.push({
                 id: app.id,
@@ -1914,8 +1978,11 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                 parent_phone: app.parent_phone,
                 parent_email: app.parent_email,
                 department: dept,
+                course: courseName,
                 class_name: cls,
+                admission_date: app.submission_date || app.created_at,
                 status: app.status,
+                account_status: 'Not Created',
                 approved_at: app.status_updated_at || app.updated_at || app.created_at,
                 remarks: app.remarks
               });

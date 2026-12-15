@@ -39,6 +39,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { parentLinkingService, ParentAccountSummary } from '@/services/parentLinkingService';
 import { StudentSearchSelect } from '@/components/shared/StudentSearchSelect';
+import { RegisteredParentCombobox } from '@/components/shared/RegisteredParentCombobox';
 import { Profile } from '@/types/database.types';
 import { askConfirm, askText } from '@/lib/dialogs';
 import { generateTempPassword } from '@/lib/tempPassword';
@@ -581,25 +582,28 @@ export function ParentAccountManagementDialog({
 
               <form onSubmit={handleLinkExisting} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>1. Select Existing Parent Account *</Label>
-                  <Select
+                  <Label htmlFor="parent-mgmt-existing-parent">1. Select Existing Parent Account *</Label>
+                  <RegisteredParentCombobox
+                    id="parent-mgmt-existing-parent"
                     value={selectedParentForLink?.id || ''}
                     onValueChange={(parentId) => {
                       const match = parents.find(p => p.id === parentId);
                       setSelectedParentForLink(match || null);
                     }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choose parent by name or Login ID..." />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-60">
-                      {parents.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name} ({p.login_id}) — {p.phone || p.email}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    parents={parents.map(p => ({
+                      id: p.id,
+                      name: p.name,
+                      email: p.email,
+                      phone: p.phone,
+                      login_id: p.login_id,
+                      status: p.status,
+                      linkedChildrenCount: p.linked_children?.length || 0,
+                      linkedChildrenSummary: (p.linked_children || []).map(c => c.student.name).join(', '),
+                    }))}
+                    fetchLiveOnOpen={false}
+                    loading={loading}
+                    placeholder="Search parent by Name, Email, or Mobile Number..."
+                  />
                   {selectedParentForLink && (
                     <div className="text-xs text-muted-foreground pl-1">
                       Currently linked children: {selectedParentForLink.linked_children.map(c => c.student.name).join(', ') || 'None'}

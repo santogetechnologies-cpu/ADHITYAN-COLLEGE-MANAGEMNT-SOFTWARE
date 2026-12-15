@@ -24,6 +24,7 @@ import { isValidMobile10, sanitizeMobileInput, MOBILE_VALIDATION_ERROR } from '@
 import { db } from '@/services/supabase/database';
 import { OFFICIAL_COURSES } from '@/constants/courses';
 import { parentLinkingService, ParentAccountSummary } from '@/services/parentLinkingService';
+import { RegisteredParentCombobox } from '@/components/shared/RegisteredParentCombobox';
 import { studentParentAuthService, AdmissionConfirmationResult } from '@/services/studentParentAuthService';
 import { AdmissionSuccessDialog } from '@/components/admission/AdmissionSuccessDialog';
 import { generateTempPassword } from '@/lib/tempPassword';
@@ -448,22 +449,24 @@ export const NewApplicationDialog = ({ onApplicationAdded }: NewApplicationDialo
 
               {parentAccountAction === 'link_existing' && (
                 <div className="space-y-2 pt-1">
-                  <Label className="text-xs">Select Existing Parent Profile (Sibling Account)</Label>
-                  <Select
+                  <Label htmlFor="admission-existing-parent" className="text-xs">Select Existing Parent Profile (Sibling Account)</Label>
+                  <RegisteredParentCombobox
+                    id="admission-existing-parent"
                     value={selectedExistingParentId}
-                    onValueChange={setSelectedExistingParentId}
-                  >
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder="Choose parent account..." />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-48">
-                      {existingParents.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name} ({p.login_id}) • {p.phone || p.email}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onValueChange={(parentId) => setSelectedExistingParentId(parentId)}
+                    parents={existingParents.map(p => ({
+                      id: p.id,
+                      name: p.name,
+                      email: p.email,
+                      phone: p.phone,
+                      login_id: p.login_id,
+                      status: p.status,
+                      linkedChildrenCount: p.linked_children?.length || 0,
+                      linkedChildrenSummary: (p.linked_children || []).map(c => c.student.name).join(', '),
+                    }))}
+                    fetchLiveOnOpen={true}
+                    placeholder="Search parent by Name, Email, or Mobile Number..."
+                  />
                   <p className="text-[11px] text-muted-foreground">Links candidate student under the selected parent's existing login.</p>
                 </div>
               )}

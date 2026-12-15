@@ -7,10 +7,11 @@ import { FrontDeskEnquiriesCard } from '@/components/reception/FrontDeskEnquirie
 import type { ReceptionEnquiry } from '@/types/database.types';
 import { db } from '@/services/supabase/database';
 import { studentParentAuthService } from '@/services/studentParentAuthService';
-import { 
-  PrincipalSidebar, 
-  PrincipalView 
+import {
+  PrincipalSidebar,
+  PrincipalView
 } from './principal/PrincipalSidebar';
+import { usePortalSidebarState } from '@/components/navigation/PortalSidebar';
 
 // 13 Principal Modules
 import { OverviewModule } from './principal/modules/OverviewModule';
@@ -27,14 +28,14 @@ import { EventsModule } from './principal/modules/EventsModule';
 import { AnnouncementsModule } from './principal/modules/AnnouncementsModule';
 import { SettingsModule } from './principal/modules/SettingsModule';
 
-import { 
-  Profile, 
-  Department, 
-  AdmissionApplication, 
-  StaffLeaveApplication, 
-  ScholarshipApplication, 
-  Certificate, 
-  InstitutionalBroadcast, 
+import {
+  Profile,
+  Department,
+  AdmissionApplication,
+  StaffLeaveApplication,
+  ScholarshipApplication,
+  Certificate,
+  InstitutionalBroadcast,
   CalendarEvent,
   DailyTeachingUpdate,
   Exam,
@@ -50,31 +51,30 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { askConfirm, askText } from '@/lib/dialogs';
-import { 
-  Menu, 
-  RefreshCw, 
-  Megaphone, 
-  Send, 
-  Calendar, 
-  Building2, 
-  Loader2, 
+import {
+  Menu,
+  RefreshCw,
+  Megaphone,
+  Send,
+  Calendar,
+  Building2,
+  Loader2,
   ShieldCheck,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  LogOut
 } from 'lucide-react';
 import { InstitutionName } from '@/lib/institution';
-import { usePortalSidebarState } from '@/components/navigation/PortalSidebar';
 
 export default function PrincipalDashboard() {
   const { user, logout } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  // When mounted inside the unified /admin shell the admin sidebar is already
-  // present, so the principal portal must not render a second sidebar.
   const insideAdminShell = location.pathname.startsWith('/admin');
+  const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
+    usePortalSidebarState('adhityan_principal_sidebar_collapsed');
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Active View sync with query param `?view=...`
   const currentView: PrincipalView = (searchParams.get('view') as PrincipalView) || 'dashboard';
@@ -85,9 +85,10 @@ export default function PrincipalDashboard() {
   // Mobile sidebar drawer state
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  // Desktop sidebar collapse state (persisted across visits)
-  const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
-    usePortalSidebarState('adhityan_principal_sidebar_collapsed');
+  const handleLogout = useCallback(async () => {
+    await logout();
+    navigate('/', { replace: true });
+  }, [logout, navigate]);
 
   // Loading states
   const [loading, setLoading] = useState(true);
@@ -760,7 +761,7 @@ export default function PrincipalDashboard() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50/60">
+    <div className="min-h-screen bg-slate-50/60 flex">
       {/* -------------------------------------------------------------------- */}
       {/* 1. DEDICATED PRINCIPAL SIDEBAR (EXACTLY 13 MODULES)                  */}
       {/* -------------------------------------------------------------------- */}
@@ -768,7 +769,7 @@ export default function PrincipalDashboard() {
         <PrincipalSidebar
           currentView={currentView}
           onSelectView={handleSelectView}
-          onLogout={logout}
+          onLogout={handleLogout}
           mobileOpen={mobileSidebarOpen}
           onMobileClose={() => setMobileSidebarOpen(false)}
           counts={{
@@ -787,31 +788,17 @@ export default function PrincipalDashboard() {
       {/* -------------------------------------------------------------------- */}
       {/* 2. MAIN EXECUTIVE CONTENT WORKSPACE                                  */}
       {/* -------------------------------------------------------------------- */}
-      <div
-        className={`flex min-h-screen min-w-0 flex-col overflow-y-auto transition-[padding-left] duration-300 ease-out ${
-          insideAdminShell ? '' : sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]'
-        }`}
-      >
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Top Executive Header Bar */}
         <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className={`${insideAdminShell ? 'hidden' : 'lg:hidden'} p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100`}
+              className="lg:hidden p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100"
               aria-label="Open Navigation"
             >
               <Menu className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleSidebarCollapsed}
-              className={`${insideAdminShell ? 'hidden' : 'hidden lg:flex'} p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100`}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {sidebarCollapsed ? <PanelLeftOpen className="w-[18px] h-[18px]" /> : <PanelLeftClose className="w-[18px] h-[18px]" />}
             </button>
 
             <div className="min-w-0">
@@ -854,6 +841,18 @@ export default function PrincipalDashboard() {
               <Megaphone className="w-3.5 h-3.5 mr-1.5" />
               <span className="hidden sm:inline">Dispatch Circular</span>
               <span className="sm:hidden">Circular</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              className="h-8 text-xs font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
+              aria-label="Logout"
+              title="Sign out of Principal Portal"
+            >
+              <LogOut className="w-3.5 h-3.5 sm:mr-1.5" />
+              <span className="hidden sm:inline">Logout</span>
             </Button>
           </div>
         </header>

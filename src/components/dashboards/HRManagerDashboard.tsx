@@ -41,7 +41,18 @@ export default function HRManagerDashboard() {
   const [activeTab, setActiveTab] = useState<'directory' | 'payroll' | 'leaves' | 'attendance'>('payroll');
   const [staffRecords, setStaffRecords] = useState<StaffServiceRecord[]>([]);
   const [bankVerifications, setBankVerifications] = useState<Record<string, StaffBankVerification>>({});
-  const [availableStaffProfiles, setAvailableStaffProfiles] = useState<Array<{ id: string; name: string; email: string; role: string; department?: string }>>([]);
+  const [availableStaffProfiles, setAvailableStaffProfiles] = useState<
+    Array<{
+      id: string;
+      name: string;
+      email: string;
+      role: string;
+      department?: string;
+      status?: string;
+      login_id?: string;
+      preferences?: Record<string, any>;
+    }>
+  >([]);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -85,13 +96,15 @@ export default function HRManagerDashboard() {
         db.getStaffServiceRecords(),
         supabase
           .from('profiles')
-          .select('id, name, email, role, department')
+          .select('id, name, email, role, department, status, login_id, preferences')
           .not('role', 'in', '("student","parent")'),
         hrBankVerificationService.getAll().catch(() => ({})),
       ]);
       setStaffRecords(records || []);
       setBankVerifications(verifMap || {});
-      const staffList = profilesRes.data || [];
+      const staffList = (profilesRes.data || []).filter(
+        (p: any) => p.status !== 'inactive' && p.preferences?.status !== 'inactive'
+      );
       setAvailableStaffProfiles(staffList);
       if (staffList.length > 0) {
         setSelectedUserId(prev => prev || staffList[0].id);
@@ -454,7 +467,7 @@ export default function HRManagerDashboard() {
           </TabsTrigger>
           <TabsTrigger value="attendance" className="text-xs font-semibold px-4 py-2">
             <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-            Daily Staff Attendance
+            Staff Attendance &amp; Reports
           </TabsTrigger>
           <TabsTrigger value="leaves" className="text-xs font-semibold px-4 py-2">
             <Calendar className="w-3.5 h-3.5 mr-1.5" />

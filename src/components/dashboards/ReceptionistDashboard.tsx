@@ -47,6 +47,7 @@ import { supabase } from '@/lib/supabase';
 import { ReceptionVisitor, ReceptionAppointment, ReceptionEnquiry, CalendarEvent, Profile, AdmissionApplication } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
 import { ComprehensiveAdmissionDialog } from '@/components/admission/ComprehensiveAdmissionDialog';
+import { ApprovedAdmissionsAwaitingLoginSection } from '@/components/admission/ApprovedAdmissionsAwaitingLoginSection';
 import { ComprehensiveStudentSearchDialog } from '@/components/reception/ComprehensiveStudentSearchDialog';
 import { ParentAccountManagementDialog } from '@/components/parent/ParentAccountManagementDialog';
 import { OFFICIAL_COURSES } from '@/constants/courses';
@@ -992,6 +993,9 @@ export default function ReceptionistDashboard() {
           )}
         </CardContent>
       </Card>
+
+      {/* APPROVED ADMISSIONS AWAITING PORTAL LOGIN SETUP */}
+      <ApprovedAdmissionsAwaitingLoginSection onAccountProvisioned={loadReceptionData} />
 
       {/* Recent Enquiries & Follow-ups */}
       <Card>

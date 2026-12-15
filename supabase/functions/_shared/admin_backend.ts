@@ -27,6 +27,7 @@ const FINANCE_ROLES = ["admin", "principal", "finance_manager", "financier", "ac
 const FEE_COLLECTORS = ["admin", "finance_manager", "financier"];
 const FEE_CONFIGURERS = ["admin", "finance_manager"];
 const TEACHER_ROLES = ["admin", "principal", "hod", "teacher"];
+const HR_ATTENDANCE_ROLES = ["admin", "principal", "hr_manager"];
 const ADMISSION_ROLES = ["admin", "principal", "receptionist"];
 const ADMIN_ONLY_CONFIG = ["admin"];
 const DEFAULT_ROLES = ["admin", "principal"];
@@ -44,6 +45,7 @@ const ACTION_ROLES: Record<string, string[]> = {
   register_sports_event: [...KNOWN_ROLES],
   get_sports_store: [...KNOWN_ROLES],
   save_sports_store: TEACHER_ROLES,
+  save_hr_attendance: HR_ATTENDANCE_ROLES,
   update_sports_registration_status: TEACHER_ROLES,
   list_teachers: [...KNOWN_ROLES],
   // teaching
@@ -274,6 +276,52 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           .upsert({ key, value: items, updated_at: new Date().toISOString() }, { onConflict: 'key' });
         if (upErr) return { status: 500, body: { error: upErr.message } };
         return { status: 200, body: { success: true } };
+      }
+
+      case 'save_hr_attendance': {
+        const monthIso = String(body.monthIso || '').trim();
+        const dateIso = String(body.dateIso || '').trim();
+        const mode = body.mode === 'single' ? 'single' : 'day';
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthIso)) {
+          return { status: 400, body: { error: 'Valid monthIso (YYYY-MM) is required.' } };
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !dateIso.startsWith(monthIso)) {
+          return { status: 400, body: { error: 'Valid dateIso within monthIso is required.' } };
+        }
+        const incoming: any[] = Array.isArray(body.records) ? body.records : [];
+        const settingKey = `hr_staff_attendance_${monthIso.replace(/-/g, '_')}`;
+        const { data: row } = await supabaseAdmin.from('app_settings').select('value').eq('key', settingKey).maybeSingle();
+        const parsed = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value;
+        const existing: any[] = Array.isArray(parsed?.records) ? parsed.records : [];
+
+        const dedup = new Map<string, any>();
+        for (const r of existing) {
+          if (!r || !r.date) continue;
+          if (mode === 'day' && r.date === dateIso) continue;
+          const empKey = String(r.userId || r.employeeCode || '').trim();
+          if (empKey) dedup.set(`${r.date}::${empKey}`, r);
+        }
+        for (const r of incoming) {
+          if (!r || r.date !== dateIso) continue;
+          const empKey = String(r.userId || r.employeeCode || '').trim();
+          if (!empKey) continue;
+          dedup.set(`${r.date}::${empKey}`, { ...r, updatedAt: r.updatedAt || new Date().toISOString() });
+        }
+
+        const merged = Array.from(dedup.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert(
+            {
+              key: settingKey,
+              value: { records: merged },
+              updated_by: callerUser.id,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' }
+          );
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { success: true, records: merged } };
       }
 
       case 'list_sports_registrations': {
@@ -1318,21 +1366,36 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
       }
 
       case 'list_unprovisioned_approved_students': {
-        // Find approved admissions whose student_id is NOT yet in profiles (role = 'student')
+        // Find approved/enrolled admissions whose student_id is NOT yet linked to an active student portal login
         const { data: studentProfiles } = await supabaseAdmin
           .from('profiles')
-          .select('id, email, roll_number')
+          .select('id, email, roll_number, student_id')
           .eq('role', 'student');
 
-        const registeredStudentIds = new Set(
-          (studentProfiles || []).map(p => (p.roll_number || '').trim().toLowerCase()).filter(Boolean)
-        );
-        const registeredEmails = new Set(
-          (studentProfiles || []).map(p => (p.email || '').trim().toLowerCase()).filter(Boolean)
-        );
+        const { data: linkedStudents } = await supabaseAdmin
+          .from('students')
+          .select('id, user_id, student_id, roll_number, department, email, class_name, current_semester');
+
+        const studentByRecordId = new Map<string, any>();
+        const studentByCode = new Map<string, any>();
+        for (const st of (linkedStudents || [])) {
+          if (st.id) studentByRecordId.set(st.id, st);
+          if (st.student_id) studentByCode.set(String(st.student_id).trim().toLowerCase(), st);
+          if (st.roll_number) studentByCode.set(String(st.roll_number).trim().toLowerCase(), st);
+        }
+
+        const profileIdSet = new Set((studentProfiles || []).map((p: any) => p.id));
+        const registeredStudentIds = new Set<string>();
+        const registeredEmails = new Set<string>();
+        for (const p of (studentProfiles || [])) {
+          if (p.roll_number) registeredStudentIds.add(String(p.roll_number).trim().toLowerCase());
+          if (p.student_id) registeredStudentIds.add(String(p.student_id).trim().toLowerCase());
+          if (p.email) registeredEmails.add(String(p.email).trim().toLowerCase());
+        }
 
         const unprovisioned: any[] = [];
         const seenIds = new Set<string>();
+        const seenStudentIds = new Set<string>();
 
         // Check metadata applications
         try {
@@ -1345,7 +1408,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           for (const doc of (docMetas || [])) {
             try {
               const meta = JSON.parse(doc.document_url);
-              if (meta.status === 'Approved' || meta.status === 'Admitted') {
+              if (['Approved', 'Admitted', 'Offered', 'Enrolled'].includes(meta.status)) {
                 const sId = (meta.student_id || meta.studentId || meta.application_no || meta.application_number || '').trim();
                 const sEmail = (meta.email || '').trim().toLowerCase();
                 if (sId && registeredStudentIds.has(sId.toLowerCase())) continue;
@@ -1353,8 +1416,11 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
                 if (meta.is_provisioned) continue;
 
                 const appId = meta.id || meta.application_id || doc.id;
-                if (!seenIds.has(appId)) {
+                const sIdKey = sId.toLowerCase();
+                if (!seenIds.has(appId) && (!sIdKey || !seenStudentIds.has(sIdKey))) {
                   seenIds.add(appId);
+                  if (sIdKey) seenStudentIds.add(sIdKey);
+                  const courseName = (meta.class_applied || meta.course || meta.department || meta.class_name || 'Paramedical Sciences').trim();
                   unprovisioned.push({
                     id: appId,
                     student_id: sId,
@@ -1364,9 +1430,12 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
                     parent_name: meta.parent_name || meta.parent?.name || 'Guardian',
                     parent_phone: meta.parent_phone || meta.parent?.phone || '',
                     parent_email: meta.parent_email || meta.parent?.email || '',
-                    department: meta.class_applied || meta.class_name || meta.department || 'Paramedical Sciences',
-                    class_name: meta.class_name || 'Semester 1',
+                    department: meta.department || courseName,
+                    course: courseName,
+                    class_name: meta.class_name || `${courseName} (Semester 1)`,
+                    admission_date: meta.submission_date || meta.created_at || doc.created_at,
                     status: meta.status,
+                    account_status: 'Not Created',
                     approved_at: meta.reviewed_at || meta.updated_at || doc.updated_at,
                     remarks: meta.remarks || ''
                   });
@@ -1381,30 +1450,44 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           const { data: approvedApps } = await supabaseAdmin
             .from('admission_applications')
             .select('*')
-            .in('status', ['Approved', 'Admitted'])
+            .in('status', ['Approved', 'Admitted', 'Offered', 'Enrolled'])
             .order('created_at', { ascending: false });
 
           for (const app of (approvedApps || [])) {
-            const sId = (app.student_id || app.application_number || '').trim();
-            const sEmail = (app.email || '').trim().toLowerCase();
+            const linkedStu =
+              (app.student_record_id ? studentByRecordId.get(app.student_record_id) : undefined) ||
+              (app.application_number ? studentByCode.get(String(app.application_number).trim().toLowerCase()) : undefined);
+
+            const sId = (linkedStu?.student_id || linkedStu?.roll_number || app.application_number || '').trim();
+            const sEmail = (linkedStu?.email || app.email || '').trim().toLowerCase();
+            if (linkedStu?.user_id && profileIdSet.has(linkedStu.user_id)) continue;
             if (sId && registeredStudentIds.has(sId.toLowerCase())) continue;
             if (sEmail && registeredEmails.has(sEmail)) continue;
 
-            if (!seenIds.has(app.id)) {
+            const sIdKey = sId.toLowerCase();
+            if (!seenIds.has(app.id) && sId && !seenStudentIds.has(sIdKey)) {
               seenIds.add(app.id);
+              seenStudentIds.add(sIdKey);
+              const courseName = (app.class_name || linkedStu?.department || 'Paramedical Sciences').trim();
+              const dept = (linkedStu?.department || courseName).trim();
+              const sem = Number(linkedStu?.current_semester) || 1;
               unprovisioned.push({
                 id: app.id,
                 student_id: sId,
+                student_record_id: linkedStu?.id || app.student_record_id || null,
                 name: app.applicant_name,
-                email: app.email,
-                phone: app.phone,
+                email: linkedStu?.email || app.email || '',
+                phone: app.phone || '',
                 parent_name: app.parent_name,
                 parent_phone: app.parent_phone,
                 parent_email: app.parent_email,
-                department: app.class_name,
-                class_name: 'Semester 1',
+                department: dept,
+                course: courseName,
+                class_name: linkedStu?.class_name || `${dept} (Semester ${sem})`,
+                admission_date: app.submission_date || app.created_at,
                 status: app.status,
-                approved_at: app.updated_at || app.created_at,
+                account_status: 'Not Created',
+                approved_at: app.status_updated_at || app.updated_at || app.created_at,
                 remarks: app.remarks
               });
             }
@@ -1494,7 +1577,9 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
 
         const newStudentUserId = authCreated.user.id;
 
-        // 4. Create record in public.profiles
+        // 4. Create record in public.profiles with exact Student ID
+        const semMatch = cleanClass.match(/(?:semester|sem)\s*(\d+)/i);
+        const targetSem = semMatch ? Number(semMatch[1]) : 1;
         const { error: profileErr } = await supabaseAdmin
           .from('profiles')
           .upsert({
@@ -1502,11 +1587,12 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             email: cleanEmail,
             name: cleanName,
             role: 'student',
+            student_id: cleanStudentId,
             roll_number: cleanStudentId,
             department: cleanDepartment,
             class_name: cleanClass,
             phone: cleanPhone || null,
-            preferences: { status: 'active', student_id: cleanStudentId },
+            preferences: { status: 'active', student_id: cleanStudentId, current_semester: targetSem },
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString()
           }, { onConflict: 'id' });
@@ -1521,6 +1607,64 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             }
           };
         }
+
+        // 4b. Link Auth UUID to students record (or enroll/create) without altering Student ID
+        let linkedStudentRecordId: string | null = null;
+        try {
+          const { data: appRow } = admission_id
+            ? await supabaseAdmin.from('admission_applications').select('*').eq('id', admission_id).maybeSingle()
+            : { data: null };
+          const { data: existingStuRows } = await supabaseAdmin
+            .from('students')
+            .select('*')
+            .or(`student_id.eq.${cleanStudentId},roll_number.eq.${cleanStudentId}`)
+            .limit(1);
+          const matchedStu = existingStuRows?.[0] || null;
+          if (matchedStu?.id) {
+            linkedStudentRecordId = matchedStu.id;
+            await supabaseAdmin.from('students').update({
+              user_id: newStudentUserId,
+              student_id: cleanStudentId,
+              roll_number: cleanStudentId,
+              email: cleanEmail,
+              department: cleanDepartment,
+              class_name: cleanClass,
+              updated_at: new Date().toISOString(),
+            }).eq('id', linkedStudentRecordId);
+          } else if (appRow && ['Approved', 'Offered'].includes(appRow.status)) {
+            const { data: enrollRes } = await supabaseAdmin.rpc('admission_enroll', {
+              p_application_id: appRow.id,
+              p_actor: callerUser.id,
+              p_department: cleanDepartment,
+              p_class_name: cleanClass,
+            });
+            linkedStudentRecordId = enrollRes?.student_record_id || null;
+            if (linkedStudentRecordId) {
+              await supabaseAdmin.from('students').update({
+                user_id: newStudentUserId,
+                student_id: cleanStudentId,
+                roll_number: cleanStudentId,
+                email: cleanEmail,
+                updated_at: new Date().toISOString(),
+              }).eq('id', linkedStudentRecordId);
+            }
+          } else {
+            const { data: insertedStu } = await supabaseAdmin.from('students').insert({
+              user_id: newStudentUserId,
+              name: cleanName,
+              email: cleanEmail,
+              student_id: cleanStudentId,
+              roll_number: cleanStudentId,
+              department: cleanDepartment,
+              class_name: cleanClass,
+              current_semester: targetSem,
+              year_of_study: Math.ceil(targetSem / 2),
+              status: 'active',
+              phone: cleanPhone || null,
+            }).select('id').maybeSingle();
+            linkedStudentRecordId = insertedStu?.id || null;
+          }
+        } catch (linkErr) { }
 
         // 5. Initialize student fee account so Finance module connects immediately
         try {
@@ -1557,12 +1701,15 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
               if (!parentEmailCandidate) parentEmailCandidate = appData.email || '';
             }
 
+            const appPatch: Record<string, any> = {
+              remarks: `Portal account provisioned on ${new Date().toLocaleDateString()}`,
+            };
+            if (linkedStudentRecordId && appData && !appData.student_record_id) {
+              appPatch.student_record_id = linkedStudentRecordId;
+            }
             await supabaseAdmin
               .from('admission_applications')
-              .update({
-                student_id: cleanStudentId,
-                remarks: `Portal account provisioned on ${new Date().toLocaleDateString()}`
-              })
+              .update(appPatch)
               .eq('id', admission_id);
           } catch (ae) { }
 

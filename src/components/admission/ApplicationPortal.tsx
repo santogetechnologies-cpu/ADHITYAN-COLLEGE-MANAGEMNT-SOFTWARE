@@ -6,26 +6,17 @@ import { Input } from '@/components/ui/input';
 import { ComprehensiveAdmissionDialog } from '@/components/admission/ComprehensiveAdmissionDialog';
 import { ApplicationDetailsDialog } from '@/components/admission/ApplicationDetailsDialog';
 import { FileText, User, Eye, Loader2, UserPlus, Search, Sparkles, CheckCircle2 } from 'lucide-react';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { db } from '@/services/supabase/database';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { admissionConfigService, DEFAULT_ADMISSION_CONFIG, type AdmissionSetupConfigPayload } from '@/services/admissionConfigService';
-import {
-  evaluateAdmissionCycleWindow,
-  resolveCourseFeeRule,
-  calculateAdmissionPayable,
-  type AdmissionFeePlan,
-} from '@/lib/admissionConfigHelpers';
-import { useCollegeCourses } from '@/hooks/useCollegeCourses';
+import { evaluateAdmissionCycleWindow } from '@/lib/admissionConfigHelpers';
 import { actionsFor, PENDING_STATUSES, AWAITING_ENROLMENT, STATUS_STYLE, type AdmissionAction, type AdmissionStatus } from '@/lib/admissionWorkflow';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AlertTriangle, Wallet } from 'lucide-react';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { FeeReceiptModal } from '@/components/shared/FeeReceiptModal';
-import { askConfirm, askText } from '@/lib/dialogs';
+import { AlertTriangle } from 'lucide-react';
+import { askConfirm } from '@/lib/dialogs';
 
 export const ApplicationPortal = () => {
   const { toast } = useToast();
@@ -43,14 +34,6 @@ export const ApplicationPortal = () => {
   // reject / cancel need a reason before they run
   const [reasonFor, setReasonFor] = useState<{ app: any; action: AdmissionAction } | null>(null);
   const [reasonText, setReasonText] = useState('');
-  // admission deposit (counter payment) for an application
-  const { collegeCourses } = useCollegeCourses();
-  const [depositFor, setDepositFor] = useState<any>(null);
-  const [deposit, setDeposit] = useState<{ feePlan: AdmissionFeePlan; mode: string }>({ feePlan: 'application_only', mode: 'UPI' });
-  const [depositBusy, setDepositBusy] = useState(false);
-  const depositKeyRef = useRef<string>(crypto.randomUUID());
-  const [receipt, setReceipt] = useState<any>(null);
-  const [receiptOpen, setReceiptOpen] = useState(false);
   const [admConfig, setAdmConfig] = useState<AdmissionSetupConfigPayload>(DEFAULT_ADMISSION_CONFIG);
 
   const loadAdmConfig = useCallback(async () => {
@@ -143,53 +126,6 @@ export const ApplicationPortal = () => {
       return false;
     } finally {
       setBusyId(null);
-    }
-  };
-
-  const depositBreakdown = useMemo(() => {
-    if (!depositFor) return null;
-    const rule = resolveCourseFeeRule(admConfig.feeRules, depositFor.class || '', admConfig.general.academicYear);
-    const courseMatch = collegeCourses.find((c) => c.name.toLowerCase() === (depositFor.class || '').toLowerCase());
-    return calculateAdmissionPayable(rule, courseMatch?.tuitionFee ?? 0, deposit.feePlan);
-  }, [depositFor, admConfig.feeRules, admConfig.general.academicYear, collegeCourses, deposit.feePlan]);
-
-  const openDeposit = (app: any) => {
-    depositKeyRef.current = crypto.randomUUID();
-    setDeposit({ feePlan: 'application_only', mode: 'UPI' });
-    setDepositFor(app);
-  };
-
-  const submitDeposit = async () => {
-    if (!depositFor || depositBusy || !depositBreakdown) return;
-    const amount = depositBreakdown.selectedPayable;
-    if (!Number.isFinite(amount) || amount <= 0) {
-      toast({
-        title: 'No configured fee found',
-        description: 'Ask Admin to configure fees for this course in Admission Setup before collecting payment.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    setDepositBusy(true);
-    try {
-      const r = await db.recordAdmissionDeposit({
-        applicationId: String(depositFor.id),
-        amount,
-        paymentMode: deposit.mode,
-        idempotencyKey: depositKeyRef.current,
-      });
-      toast({
-        title: r.duplicate ? 'Deposit already recorded' : 'Payment verified & recorded',
-        description: r.duplicate ? 'This payment was saved earlier; nothing was charged twice.' : `₹${amount.toLocaleString('en-IN')} received from ${depositFor.name}.`,
-      });
-      setDepositFor(null);
-      depositKeyRef.current = crypto.randomUUID();
-      if (r.receipt) { setReceipt(r.receipt); setReceiptOpen(true); }
-    } catch (err: any) {
-      // same key is kept: retrying after a timeout cannot double-charge
-      toast({ title: 'Deposit not recorded', description: err?.message || 'The server refused the deposit.', variant: 'destructive' });
-    } finally {
-      setDepositBusy(false);
     }
   };
 
@@ -450,12 +386,6 @@ export const ApplicationPortal = () => {
                             </Button>
                           ) : null;
                         })()}
-                        {app.status !== 'Rejected' && app.status !== 'Cancelled' && (
-                          <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1" onClick={() => openDeposit(app)}>
-                            <Wallet className="h-3.5 w-3.5" />
-                            <span>Deposit</span>
-                          </Button>
-                        )}
                         <Button
                           variant="outline"
                           size="sm"
@@ -490,62 +420,6 @@ export const ApplicationPortal = () => {
         onOpenChange={setAdmissionDialogOpen}
         onSuccess={loadApplications}
       />
-
-      <Dialog open={!!depositFor} onOpenChange={(o) => { if (!o && !depositBusy) setDepositFor(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Collect admission deposit</DialogTitle>
-            <DialogDescription>{depositFor?.name} · {depositFor?.plannedStudentId}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 text-sm">
-            {depositBreakdown && depositBreakdown.applicationFee > 0 && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Configured Fee Option</Label>
-                <Select value={deposit.feePlan} onValueChange={(v) => setDeposit({ ...deposit, feePlan: v as AdmissionFeePlan })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="application_only">
-                      Application Fee (₹{depositBreakdown.applicationFee.toLocaleString('en-IN')})
-                    </SelectItem>
-                    <SelectItem value="full_program">
-                      Full Admission &amp; Semester Fee (₹{depositBreakdown.fullTotal.toLocaleString('en-IN')})
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Auto-Calculated Admin Fee (₹)</Label>
-              <div className="h-9 px-3 rounded-md border bg-muted flex items-center justify-between font-mono font-bold text-emerald-700">
-                <span>₹{(depositBreakdown?.selectedPayable ?? 0).toLocaleString('en-IN')}</span>
-                <Badge variant="outline" className="text-[10px] font-sans">Exact Configured Fee</Badge>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Payment option</Label>
-              <Select value={deposit.mode} onValueChange={(v) => setDeposit({ ...deposit, mode: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="UPI">UPI / QR Payment</SelectItem>
-                  <SelectItem value="Card">Debit / Credit Card</SelectItem>
-                  <SelectItem value="Bank_Transfer">NetBanking / Bank Transfer</SelectItem>
-                  <SelectItem value="Cash">Cash at counter</SelectItem>
-                  <SelectItem value="Cheque">Cheque / demand draft</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDepositFor(null)} disabled={depositBusy}>Cancel</Button>
-            <Button onClick={submitDeposit} disabled={depositBusy} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              {depositBusy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
-              Record deposit & issue receipt
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <FeeReceiptModal receipt={receipt} open={receiptOpen} onOpenChange={setReceiptOpen} />
 
       <Dialog open={!!reasonFor} onOpenChange={(o) => { if (!o) setReasonFor(null); }}>
         <DialogContent className="sm:max-w-md">

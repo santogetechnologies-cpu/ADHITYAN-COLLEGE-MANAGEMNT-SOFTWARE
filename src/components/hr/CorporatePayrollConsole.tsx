@@ -206,6 +206,17 @@ export function CorporatePayrollConsole() {
     void loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    const onAttUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail?.monthIso || detail.monthIso === month) {
+        void loadAll();
+      }
+    };
+    window.addEventListener('adhityan:hr-attendance-updated', onAttUpdated);
+    return () => window.removeEventListener('adhityan:hr-attendance-updated', onAttUpdated);
+  }, [loadAll, month]);
+
   useRealtimeSubscription({ table: 'staff_service_records', onChange: () => void loadAll() });
   useRealtimeSubscription({ table: 'staff_leave_applications', onChange: () => void loadAll() });
   useRealtimeSubscription({ table: 'app_settings', onChange: () => void loadAll() });
@@ -890,7 +901,7 @@ export function CorporatePayrollConsole() {
                       <td className="p-2.5 text-right font-mono">
                         <div className="text-rose-600 font-semibold">-{inr(p.leaveAndPermissionDeduction)}</div>
                         <div className="text-[10px] text-slate-500">
-                          P:{p.presentDays} A/LOP:{p.effectiveLopDays} HD:{p.halfDays} Perm:{p.permissionHours}h
+                          P:{p.presentDays}{p.onDutyDays > 0 ? ` (OD:${p.onDutyDays})` : ''} A/LOP:{p.effectiveLopDays} HD:{p.halfDays}{p.approvedPaidLeaveDays > 0 ? ` PaidL:${p.approvedPaidLeaveDays}` : ''}
                         </div>
                       </td>
                       <td className="p-2.5 text-right font-mono text-slate-700">
@@ -1259,7 +1270,12 @@ export function CorporatePayrollConsole() {
               </div>
 
               <div className="rounded-lg border bg-rose-50/40 p-3 space-y-1">
-                <div className="font-bold text-rose-800 uppercase text-[10px]">Attendance, Leave &amp; Statutory Deductions</div>
+                <div className="font-bold text-rose-800 uppercase text-[10px] flex items-center justify-between">
+                  <span>Attendance, Leave &amp; Statutory Deductions</span>
+                  <span className="text-[10px] font-mono text-emerald-700">
+                    {breakdownItem.verifiedAttendanceDays} verified day(s) • {breakdownItem.approvedPaidLeaveDays} paid leave • {breakdownItem.onDutyDays} OD
+                  </span>
+                </div>
                 <div className="flex justify-between"><span>Full-Day Absent / LOP ({breakdownItem.effectiveLopDays} d)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.fullDayDeduction)}</span></div>
                 <div className="flex justify-between"><span>Half-Day ({breakdownItem.halfDays} d)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.halfDayDeduction)}</span></div>
                 <div className="flex justify-between"><span>Excess Permission ({breakdownItem.permissionHours} hrs logged)</span><span className="font-mono text-rose-700">-{inr(breakdownItem.permissionDeduction)}</span></div>

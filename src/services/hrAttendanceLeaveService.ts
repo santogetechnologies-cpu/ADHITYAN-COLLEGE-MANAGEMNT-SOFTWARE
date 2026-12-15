@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { apiUrl } from '@/lib/apiBase';
 import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
 import type { StaffLeaveApplication, StaffServiceRecord } from '@/types/database.types';
 import type { PayrollRuleVersion } from './hrPayrollRulesService';
@@ -9,7 +10,26 @@ const RULE_PREFIX = '__RULE__:';
 const ATTENDANCE_KEY_PREFIX = 'hr_staff_attendance_';
 const LOCAL_ATTENDANCE_KEY = 'adhityan_hr_staff_attendance_v1';
 
-export type StaffAttendanceStatus = 'Present' | 'Absent' | 'Half-day' | 'Permission' | 'Leave';
+export type StaffAttendanceStatus =
+  | 'Present'
+  | 'Absent'
+  | 'Half Day'
+  | 'Half-day'
+  | 'On Duty'
+  | 'Leave'
+  | 'Permission';
+
+export function normalizeAttendanceStatus(
+  status?: string | null
+): 'Present' | 'Absent' | 'Half Day' | 'On Duty' | 'Leave' | 'Permission' {
+  const clean = String(status || '').trim();
+  if (clean === 'Half-day' || clean === 'Half Day') return 'Half Day';
+  if (clean === 'Absent') return 'Absent';
+  if (clean === 'On Duty') return 'On Duty';
+  if (clean === 'Leave') return 'Leave';
+  if (clean === 'Permission') return 'Permission';
+  return 'Present';
+}
 
 export interface LeaveDeductionRules {
   fullDayDeductionPct: number;
@@ -35,11 +55,17 @@ export interface StaffAttendanceRecord {
   employeeCode: string;
   employeeName: string;
   department: string;
+  designation?: string;
+  role?: string;
   status: StaffAttendanceStatus;
   permissionHours: number;
   isLate?: boolean;
   overtimeHours?: number;
   remarks?: string;
+  leaveType?: string;
+  verified?: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
   updatedAt: string;
 }
 
@@ -52,6 +78,9 @@ export interface MonthlyStaffPayrollPreview {
   daysInMonth: number;
   workingDaysDivisor: number;
   presentDays: number;
+  onDutyDays: number;
+  approvedPaidLeaveDays: number;
+  verifiedAttendanceDays: number;
   absentDays: number;
   halfDays: number;
   permissionCount: number;
@@ -198,40 +227,24 @@ export function computeMonthlyStaffPayrollPreview(params: {
     return !Number.isNaN(dt.getTime()) && weeklyOffSet.has(dt.getUTCDay());
   };
 
-  const empAttendance = attendanceRecords.filter(
-    (a) => a.monthIso === monthIso && (a.userId === record.user_id || a.employeeCode === record.employee_code)
-  );
-
-  let presentDays = 0;
-  let absentDays = 0;
-  let halfDays = 0;
-  let permissionCount = 0;
-  let permissionHours = 0;
-  let lateCount = 0;
-  let overtimeHours = 0;
-  const absentDates = new Set<string>();
-
-  for (const att of empAttendance) {
-    if (att.isLate) lateCount += 1;
-    overtimeHours += Math.max(0, Number(att.overtimeHours || 0));
-
-    if (isNonWorkingDate(att.date)) {
-      continue;
-    }
-
-    if (att.status === 'Present') presentDays += 1;
-    else if (att.status === 'Absent' || att.status === 'Leave') {
-      absentDays += 1;
-      absentDates.add(att.date);
-    } else if (att.status === 'Half-day') halfDays += 1;
-    else if (att.status === 'Permission') {
-      permissionCount += 1;
-      permissionHours += Math.max(0, Number(att.permissionHours || 0));
+  // Deduplicate employee attendance strictly by calendar date so the same date is never counted twice
+  const dedupedByDate = new Map<string, StaffAttendanceRecord>();
+  for (const att of attendanceRecords) {
+    if (!att || att.monthIso !== monthIso) continue;
+    const matchesEmployee =
+      (Boolean(record.user_id) && att.userId === record.user_id) ||
+      (Boolean(record.employee_code) && att.employeeCode === record.employee_code);
+    if (!matchesEmployee || !att.date) continue;
+    const existing = dedupedByDate.get(att.date);
+    if (!existing || (att.updatedAt || '') >= (existing.updatedAt || '')) {
+      dedupedByDate.set(att.date, att);
     }
   }
+  const empAttendance = Array.from(dedupedByDate.values());
 
-  // Count approved unpaid/LOP leave days overlapping this month (excluding configured holidays)
+  // Resolve Approved Paid vs Unpaid (LOP) Leaves overlapping this month (excluding configured holidays/weekly offs)
   const lopDates = new Set<string>();
+  const approvedLeaveByDate = new Map<string, StaffLeaveApplication>();
   let approvedLopDays = 0;
   const activeUnpaidTypes = ruleVersion?.unpaidLeaveTypes?.length
     ? ruleVersion.unpaidLeaveTypes
@@ -240,9 +253,8 @@ export function computeMonthlyStaffPayrollPreview(params: {
 
   for (const lv of approvedLeaves) {
     if (lv.status !== 'Approved') continue;
-    if (lv.user_id !== record.user_id) continue;
+    if (!record.user_id || lv.user_id !== record.user_id) continue;
     const isLop = lopMatchers.some((t) => (lv.leave_type || '').toLowerCase().includes(t));
-    if (!isLop) continue;
 
     const start = lv.start_date > monthStart ? lv.start_date : monthStart;
     const end = lv.end_date < monthEnd ? lv.end_date : monthEnd;
@@ -252,11 +264,83 @@ export function computeMonthlyStaffPayrollPreview(params: {
     const last = new Date(`${end}T00:00:00Z`);
     while (cur <= last) {
       const iso = cur.toISOString().slice(0, 10);
-      if (!isNonWorkingDate(iso) && !lopDates.has(iso)) {
-        lopDates.add(iso);
-        approvedLopDays += 1;
+      if (!isNonWorkingDate(iso)) {
+        if (!approvedLeaveByDate.has(iso)) {
+          approvedLeaveByDate.set(iso, lv);
+        }
+        if (isLop && !lopDates.has(iso)) {
+          lopDates.add(iso);
+          approvedLopDays += 1;
+        }
       }
       cur.setUTCDate(cur.getUTCDate() + 1);
+    }
+  }
+
+  let presentDays = 0;
+  let onDutyDays = 0;
+  let approvedPaidLeaveDays = 0;
+  let verifiedAttendanceDays = 0;
+  let absentDays = 0;
+  let halfDays = 0;
+  let permissionCount = 0;
+  let permissionHours = 0;
+  let lateCount = 0;
+  let overtimeHours = 0;
+  const absentDates = new Set<string>();
+
+  for (const att of empAttendance) {
+    // Unverified drafts must never be deducted from payroll; legacy records (undefined) & verified=true apply.
+    if (att.verified === false) {
+      continue;
+    }
+    verifiedAttendanceDays += 1;
+
+    overtimeHours += Math.max(0, Number(att.overtimeHours || 0));
+
+    if (isNonWorkingDate(att.date)) {
+      continue;
+    }
+
+    const normalized = normalizeAttendanceStatus(att.status);
+    const hasApprovedLeave = approvedLeaveByDate.has(att.date);
+    const isLopDay = lopDates.has(att.date);
+    const hasPaidApprovedLeave = hasApprovedLeave && !isLopDay;
+
+    if (att.isLate && normalized !== 'Absent' && normalized !== 'Leave' && !isLopDay) {
+      lateCount += 1;
+    }
+
+    if (normalized === 'Present') {
+      presentDays += 1;
+    } else if (normalized === 'On Duty') {
+      onDutyDays += 1;
+      presentDays += 1;
+    } else if (normalized === 'Leave') {
+      if (hasPaidApprovedLeave) {
+        approvedPaidLeaveDays += 1;
+      } else if (!isLopDay) {
+        absentDays += 1;
+        absentDates.add(att.date);
+      }
+    } else if (normalized === 'Absent') {
+      if (hasPaidApprovedLeave) {
+        approvedPaidLeaveDays += 1;
+      } else {
+        absentDays += 1;
+        absentDates.add(att.date);
+      }
+    } else if (normalized === 'Half Day') {
+      if (hasPaidApprovedLeave) {
+        approvedPaidLeaveDays += 1;
+      } else if (!isLopDay) {
+        halfDays += 1;
+      }
+    } else if (normalized === 'Permission') {
+      if (!isLopDay && !hasPaidApprovedLeave) {
+        permissionCount += 1;
+        permissionHours += Math.max(0, Number(att.permissionHours || 0));
+      }
     }
   }
 
@@ -329,6 +413,9 @@ export function computeMonthlyStaffPayrollPreview(params: {
     daysInMonth,
     workingDaysDivisor,
     presentDays,
+    onDutyDays,
+    approvedPaidLeaveDays,
+    verifiedAttendanceDays,
     absentDays,
     halfDays,
     permissionCount,
@@ -360,6 +447,91 @@ export function computeMonthlyStaffPayrollPreview(params: {
     effectiveRuleName: ruleVersion?.name || 'Default Rules',
     effectiveRuleDate: ruleVersion?.effectiveFrom || '2026-01-01',
   };
+}
+
+function deduplicateAttendanceRecords(records: StaffAttendanceRecord[]): StaffAttendanceRecord[] {
+  const merged = new Map<string, StaffAttendanceRecord>();
+  for (const r of records) {
+    if (!r || !r.date) continue;
+    const empKey = String(r.userId || r.employeeCode || '').trim();
+    if (!empKey) continue;
+    const k = `${r.date}::${empKey}`;
+    const existing = merged.get(k);
+    if (!existing || (r.updatedAt || '') >= (existing.updatedAt || '')) {
+      merged.set(k, r);
+    }
+  }
+  return Array.from(merged.values()).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function toAttendanceSettingKey(monthIso: string): string {
+  return `${ATTENDANCE_KEY_PREFIX}${monthIso.replace(/-/g, '_')}`;
+}
+
+async function persistAttendanceToBackend(params: {
+  monthIso: string;
+  dateIso: string;
+  mode: 'day' | 'single';
+  dayOrSingleRecords: StaffAttendanceRecord[];
+  fullMonthRecords: StaffAttendanceRecord[];
+}): Promise<void> {
+  const { monthIso, dateIso, mode, dayOrSingleRecords, fullMonthRecords } = params;
+  const settingKey = toAttendanceSettingKey(monthIso);
+  let savedViaApi = false;
+  let apiErrorMessage: string | null = null;
+
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (token) {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      const pubKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+      if (pubKey) headers.apikey = pubKey;
+
+      const res = await fetch(apiUrl('/api/admin/users'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'save_hr_attendance',
+          monthIso,
+          dateIso,
+          mode,
+          records: dayOrSingleRecords,
+        }),
+      });
+      if (res.ok) {
+        savedViaApi = true;
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        apiErrorMessage = errJson?.error || `HTTP ${res.status}`;
+      }
+    }
+  } catch (err: any) {
+    apiErrorMessage = err?.message || 'Network error saving staff attendance.';
+  }
+
+  if (!savedViaApi) {
+    const published = await publishAppSettingIfAdmin(
+      settingKey,
+      { records: fullMonthRecords },
+      `HR Staff Daily Attendance (${monthIso})`
+    ).catch((err: any) => {
+      if (!apiErrorMessage) apiErrorMessage = err?.message || 'Failed to publish attendance.';
+      return false;
+    });
+    if (!published && apiErrorMessage) {
+      throw new Error(`Could not persist attendance to Supabase (${apiErrorMessage}).`);
+    }
+  }
+}
+
+function notifyAttendanceChanged(monthIso: string, dateIso: string): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('adhityan:hr-attendance-updated', { detail: { monthIso, dateIso } }));
+  }
 }
 
 export const hrAttendanceLeaveService = {
@@ -394,7 +566,7 @@ export const hrAttendanceLeaveService = {
       const { data, error } = await sb
         .from('app_settings')
         .select('value')
-        .eq('key', `${ATTENDANCE_KEY_PREFIX}${monthIso}`)
+        .eq('key', toAttendanceSettingKey(monthIso))
         .maybeSingle();
       if (!error && data?.value) {
         const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
@@ -405,16 +577,13 @@ export const hrAttendanceLeaveService = {
     }
 
     const localRecords = Array.isArray(local[monthIso]) ? local[monthIso] : [];
-    const merged = new Map<string, StaffAttendanceRecord>();
-    for (const r of remoteRecords) merged.set(`${r.date}:${r.userId || r.employeeCode}`, r);
-    for (const r of localRecords) {
-      const k = `${r.date}:${r.userId || r.employeeCode}`;
-      const existing = merged.get(k);
-      if (!existing || (r.updatedAt || '') >= (existing.updatedAt || '')) {
-        merged.set(k, r);
-      }
-    }
-    return Array.from(merged.values()).sort((a, b) => b.date.localeCompare(a.date));
+    return deduplicateAttendanceRecords([...remoteRecords, ...localRecords]);
+  },
+
+  async getAttendanceRange(monthIsos: string[]): Promise<StaffAttendanceRecord[]> {
+    const uniqueMonths = Array.from(new Set(monthIsos.filter((m) => /^\d{4}-\d{2}$/.test(m))));
+    const lists = await Promise.all(uniqueMonths.map((m) => this.getMonthlyAttendance(m).catch(() => [])));
+    return deduplicateAttendanceRecords(lists.flat());
   },
 
   async saveDailyAttendance(
@@ -422,19 +591,51 @@ export const hrAttendanceLeaveService = {
     dateIso: string,
     dayRecords: StaffAttendanceRecord[]
   ): Promise<StaffAttendanceRecord[]> {
+    const dedupedDay = deduplicateAttendanceRecords(dayRecords.filter((r) => r.date === dateIso));
     const existing = await this.getMonthlyAttendance(monthIso);
     const otherDays = existing.filter((r) => r.date !== dateIso);
-    const next = [...dayRecords, ...otherDays].sort((a, b) => b.date.localeCompare(a.date));
+    const next = deduplicateAttendanceRecords([...dedupedDay, ...otherDays]);
 
     const local = readLocalAttendanceStore();
     local[monthIso] = next;
     writeLocalAttendanceStore(local);
 
-    await publishAppSettingIfAdmin(
-      `${ATTENDANCE_KEY_PREFIX}${monthIso}`,
-      { records: next },
-      `HR Staff Daily Attendance (${monthIso})`
+    await persistAttendanceToBackend({
+      monthIso,
+      dateIso,
+      mode: 'day',
+      dayOrSingleRecords: dedupedDay,
+      fullMonthRecords: next,
+    });
+    notifyAttendanceChanged(monthIso, dateIso);
+
+    return next;
+  },
+
+  async upsertSingleAttendance(record: StaffAttendanceRecord): Promise<StaffAttendanceRecord[]> {
+    const cleanRecord: StaffAttendanceRecord = {
+      ...record,
+      updatedAt: record.updatedAt || new Date().toISOString(),
+    };
+    const existing = await this.getMonthlyAttendance(cleanRecord.monthIso);
+    const empKey = cleanRecord.userId || cleanRecord.employeeCode;
+    const filtered = existing.filter(
+      (r) => !(r.date === cleanRecord.date && (r.userId || r.employeeCode) === empKey)
     );
+    const next = deduplicateAttendanceRecords([cleanRecord, ...filtered]);
+
+    const local = readLocalAttendanceStore();
+    local[cleanRecord.monthIso] = next;
+    writeLocalAttendanceStore(local);
+
+    await persistAttendanceToBackend({
+      monthIso: cleanRecord.monthIso,
+      dateIso: cleanRecord.date,
+      mode: 'single',
+      dayOrSingleRecords: [cleanRecord],
+      fullMonthRecords: next,
+    });
+    notifyAttendanceChanged(cleanRecord.monthIso, cleanRecord.date);
 
     return next;
   },

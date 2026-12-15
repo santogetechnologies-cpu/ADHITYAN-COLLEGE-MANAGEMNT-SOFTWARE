@@ -63,6 +63,7 @@ import {
 import { StudentBulkImportTab } from '@/components/admin/accountProvisioning/sections/StudentBulkImportTab';
 import { ParentBulkImportTab } from '@/components/admin/accountProvisioning/sections/ParentBulkImportTab';
 import { TeacherClassAssignmentSelector } from '@/components/admin/TeacherClassAssignmentSelector';
+import { RegisteredParentCombobox, type RegisteredParentOption } from '@/components/shared/RegisteredParentCombobox';
 import { adminUserService, AdminManagedUser, CreateUserData, UpdateUserData } from '@/services/adminUserService';
 import { UserRole, useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -313,6 +314,22 @@ export default function UserManagement() {
       };
     });
   }, [parentLinks, enrolledStudents]);
+
+  const registeredParentOptions = useMemo<RegisteredParentOption[]>(() => {
+    return parentAccounts.map((p) => {
+      const linked = getLinkedChildrenForParent(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        email: p.email,
+        phone: p.phone || null,
+        login_id: p.login_id || p.roll_number || p.preferences?.login_id || null,
+        status: p.status,
+        linkedChildrenCount: linked.length,
+        linkedChildrenSummary: linked.map((c) => c.studentName).filter(Boolean).join(', ') || undefined,
+      };
+    });
+  }, [parentAccounts, getLinkedChildrenForParent]);
 
   // Unlinked enrolled students needing a parent account
   const unlinkedEnrolledStudents = useMemo(() => {
@@ -1972,25 +1989,21 @@ export default function UserManagement() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Select Existing Registered Parent Account *</Label>
-                <Select value={selectedExistingParentId} onValueChange={setSelectedExistingParentId}>
-                  <SelectTrigger className="text-xs">
-                    <SelectValue placeholder="Choose parent account..." />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-56">
-                    {parentAccounts.map(p => (
-                      <SelectItem key={p.id} value={p.id} className="text-xs">
-                        {p.name} • {p.email} {p.phone ? `(${p.phone})` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="existing-registered-parent" className="text-xs font-semibold">Select Existing Registered Parent Account *</Label>
+                <RegisteredParentCombobox
+                  id="existing-registered-parent"
+                  value={selectedExistingParentId}
+                  onValueChange={(parentId) => setSelectedExistingParentId(parentId)}
+                  parents={registeredParentOptions}
+                  fetchLiveOnOpen={true}
+                  placeholder="Search parent by Name, Email or Mobile..."
+                />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Relationship</Label>
+                <Label htmlFor="existing-parent-relationship" className="text-xs font-semibold">Relationship</Label>
                 <Select value={existingParentRelationship} onValueChange={setExistingParentRelationship}>
-                  <SelectTrigger className="text-xs">
+                  <SelectTrigger id="existing-parent-relationship" className="text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

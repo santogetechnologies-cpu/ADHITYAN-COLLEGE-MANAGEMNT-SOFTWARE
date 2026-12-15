@@ -584,8 +584,11 @@ export const adminUserService = {
           parent_name: app.parent_name || 'Guardian',
           parent_phone: app.parent_phone || '',
           department: dept,
+          course: dept,
           class_name: `${dept} (Semester 1)`,
+          admission_date: app.submission_date || app.created_at,
           status: app.status,
+          account_status: 'Not Created',
           approved_at: app.status_updated_at || app.updated_at || app.created_at,
           remarks: app.remarks || ''
         });
