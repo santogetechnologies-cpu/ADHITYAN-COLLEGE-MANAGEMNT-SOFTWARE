@@ -19,6 +19,7 @@ import { VisualCustomizerProvider } from '@/context/VisualCustomizerContext';
 import { lazy, Suspense } from 'react';
 import { PageLoader } from '@/components/PageLoader';
 import { AppSafetyNet } from '@/components/AppSafetyNet';
+import { Navigation } from '@/components/Navigation';
 
 // Each screen is downloaded the first time it is opened, so the app starts fast.
 const AdminReports = lazy(() => import('@/pages/admin/AdminReports'));
@@ -428,10 +429,16 @@ const App = () => (
                   }
                 />
 
-                {/* Account Provisioning Redirect to Unified User Accounts */}
+                {/* Student & Parent Accounts Provisioning Workspace */}
                 <Route
                   path="/account-provisioning"
-                  element={<Navigate to="/admin/users" replace />}
+                  element={
+                    <ProtectedRoute allowedRoles={['admin', 'principal', 'receptionist']}>
+                      <Navigation className="min-h-screen bg-slate-50/70">
+                        <AccountProvisioningWorkspace />
+                      </Navigation>
+                    </ProtectedRoute>
+                  }
                 />
                 
 

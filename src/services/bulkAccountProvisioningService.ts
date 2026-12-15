@@ -90,7 +90,7 @@ class BulkAccountProvisioningService {
         if (res.status === 200 && res.body?.stats) {
           return res.body.stats;
         }
-      } else {
+      } else if (token) {
         const response = await fetch(apiUrl('/api/admin/users'), {
           method: 'POST',
           headers: {

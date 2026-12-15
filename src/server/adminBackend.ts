@@ -311,7 +311,13 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
     'list_unprovisioned_approved_students',
     'provision_student_account',
     'list_students_for_parent_linking',
-    'create_parent_account_and_link'
+    'create_parent_account_and_link',
+    'get_official_student_stats',
+    'bulk_provision_student_accounts',
+    'bulk_provision_parent_accounts',
+    'bulk_provision_combined_accounts',
+    'get_admission_fee_ledger',
+    'record_separate_admission_payment'
   ].includes(action);
 
   const isSuperAdminConfigAction = [
@@ -1190,30 +1196,537 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         return { status: 200, body: data };
       }
 
+      case 'get_admission_fee_ledger': {
+        const [appsRes, admFeesRes, stuFeesRes, receiptsRes, studentsRes, coursesRes, cfgRes] = await Promise.all([
+          supabaseAdmin.from('admission_applications').select('id, application_number, applicant_name, class_name, academic_year, status, student_record_id, created_at').not('status', 'in', '("Rejected","Cancelled")').order('created_at', { ascending: false }),
+          supabaseAdmin.from('admission_fees').select('id, application_id, applicant_name, class_name, amount, payment_status, payment_method, transaction_id, paid_at, receipt_id, created_at').order('created_at', { ascending: false }),
+          supabaseAdmin.from('student_fees').select('id, student_id, student_record_id, student_name, class_name, term_label, description, total_due, paid_amount, due_date, status, created_at').or('term_label.ilike.%Admission%,description.ilike.%Admission%').order('created_at', { ascending: false }),
+          supabaseAdmin.from('fee_receipts').select('id, receipt_number, student_fee_id, student_id, student_name, roll_number, department, academic_year, fee_type, gross_amount, amount_paid, balance_remaining, payment_mode, transaction_reference, payment_date, created_at').or('fee_type.ilike.%Admission%,fee_type.ilike.%Deposit%').order('created_at', { ascending: false }),
+          supabaseAdmin.from('students').select('id, user_id, student_id, roll_number, name, department, class_name, status'),
+          supabaseAdmin.from('courses').select('name, department'),
+          supabaseAdmin.from('app_settings').select('value').eq('key', 'admission_config').maybeSingle(),
+        ]);
+
+        const apps = appsRes.data || [];
+        const admFees = admFeesRes.data || [];
+        const stuFees = stuFeesRes.data || [];
+        const receipts = receiptsRes.data || [];
+        const students = studentsRes.data || [];
+        const courses = coursesRes.data || [];
+        const feeRules: any[] = cfgRes.data?.value?.feeRules || [];
+
+        const courseDeptMap = new Map<string, string>();
+        for (const c of courses) {
+          if (c?.name && c?.department) courseDeptMap.set(String(c.name).trim().toLowerCase(), String(c.department).trim());
+        }
+
+        const resolveConfiguredFee = (courseName: string, academicYear?: string | null) => {
+          const norm = String(courseName || '').trim().toLowerCase();
+          const rule = feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === norm && (!r.academicYear || !academicYear || r.academicYear === academicYear))
+            || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === norm);
+          if (!rule) return 0;
+          const admPart = Number(rule.admissionFee || 0);
+          if (admPart > 0) return admPart;
+          return Number(rule.applicationFee || 0) + Number(rule.tuitionFee || 0) + Number(rule.labFee || 0);
+        };
+
+        const studentById = new Map<string, any>();
+        const studentByUserId = new Map<string, any>();
+        const studentByCode = new Map<string, any>();
+        for (const s of students) {
+          studentById.set(s.id, s);
+          if (s.user_id) studentByUserId.set(s.user_id, s);
+          if (s.student_id) studentByCode.set(String(s.student_id).trim().toLowerCase(), s);
+          if (s.roll_number) studentByCode.set(String(s.roll_number).trim().toLowerCase(), s);
+        }
+
+        const receiptById = new Map<string, any>();
+        for (const r of receipts) receiptById.set(r.id, r);
+
+        const ledger = new Map<string, any>();
+        const ensureEntry = (opts: any) => {
+          let existing = ledger.get(opts.key);
+          if (!existing) {
+            existing = {
+              key: opts.key,
+              applicationId: opts.applicationId || null,
+              studentRecordId: opts.studentRecordId || null,
+              studentUserId: opts.studentUserId || null,
+              studentFeeId: opts.studentFeeId || null,
+              studentId: opts.studentId,
+              studentName: opts.studentName,
+              department: opts.department,
+              course: opts.course,
+              academicYear: opts.academicYear,
+              applicationStatus: opts.applicationStatus,
+              totalAdmissionFee: resolveConfiguredFee(opts.course, opts.academicYear),
+              paidAmount: 0,
+              balance: 0,
+              lastPaymentDate: null,
+              paymentStatus: 'Pending',
+              payments: [],
+            };
+            ledger.set(opts.key, existing);
+          } else {
+            if (!existing.applicationId && opts.applicationId) existing.applicationId = opts.applicationId;
+            if (!existing.studentRecordId && opts.studentRecordId) existing.studentRecordId = opts.studentRecordId;
+            if (!existing.studentUserId && opts.studentUserId) existing.studentUserId = opts.studentUserId;
+            if (!existing.studentFeeId && opts.studentFeeId) existing.studentFeeId = opts.studentFeeId;
+          }
+          return existing;
+        };
+
+        for (const a of apps) {
+          const stu = (a.student_record_id ? studentById.get(a.student_record_id) : null)
+            || (a.application_number ? studentByCode.get(String(a.application_number).trim().toLowerCase()) : null);
+          const course = String(a.class_name || stu?.class_name || '').trim();
+          const dept = String(stu?.department || courseDeptMap.get(course.toLowerCase()) || course || '—').trim();
+          const sid = String(stu?.student_id || a.application_number || a.id.slice(0, 8)).trim();
+          const key = stu?.id ? `stu:${stu.id}` : `app:${a.id}`;
+          ensureEntry({
+            key, applicationId: a.id, studentRecordId: stu?.id || a.student_record_id || null,
+            studentUserId: stu?.user_id || null, studentId: sid,
+            studentName: String(stu?.name || a.applicant_name || 'Student').trim(),
+            department: dept, course: course || '—', academicYear: String(a.academic_year || '—'),
+            applicationStatus: String(a.status || 'Submitted'),
+          });
+        }
+
+        for (const s of students) {
+          const key = `stu:${s.id}`;
+          if (!ledger.has(key)) {
+            const course = String(s.class_name || '').trim();
+            const dept = String(s.department || courseDeptMap.get(course.toLowerCase()) || course || '—').trim();
+            ensureEntry({
+              key, studentRecordId: s.id, studentUserId: s.user_id || null,
+              studentId: String(s.student_id || s.roll_number || s.id.slice(0, 8)),
+              studentName: String(s.name || 'Student'), department: dept,
+              course: course || '—', academicYear: '—', applicationStatus: 'Enrolled',
+            });
+          }
+        }
+
+        const seenReceiptIds = new Set<string>();
+        for (const af of admFees) {
+          if (af.payment_status !== 'Paid') continue;
+          const app = apps.find((a: any) => a.id === af.application_id);
+          const stu = app?.student_record_id ? studentById.get(app.student_record_id)
+            : (app?.application_number ? studentByCode.get(String(app.application_number).trim().toLowerCase()) : null);
+          const key = stu?.id ? `stu:${stu.id}` : (af.application_id ? `app:${af.application_id}` : `af:${af.id}`);
+          const course = String(af.class_name || app?.class_name || stu?.class_name || '—');
+          const entry = ensureEntry({
+            key, applicationId: af.application_id || null, studentRecordId: stu?.id || null,
+            studentUserId: stu?.user_id || null,
+            studentId: String(stu?.student_id || app?.application_number || af.id.slice(0, 8)),
+            studentName: String(af.applicant_name || stu?.name || 'Student'),
+            department: String(stu?.department || courseDeptMap.get(course.toLowerCase()) || course),
+            course, academicYear: String(app?.academic_year || '—'),
+            applicationStatus: String(app?.status || 'Admitted'),
+          });
+          const rec = af.receipt_id ? receiptById.get(af.receipt_id) : null;
+          if (af.receipt_id) seenReceiptIds.add(af.receipt_id);
+          const amt = Number(af.amount || 0);
+          entry.paidAmount += amt;
+          const pDate = String(af.paid_at || af.created_at || '').slice(0, 10);
+          if (pDate && (!entry.lastPaymentDate || pDate > entry.lastPaymentDate)) entry.lastPaymentDate = pDate;
+          entry.payments.push({
+            id: af.id, source: 'Admission Deposit', amount: amt, paymentDate: pDate || null,
+            paymentMode: af.payment_method || rec?.payment_mode || '—',
+            reference: af.transaction_id || rec?.transaction_reference || '—',
+            receiptNumber: rec?.receipt_number || null, receipt: rec || null,
+          });
+        }
+
+        for (const sf of stuFees) {
+          const stu = (sf.student_record_id ? studentById.get(sf.student_record_id) : null)
+            || (sf.student_id ? (studentByUserId.get(sf.student_id) || studentById.get(sf.student_id)) : null);
+          const key = stu?.id ? `stu:${stu.id}` : `sf:${sf.id}`;
+          const course = String(sf.class_name || stu?.class_name || '—');
+          const entry = ensureEntry({
+            key, studentRecordId: stu?.id || sf.student_record_id || null,
+            studentUserId: stu?.user_id || sf.student_id || null, studentFeeId: sf.id,
+            studentId: String(stu?.student_id || stu?.roll_number || sf.id.slice(0, 8)),
+            studentName: String(sf.student_name || stu?.name || 'Student'),
+            department: String(stu?.department || courseDeptMap.get(course.toLowerCase()) || course),
+            course, academicYear: '—', applicationStatus: 'Enrolled',
+          });
+          entry.studentFeeId = sf.id;
+          const sfTotal = Number(sf.paid_amount || 0) + Number(sf.total_due || 0);
+          if (sfTotal > entry.totalAdmissionFee) entry.totalAdmissionFee = sfTotal;
+
+          const sfReceipts = receipts.filter((r: any) => r.student_fee_id === sf.id && !seenReceiptIds.has(r.id));
+          if (sfReceipts.length > 0) {
+            for (const r of sfReceipts) {
+              seenReceiptIds.add(r.id);
+              const amt = Number(r.amount_paid || 0);
+              entry.paidAmount += amt;
+              const pDate = String(r.payment_date || r.created_at || '').slice(0, 10);
+              if (pDate && (!entry.lastPaymentDate || pDate > entry.lastPaymentDate)) entry.lastPaymentDate = pDate;
+              entry.payments.push({
+                id: r.id, source: 'Separate Payment', amount: amt, paymentDate: pDate || null,
+                paymentMode: r.payment_mode || '—', reference: r.transaction_reference || '—',
+                receiptNumber: r.receipt_number || null, receipt: r,
+              });
+            }
+          } else if (Number(sf.paid_amount || 0) > 0 && entry.payments.length === 0) {
+            const amt = Number(sf.paid_amount || 0);
+            entry.paidAmount += amt;
+            const pDate = String(sf.created_at || '').slice(0, 10);
+            if (pDate && (!entry.lastPaymentDate || pDate > entry.lastPaymentDate)) entry.lastPaymentDate = pDate;
+            entry.payments.push({
+              id: sf.id, source: sf.term_label || sf.description || 'Admission Fee', amount: amt, paymentDate: pDate || null,
+              paymentMode: 'Recorded', reference: '—', receiptNumber: null, receipt: null,
+            });
+          }
+        }
+
+        const records = Array.from(ledger.values()).map((item) => {
+          const totalFee = Math.max(item.totalAdmissionFee, item.paidAmount);
+          const balance = Math.max(0, totalFee - item.paidAmount);
+          const paymentStatus = item.paidAmount <= 0 ? 'Pending' : balance === 0 ? 'Paid' : 'Partially Paid';
+          item.payments.sort((a: any, b: any) => String(b.paymentDate || '').localeCompare(String(a.paymentDate || '')));
+          return { ...item, totalAdmissionFee: totalFee, balance, paymentStatus };
+        });
+
+        const paidStudents = records.filter((r) => r.paidAmount > 0);
+        const admittedStudents = records.filter((r) =>
+          ['Approved', 'Offered', 'Enrolled', 'Admitted'].includes(r.applicationStatus) || Boolean(r.studentRecordId)
+        );
+        return { status: 200, body: { success: true, paidStudents, admittedStudents } };
+      }
+
+      case 'record_separate_admission_payment': {
+        const p = body.payment ?? {};
+        const amount = Number(p.amount);
+        const paymentMode = String(p.payment_mode || '').trim();
+        const idempotencyKey = String(p.idempotency_key || '').trim();
+        const paymentDate = String(p.payment_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        const reference = p.transaction_reference ? String(p.transaction_reference).trim() : null;
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+          return { status: 400, body: { error: 'A valid positive payment amount is required.', code: 'VALIDATION_ERROR' } };
+        }
+        if (idempotencyKey.length < 8) {
+          return { status: 400, body: { error: 'A valid idempotency key is required.', code: 'VALIDATION_ERROR' } };
+        }
+        if (!['Cash', 'UPI', 'Card', 'Bank_Transfer', 'Cheque', 'Online_Gateway'].includes(paymentMode)) {
+          return { status: 400, body: { error: 'Unsupported payment method.', code: 'VALIDATION_ERROR' } };
+        }
+
+        const stuId = p.student_record_id && isUuidStr(p.student_record_id) ? p.student_record_id : null;
+        const appId = p.application_id && isUuidStr(p.application_id) ? p.application_id : null;
+        if (!stuId && !appId) {
+          return { status: 400, body: { error: 'Select an admitted student before recording payment.', code: 'VALIDATION_ERROR' } };
+        }
+
+        let studentRow: any = null;
+        if (stuId) {
+          const { data } = await supabaseAdmin.from('students').select('*').eq('id', stuId).maybeSingle();
+          studentRow = data;
+        }
+        let appRow: any = null;
+        if (appId) {
+          const { data } = await supabaseAdmin.from('admission_applications').select('*').eq('id', appId).maybeSingle();
+          appRow = data;
+        } else if (studentRow?.student_id) {
+          const { data } = await supabaseAdmin.from('admission_applications').select('*').eq('application_number', studentRow.student_id).maybeSingle();
+          appRow = data;
+        }
+
+        if (!studentRow && !appRow) {
+          return { status: 404, body: { error: 'Selected student record was not found.', code: 'NOT_FOUND' } };
+        }
+
+        const courseName = String(studentRow?.class_name || appRow?.class_name || '').trim();
+        const academicYear = String(appRow?.academic_year || studentRow?.entry_academic_year || '').trim();
+
+        const { data: cfgRow } = await supabaseAdmin.from('app_settings').select('value').eq('key', 'admission_config').maybeSingle();
+        const feeRules: any[] = cfgRow?.value?.feeRules || [];
+        const rule = feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === courseName.toLowerCase() && (!r.academicYear || !academicYear || r.academicYear === academicYear))
+          || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === courseName.toLowerCase());
+        const configuredFee = rule
+          ? (Number(rule.admissionFee || 0) > 0
+              ? Number(rule.admissionFee)
+              : Number(rule.applicationFee || 0) + Number(rule.tuitionFee || 0) + Number(rule.labFee || 0))
+          : 0;
+
+        let admPaid = 0;
+        if (appRow?.id) {
+          const { data: afRows } = await supabaseAdmin.from('admission_fees').select('amount, payment_status').eq('application_id', appRow.id);
+          admPaid = (afRows || []).filter((x: any) => x.payment_status === 'Paid').reduce((s: number, x: any) => s + Number(x.amount || 0), 0);
+        }
+
+        let sfRow: any = null;
+        if (p.student_fee_id && isUuidStr(p.student_fee_id)) {
+          const { data } = await supabaseAdmin.from('student_fees').select('*').eq('id', p.student_fee_id).maybeSingle();
+          sfRow = data;
+        } else if (studentRow?.id) {
+          const { data } = await supabaseAdmin.from('student_fees').select('*').eq('student_record_id', studentRow.id).or('term_label.ilike.%Admission%,description.ilike.%Admission%').limit(1).maybeSingle();
+          sfRow = data;
+        } else if (appRow?.application_number) {
+          const { data } = await supabaseAdmin.from('student_fees').select('*').eq('student_code', appRow.application_number).or('term_label.ilike.%Admission%,description.ilike.%Admission%').limit(1).maybeSingle();
+          sfRow = data;
+        }
+
+        const sfPaid = Number(sfRow?.paid_amount || 0);
+        const sfDue = Number(sfRow?.total_due || 0);
+        const totalConfigured = Math.max(configuredFee, admPaid + sfPaid + sfDue);
+        const alreadyPaid = admPaid + sfPaid;
+        const remainingBalance = totalConfigured > 0 ? Math.max(0, totalConfigured - alreadyPaid) : 0;
+
+        if (totalConfigured > 0 && remainingBalance <= 0) {
+          return { status: 400, body: { error: 'Admission fee is already fully paid for this student.', code: 'ALREADY_PAID' } };
+        }
+        if (totalConfigured > 0 && amount > remainingBalance) {
+          return { status: 400, body: { error: `Amount exceeds remaining admission fee balance (₹${remainingBalance.toLocaleString('en-IN')}).`, code: 'OVERPAYMENT_NOT_ALLOWED' } };
+        }
+
+        if (!sfRow) {
+          const dueToInsert = totalConfigured > 0 ? remainingBalance : amount;
+          const { data: insertedSf, error: sfErr } = await supabaseAdmin
+            .from('student_fees')
+            .insert({
+              student_id: studentRow?.user_id || null,
+              student_record_id: studentRow?.id || null,
+              student_code: studentRow?.student_id || appRow?.application_number || null,
+              student_name: String(studentRow?.name || appRow?.applicant_name || 'Student'),
+              class_name: courseName || 'General',
+              term_label: 'Admission Fee',
+              description: 'Admission Fee',
+              academic_year: academicYear || null,
+              original_amount: dueToInsert,
+              total_due: dueToInsert,
+              paid_amount: 0,
+              due_date: paymentDate,
+              status: 'pending',
+            })
+            .select()
+            .single();
+          if (sfErr || !insertedSf) {
+            return { status: 500, body: { error: `Could not initialize admission fee record: ${sfErr?.message || 'Unknown error'}`, code: 'FEE_INIT_FAILED' } };
+          }
+          sfRow = insertedSf;
+        } else if (Number(sfRow.total_due || 0) <= 0 && remainingBalance > 0) {
+          await supabaseAdmin.from('student_fees').update({ total_due: remainingBalance }).eq('id', sfRow.id);
+        }
+
+        const { data: payRes, error: payErr } = await supabaseAdmin.rpc('record_fee_payment', {
+          p_student_fee_id: sfRow.id,
+          p_amount: amount,
+          p_payment_mode: paymentMode,
+          p_reference: reference,
+          p_idempotency_key: idempotencyKey,
+          p_collected_by: callerUser.id,
+          p_remarks: `Separate admission fee payment (${paymentDate})`,
+        });
+
+        if (payErr) {
+          return { status: 500, body: { error: `Could not record payment: ${payErr.message}`, code: 'PAYMENT_FAILED' } };
+        }
+        if (!payRes?.success) {
+          return { status: 400, body: { error: payRes?.error || 'Payment rejected.', code: payRes?.code } };
+        }
+
+        let receipt = payRes.receipt || null;
+        if (!receipt && payRes.receipt_id) {
+          const { data: recRow } = await supabaseAdmin.from('fee_receipts').select('*').eq('id', payRes.receipt_id).maybeSingle();
+          receipt = recRow;
+        }
+        return { status: 200, body: { success: true, duplicate: Boolean(payRes.duplicate), receipt, student_fee_id: sfRow.id } };
+      }
+
       case 'publish_merit_list': {
         const { course, academic_year, seats, weight_qualifying, quota } = body;
         const seatsGiven = seats !== undefined && seats !== null && seats !== '';
-        if (!course || (seatsGiven && !Number.isInteger(Number(seats))) || !Number.isInteger(Number(weight_qualifying))) {
-          return { status: 400, body: { error: 'course and weight_qualifying (whole numbers) are required; seats must be a whole number when given.', code: 'VALIDATION_ERROR' } };
+        const wq = Number(weight_qualifying);
+        if (!course || (seatsGiven && (!Number.isInteger(Number(seats)) || Number(seats) < 1)) || !Number.isInteger(wq) || wq < 0 || wq > 100) {
+          return { status: 400, body: { error: 'course and weight_qualifying (0-100) are required; seats must be a whole number >= 1 when given.', code: 'VALIDATION_ERROR' } };
         }
-        const { data, error } = await supabaseAdmin.rpc('admission_publish_merit', {
-          p_course: String(course), p_academic_year: academic_year ? String(academic_year) : null,
-          p_seats: seatsGiven ? Number(seats) : null, p_weight_qualifying: Number(weight_qualifying),
-          p_quota: quota ? String(quota) : null, p_actor: callerUser.id,
+        const courseStr = String(course).trim();
+        const yearStr = academic_year ? String(academic_year).trim() : null;
+        const quotaStr = quota ? String(quota).trim() : null;
+
+        let maxMarks = 100;
+        let passMarks = 40;
+        const { data: cfgRow } = await supabaseAdmin.from('app_settings').select('value').eq('key', 'admission_config').maybeSingle();
+        if (cfgRow?.value?.general) {
+          const cfgMax = Number(cfgRow.value.general.entranceTestMaxMarks);
+          const cfgPass = Number(cfgRow.value.general.entranceTestPassMarks);
+          if (Number.isFinite(cfgMax) && cfgMax > 0) maxMarks = cfgMax;
+          if (Number.isFinite(cfgPass) && cfgPass >= 0) passMarks = cfgPass;
+        }
+        const passRatio = passMarks / maxMarks;
+
+        let appsQuery = supabaseAdmin
+          .from('admission_applications')
+          .select('id, applicant_name, application_number, merit_category, submission_date, status, quota, academic_year, qualifying_marks')
+          .eq('class_name', courseStr)
+          .not('status', 'in', '("Rejected","Withdrawn","Cancelled")');
+        if (yearStr) appsQuery = appsQuery.eq('academic_year', yearStr);
+        if (quotaStr) appsQuery = appsQuery.eq('quota', quotaStr);
+        const { data: apps, error: appsErr } = await appsQuery;
+        if (appsErr) return { status: 500, body: { error: `Could not fetch applications: ${appsErr.message}`, code: 'MERIT_FAILED' } };
+
+        const appIds = (apps || []).map((a: any) => a.id);
+        const testsByApp = new Map<string, any>();
+        if (appIds.length > 0) {
+          const { data: testRows, error: testErr } = await supabaseAdmin
+            .from('admission_entrance_tests')
+            .select('id, application_id, score, max_score, status, test_date, updated_at')
+            .in('application_id', appIds)
+            .order('test_date', { ascending: false })
+            .order('updated_at', { ascending: false });
+          if (testErr) return { status: 500, body: { error: `Could not fetch entrance tests: ${testErr.message}`, code: 'MERIT_FAILED' } };
+          for (const t of testRows || []) {
+            const prev = testsByApp.get(t.application_id);
+            if (!prev || (t.status === 'Completed' && prev.status !== 'Completed')) {
+              testsByApp.set(t.application_id, t);
+            }
+          }
+        }
+
+        const excluded: { application_id: string; name: string; reason: string }[] = [];
+        const eligible: { app: any; entrancePct: number; meritScore: number }[] = [];
+
+        for (const app of apps || []) {
+          const t = testsByApp.get(app.id);
+          if (!t || t.status !== 'Completed' || t.score == null || !t.max_score || Number(t.max_score) <= 0) {
+            excluded.push({
+              application_id: app.id,
+              name: app.applicant_name || app.application_number || 'Applicant',
+              reason: t?.status === 'Absent' ? 'absent for entrance test' : 'no completed entrance test',
+            });
+            continue;
+          }
+          const score = Number(t.score);
+          const maxScore = Number(t.max_score);
+          if (score / maxScore < passRatio) {
+            excluded.push({
+              application_id: app.id,
+              name: app.applicant_name || app.application_number || 'Applicant',
+              reason: `failed entrance test (${score} / ${maxScore}, pass ${passMarks} / ${maxMarks})`,
+            });
+            continue;
+          }
+          const entrancePct = Math.round((score / maxScore) * 10000) / 100;
+          const q = app.qualifying_marks != null ? Number(app.qualifying_marks) : null;
+          const hasValidQ = q !== null && Number.isFinite(q) && q >= 0 && q <= 100;
+          const meritScore = wq > 0 && hasValidQ
+            ? Math.round(((q! * wq + entrancePct * (100 - wq)) / 100) * 100) / 100
+            : entrancePct;
+          eligible.push({ app, entrancePct, meritScore });
+        }
+
+        let effectiveSeats = seatsGiven ? Number(seats) : null;
+        if (effectiveSeats === null && quotaStr && yearStr) {
+          const { data: seatRow } = await supabaseAdmin
+            .from('admission_seats')
+            .select('seats')
+            .eq('course_name', courseStr)
+            .eq('academic_year', yearStr)
+            .eq('quota_code', quotaStr)
+            .maybeSingle();
+          if (seatRow?.seats && Number(seatRow.seats) >= 1) effectiveSeats = Number(seatRow.seats);
+        }
+        if (effectiveSeats === null || effectiveSeats < 1) {
+          effectiveSeats = Math.max(1, eligible.length);
+        }
+
+        eligible.sort((x, y) => {
+          if (y.meritScore !== x.meritScore) return y.meritScore - x.meritScore;
+          if (y.entrancePct !== x.entrancePct) return y.entrancePct - x.entrancePct;
+          const dx = x.app.submission_date ? String(x.app.submission_date) : '9999-12-31';
+          const dy = y.app.submission_date ? String(y.app.submission_date) : '9999-12-31';
+          if (dx !== dy) return dx.localeCompare(dy);
+          return String(x.app.application_number || '').localeCompare(String(y.app.application_number || ''));
         });
-        if (error) return { status: 500, body: { error: 'The merit list could not be generated.', code: 'MERIT_FAILED' } };
-        if (!data?.success) return { status: 400, body: { error: data?.error ?? 'Merit list rejected.', code: data?.code } };
-        return { status: 200, body: data };
+
+        let delQuery = supabaseAdmin
+          .from('admission_merit_lists')
+          .delete()
+          .eq('course_name', courseStr)
+          .not('application_id', 'is', null);
+        if (yearStr) delQuery = delQuery.eq('academic_year', yearStr);
+        if (quotaStr) delQuery = delQuery.eq('quota', quotaStr);
+        const { error: delErr } = await delQuery;
+        if (delErr) return { status: 500, body: { error: `Could not refresh merit list: ${delErr.message}`, code: 'MERIT_FAILED' } };
+
+        const insertRows = eligible.map((item, idx) => ({
+          application_id: item.app.id,
+          student_name: item.app.applicant_name || item.app.application_number || 'Applicant',
+          course_name: courseStr,
+          merit_score: item.meritScore,
+          rank: idx + 1,
+          category: item.app.merit_category || 'General',
+          status: idx + 1 <= effectiveSeats! ? 'Selected' : 'Waitlisted',
+          academic_year: item.app.academic_year || yearStr || '2025-2026',
+          quota: item.app.quota || quotaStr || null,
+        }));
+
+        if (insertRows.length > 0) {
+          const { error: insErr } = await supabaseAdmin.from('admission_merit_lists').insert(insertRows);
+          if (insErr) return { status: 500, body: { error: `Could not save merit rankings: ${insErr.message}`, code: 'MERIT_FAILED' } };
+        }
+
+        const selectedCount = insertRows.filter((r) => r.status === 'Selected').length;
+        return {
+          status: 200,
+          body: {
+            success: true,
+            seats: effectiveSeats,
+            ranked: insertRows.length,
+            selected: selectedCount,
+            waitlisted: insertRows.length - selectedCount,
+            excluded,
+          },
+        };
       }
 
       case 'apply_merit_decisions': {
         const { course, academic_year, quota } = body;
         if (!course) return { status: 400, body: { error: 'course is required.', code: 'VALIDATION_ERROR' } };
+        const courseStr = String(course).trim();
+        const yearStr = academic_year ? String(academic_year).trim() : null;
+        const quotaStr = quota ? String(quota).trim() : null;
+
+        let meritQuery = supabaseAdmin
+          .from('admission_merit_lists')
+          .select('application_id, student_name, rank, merit_score, status')
+          .eq('course_name', courseStr)
+          .not('application_id', 'is', null)
+          .order('rank', { ascending: true });
+        if (yearStr) meritQuery = meritQuery.eq('academic_year', yearStr);
+        if (quotaStr) meritQuery = meritQuery.eq('quota', quotaStr);
+        const { data: meritRows } = await meritQuery;
+
+        if (!meritRows || meritRows.length === 0) {
+          return { status: 400, body: { error: 'No generated merit list found for this course. Generate ranking first.', code: 'NO_MERIT_LIST' } };
+        }
+
+        const meritAppIds = meritRows.map((m: any) => m.application_id).filter(Boolean);
+        if (meritAppIds.length > 0) {
+          const { data: submittedApps } = await supabaseAdmin
+            .from('admission_applications')
+            .select('id, status')
+            .in('id', meritAppIds)
+            .eq('status', 'Submitted');
+          for (const sa of submittedApps || []) {
+            await supabaseAdmin.rpc('admission_set_status', {
+              p_application_id: sa.id,
+              p_new_status: 'Under Review',
+              p_remarks: 'Moved to Under Review for merit ranking application',
+              p_actor: callerUser.id,
+            });
+          }
+        }
+
         const { data, error } = await supabaseAdmin.rpc('admission_apply_merit', {
-          p_course: String(course), p_academic_year: academic_year ? String(academic_year) : null,
-          p_quota: quota ? String(quota) : null, p_actor: callerUser.id,
+          p_course: courseStr,
+          p_academic_year: yearStr,
+          p_quota: quotaStr,
+          p_actor: callerUser.id,
         });
-        if (error) return { status: 500, body: { error: 'The decisions could not be applied.', code: 'APPLY_FAILED' } };
+        if (error) return { status: 500, body: { error: `The decisions could not be applied: ${error.message}`, code: 'APPLY_FAILED' } };
         return { status: 200, body: data };
       }
 

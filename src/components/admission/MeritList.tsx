@@ -17,9 +17,9 @@ import { admissionConfigService, DEFAULT_ADMISSION_CONFIG, type AdmissionSetupCo
 import { evaluateEntranceTestResult } from '@/lib/admissionConfigHelpers';
 
 const ANY_QUOTA = '__all__';
+const ALL_FILTER = '__all__';
 
-/** Applications that take part in ranking (mirrors admission_publish_merit in migration 039). */
-const RANKABLE = ['Under Review', 'Approved', 'Waitlisted', 'Offered'];
+const EXCLUDED_STATUSES = ['Rejected', 'Withdrawn', 'Cancelled'];
 
 export const MeritList = () => {
   const { toast } = useToast();
@@ -28,9 +28,11 @@ export const MeritList = () => {
   const [applications, setApplications] = useState<any[]>([]);
   const [merit, setMerit] = useState<any[]>([]);
   const [tests, setTests] = useState<any[]>([]);
+  const [coursesList, setCoursesList] = useState<any[]>([]);
   const [admConfig, setAdmConfig] = useState<AdmissionSetupConfigPayload>(DEFAULT_ADMISSION_CONFIG);
 
-  const [course, setCourse] = useState('');
+  const [department, setDepartment] = useState(ALL_FILTER);
+  const [course, setCourse] = useState(ALL_FILTER);
   const [year, setYear] = useState('all');
   const [seats, setSeats] = useState('');
   const [quota, setQuota] = useState(ANY_QUOTA);
@@ -43,18 +45,20 @@ export const MeritList = () => {
 
   const load = useCallback(async () => {
     try {
-      const [apps, rows, q, testRows, cfg] = await Promise.all([
+      const [apps, rows, q, testRows, cfg, crs] = await Promise.all([
         db.getAdmissionApplications(),
         db.getAdmissionMeritLists(),
         supabase.from('admission_quotas' as any).select('code, name').eq('active', true).order('sort_order'),
         db.getAdmissionEntranceTests(),
         admissionConfigService.getConfig(),
+        db.getCourses(),
       ]);
       setApplications(apps as any[]);
       setMerit(rows);
       setQuotas(((q as any).data || []) as any[]);
       setTests((testRows || []) as any[]);
       setAdmConfig(cfg);
+      setCoursesList((crs || []) as any[]);
       setLoadError(null);
     } catch (err: any) {
       setLoadError(err?.message || 'Could not load the merit list.');
@@ -71,26 +75,49 @@ export const MeritList = () => {
   }, [load]);
 
   useRealtimeSubscription({ table: 'app_settings', onChange: load });
+  useRealtimeSubscription({ table: 'admission_applications', onChange: load });
   useRealtimeSubscription({ table: 'admission_entrance_tests', onChange: load });
   useRealtimeSubscription({ table: 'admission_merit_lists', onChange: load });
 
-  const courses = useMemo(
-    () => Array.from(new Set(applications.filter((a) => RANKABLE.includes(a.status)).map((a) => a.class_name).filter(Boolean))).sort() as string[],
-    [applications]
-  );
-  useEffect(() => {
-    if (!course && courses.length > 0) setCourse(courses[0]);
-  }, [courses, course]);
+  const courseDeptMap = useMemo(() => {
+    const map = new Map<string, string>();
+    coursesList.forEach((c) => {
+      if (c?.name && c?.department) {
+        map.set(String(c.name).trim().toLowerCase(), String(c.department).trim());
+      }
+      if (c?.code && c?.department) {
+        map.set(String(c.code).trim().toLowerCase(), String(c.department).trim());
+      }
+    });
+    return map;
+  }, [coursesList]);
 
-  const years = useMemo(
-    () => Array.from(new Set(applications.filter((a) => a.class_name === course).map((a) => a.academic_year).filter(Boolean))).sort() as string[],
-    [applications, course]
-  );
-  const appById = useMemo(() => new Map(applications.map((a) => [a.id, a])), [applications]);
-  const testByAppId = useMemo(() => new Map(tests.map((t) => [t.application_id, t])), [tests]);
+  const getAppCourse = useCallback((a: any): string => {
+    return String(a?.class_name || a?.class_applied || a?.program || '').trim();
+  }, []);
+
+  const getAppDepartment = useCallback((a: any): string => {
+    if (a?.department && String(a.department).trim()) return String(a.department).trim();
+    const crs = getAppCourse(a);
+    if (!crs) return '';
+    return courseDeptMap.get(crs.toLowerCase()) || '';
+  }, [courseDeptMap, getAppCourse]);
+
+  const testByAppId = useMemo(() => {
+    const map = new Map<string, any>();
+    tests.forEach((t) => {
+      if (!t?.application_id) return;
+      const existing = map.get(t.application_id);
+      if (!existing || (t.status === 'Completed' && existing.status !== 'Completed')) {
+        map.set(t.application_id, t);
+      }
+    });
+    return map;
+  }, [tests]);
+
   const passedTestAppIds = useMemo(() => {
     const set = new Set<string>();
-    tests.forEach((t) => {
+    testByAppId.forEach((t, appId) => {
       if (t.status !== 'Completed') return;
       const evalRes = evaluateEntranceTestResult(
         t.score,
@@ -98,67 +125,242 @@ export const MeritList = () => {
         admConfig.general.entranceTestMaxMarks,
         admConfig.general.entranceTestPassMarks
       );
-      if (evalRes.status === 'Pass') set.add(t.application_id);
+      if (evalRes.status === 'Pass') set.add(appId);
     });
     return set;
-  }, [tests, admConfig.general.entranceTestMaxMarks, admConfig.general.entranceTestPassMarks]);
+  }, [testByAppId, admConfig.general.entranceTestMaxMarks, admConfig.general.entranceTestPassMarks]);
 
-  const candidates = applications.filter(
-    (a) =>
-      a.class_name === course &&
-      RANKABLE.includes(a.status) &&
-      passedTestAppIds.has(a.id) &&
-      (year === 'all' || a.academic_year === year) &&
-      (quota === ANY_QUOTA || a.quota === quota)
+  const allEligibleApps = useMemo(
+    () =>
+      applications.filter(
+        (a) => !EXCLUDED_STATUSES.includes(a.status) && passedTestAppIds.has(a.id)
+      ),
+    [applications, passedTestAppIds]
   );
+
+  const departments = useMemo(() => {
+    const set = new Set<string>();
+    allEligibleApps.forEach((a) => {
+      const d = getAppDepartment(a);
+      if (d) set.add(d);
+    });
+    coursesList.forEach((c) => {
+      if (c?.department) set.add(String(c.department).trim());
+    });
+    return Array.from(set).sort();
+  }, [allEligibleApps, coursesList, getAppDepartment]);
+
+  const courses = useMemo(() => {
+    const set = new Set<string>();
+    applications.forEach((a) => {
+      if (EXCLUDED_STATUSES.includes(a.status)) return;
+      const crs = getAppCourse(a);
+      if (!crs) return;
+      if (department !== ALL_FILTER && getAppDepartment(a) !== department) return;
+      set.add(crs);
+    });
+    return Array.from(set).sort();
+  }, [applications, department, getAppCourse, getAppDepartment]);
+
+  useEffect(() => {
+    if (course !== ALL_FILTER && courses.length > 0 && !courses.includes(course)) {
+      setCourse(ALL_FILTER);
+    }
+  }, [courses, course]);
+
+  const years = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          applications
+            .filter((a) => {
+              if (department !== ALL_FILTER && getAppDepartment(a) !== department) return false;
+              if (course !== ALL_FILTER && getAppCourse(a) !== course) return false;
+              return true;
+            })
+            .map((a) => a.academic_year)
+            .filter(Boolean)
+        )
+      ).sort() as string[],
+    [applications, department, course, getAppDepartment, getAppCourse]
+  );
+
+  const meritByAppId = useMemo(() => {
+    const map = new Map<string, any>();
+    merit.forEach((m) => {
+      if (m.application_id) map.set(m.application_id, m);
+    });
+    return map;
+  }, [merit]);
+
+  const filteredEligible = useMemo(() => {
+    return allEligibleApps
+      .filter((a) => {
+        if (department !== ALL_FILTER && getAppDepartment(a) !== department) return false;
+        if (course !== ALL_FILTER && getAppCourse(a) !== course) return false;
+        if (year !== 'all' && a.academic_year !== year) return false;
+        if (quota !== ANY_QUOTA && a.quota !== quota) return false;
+        return true;
+      })
+      .map((a) => {
+        const testRec = testByAppId.get(a.id);
+        const rawScore = Number(testRec?.score ?? 0);
+        const maxScore = Number(testRec?.max_score || admConfig.general.entranceTestMaxMarks || 100);
+        const pct = maxScore > 0 ? (rawScore / maxScore) * 100 : 0;
+        const meritRec = meritByAppId.get(a.id);
+        return {
+          application: a,
+          testRec,
+          rawScore,
+          maxScore,
+          pct,
+          department: getAppDepartment(a) || '—',
+          course: getAppCourse(a) || '—',
+          applicationNo: a.application_no || a.application_number || '—',
+          studentName: a.name || a.applicant_name || '—',
+          meritRec,
+        };
+      })
+      .sort((x, y) => {
+        if (y.rawScore !== x.rawScore) return y.rawScore - x.rawScore;
+        if (y.pct !== x.pct) return y.pct - x.pct;
+        return String(x.applicationNo).localeCompare(String(y.applicationNo));
+      });
+  }, [
+    allEligibleApps,
+    department,
+    course,
+    year,
+    quota,
+    getAppDepartment,
+    getAppCourse,
+    testByAppId,
+    admConfig.general.entranceTestMaxMarks,
+    meritByAppId,
+  ]);
+
   const rows = merit
-    .filter((m) => m.course_name === course && (year === 'all' || m.academic_year === year) && (quota === ANY_QUOTA || m.quota === quota))
+    .filter(
+      (m) =>
+        (department === ALL_FILTER || courses.includes(m.course_name)) &&
+        (course === ALL_FILTER || m.course_name === course) &&
+        (year === 'all' || m.academic_year === year) &&
+        (quota === ANY_QUOTA || m.quota === quota)
+    )
     .filter((m) => !m.application_id || passedTestAppIds.has(m.application_id));
   const selected = rows.filter((r) => r.status === 'Selected').length;
 
   const seatsBlank = seats.trim() === '';
   const seatsNum = Number(seats);
   const wq = Number(weightQ);
-  // blank seats = take them from the seat matrix (needs a quota and an academic year)
-  const seatsOk = seatsBlank ? (quota !== ANY_QUOTA && year !== 'all') : Number.isInteger(seatsNum) && seatsNum >= 1;
-  const inputsOk = seatsOk && Number.isInteger(wq) && wq >= 0 && wq <= 100;
+  const seatsValid = seatsBlank || (Number.isInteger(seatsNum) && seatsNum >= 1);
+  const weightValid = Number.isInteger(wq) && wq >= 0 && wq <= 100;
+
+  const targetCourses = useMemo(() => {
+    if (course !== ALL_FILTER) return [course];
+    return Array.from(new Set(filteredEligible.map((e) => e.course).filter((c) => c && c !== '—'))).sort();
+  }, [course, filteredEligible]);
+
+  const applyTargetCourses = useMemo(() => {
+    if (course !== ALL_FILTER) return [course];
+    return Array.from(new Set(rows.map((r) => r.course_name).filter(Boolean))).sort() as string[];
+  }, [course, rows]);
 
   const generate = async () => {
-    if (!inputsOk) {
-      toast({ title: 'Check the inputs', description: seatsBlank ? 'Leave seats blank only when a quota and an academic year are chosen (seats then come from the seat matrix). Otherwise enter the number of seats.' : 'Seats must be a whole number of at least 1 and the weight a whole number from 0 to 100.', variant: 'destructive' });
+    if (!seatsValid || !weightValid) {
+      toast({
+        title: 'Check the inputs',
+        description: 'Seats (when entered) must be a whole number of at least 1, and Qualifying weight % must be a whole number from 0 to 100.',
+        variant: 'destructive',
+      });
       return;
     }
-    if (rows.length > 0 && !(await askConfirm(`This replaces the current merit list for ${course}. Continue?`, { title: 'Replace merit list', confirmLabel: 'Replace' }))) return;
+    if (targetCourses.length === 0) {
+      toast({
+        title: 'No eligible applicants',
+        description: 'There are no eligible applicants who passed the Entrance Test for the selected filters.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const confirmScope = course === ALL_FILTER ? `${targetCourses.length} course(s)` : course;
+    if (rows.length > 0 && !(await askConfirm(`This replaces the current merit list for ${confirmScope}. Continue?`, { title: 'Replace merit list', confirmLabel: 'Replace' }))) return;
+
     setGenerating(true);
     try {
-      const r = await db.publishMeritList({ course, academicYear: year === 'all' ? undefined : year, seats: seatsBlank ? undefined : seatsNum, weightQualifying: wq, quota: quota === ANY_QUOTA ? undefined : quota });
-      setExcluded(r.excluded ?? []);
+      let totalRanked = 0;
+      let totalSelected = 0;
+      let totalWaitlisted = 0;
+      const allExcluded: { name: string; reason: string }[] = [];
+
+      for (const crs of targetCourses) {
+        const crsCount = filteredEligible.filter((e) => e.course === crs).length;
+        const useSeatMatrix = seatsBlank && quota !== ANY_QUOTA && year !== 'all';
+        const effectiveSeats = seatsBlank ? (useSeatMatrix ? undefined : Math.max(1, crsCount)) : seatsNum;
+        const r = await db.publishMeritList({
+          course: crs,
+          academicYear: year === 'all' ? undefined : year,
+          seats: effectiveSeats,
+          weightQualifying: wq,
+          quota: quota === ANY_QUOTA ? undefined : quota,
+        });
+        totalRanked += Number(r.ranked ?? 0);
+        totalSelected += Number(r.selected ?? 0);
+        totalWaitlisted += Number(r.waitlisted ?? 0);
+        if (Array.isArray(r.excluded)) {
+          allExcluded.push(...r.excluded);
+        }
+      }
+
+      setExcluded(allExcluded);
       setSkipped([]);
       toast({
         title: 'Merit list generated',
-        description: `${r.seats} seat${r.seats === 1 ? '' : 's'}; ${r.ranked} ranked: ${r.selected} selected, ${r.waitlisted} waitlisted${r.excluded?.length ? `, ${r.excluded.length} could not be ranked` : ''}.`,
+        description: `${totalRanked} ranked across ${targetCourses.length} course${targetCourses.length === 1 ? '' : 's'}: ${totalSelected} selected, ${totalWaitlisted} waitlisted${allExcluded.length ? `, ${allExcluded.length} excluded` : ''}.`,
       });
       await load();
     } catch (err: any) {
-      toast({ title: 'Merit list not generated', description: err?.message, variant: 'destructive' });
+      toast({ title: 'Merit list not generated', description: err?.message || 'Failed to generate merit list.', variant: 'destructive' });
     } finally {
       setGenerating(false);
     }
   };
 
   const apply = async () => {
+    if (applyTargetCourses.length === 0) {
+      toast({
+        title: 'No merit list to apply',
+        description: 'Generate the merit ranking first before applying decisions to applications.',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (!(await askConfirm('Selected applicants will be marked Approved and the rest Waitlisted. Continue?', { title: 'Apply merit decisions', confirmLabel: 'Apply' }))) return;
     setApplying(true);
     try {
-      const r = await db.applyMeritDecisions({ course, academicYear: year === 'all' ? undefined : year, quota: quota === ANY_QUOTA ? undefined : quota });
-      setSkipped(r.skipped ?? []);
+      let totalUpdated = 0;
+      const allSkipped: { name: string; reason: string }[] = [];
+
+      for (const crs of applyTargetCourses) {
+        const r = await db.applyMeritDecisions({
+          course: crs,
+          academicYear: year === 'all' ? undefined : year,
+          quota: quota === ANY_QUOTA ? undefined : quota,
+        });
+        totalUpdated += Number(r.updated ?? 0);
+        if (Array.isArray(r.skipped)) {
+          allSkipped.push(...r.skipped);
+        }
+      }
+
+      setSkipped(allSkipped);
       toast({
         title: 'Decisions applied',
-        description: `${r.updated} application${r.updated === 1 ? '' : 's'} updated${r.skipped?.length ? `, ${r.skipped.length} left unchanged (see below)` : ''}.`,
+        description: `${totalUpdated} application${totalUpdated === 1 ? '' : 's'} updated${allSkipped.length ? `, ${allSkipped.length} left unchanged (see below)` : ''}.`,
       });
       await load();
     } catch (err: any) {
-      toast({ title: 'Decisions not applied', description: err?.message, variant: 'destructive' });
+      toast({ title: 'Decisions not applied', description: err?.message || 'Failed to apply merit decisions.', variant: 'destructive' });
     } finally {
       setApplying(false);
     }
@@ -178,10 +380,6 @@ export const MeritList = () => {
         </CardContent></Card>
       ) : loading ? (
         <div className="flex justify-center py-10"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-      ) : courses.length === 0 ? (
-        <Card><CardContent className="p-8 text-center text-muted-foreground">
-          No applications are under review yet. Move applications to “Under Review” in the Applications tab to rank them.
-        </CardContent></Card>
       ) : (
         <>
           <Card>
@@ -193,16 +391,29 @@ export const MeritList = () => {
                 </Badge>
               </div>
               <CardDescription>
-                Only candidates who passed the Entrance Test ({admConfig.general.entranceTestPassMarks}/{admConfig.general.entranceTestMaxMarks}) are included, ranked by entrance test score (qualifying weight: {Number.isFinite(wq) ? wq : '0'}%, entrance weight: {Number.isFinite(wq) ? 100 - wq : '100'}%).
+                Only candidates who passed the Entrance Test ({admConfig.general.entranceTestPassMarks}/{admConfig.general.entranceTestMaxMarks}) are included, ranked by entrance test score in descending order.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
-                <div className="space-y-1.5 md:col-span-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Department</Label>
+                  <Select value={department} onValueChange={(v) => { setDepartment(v); setCourse(ALL_FILTER); setYear('all'); setExcluded([]); setSkipped([]); }}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={ALL_FILTER}>All departments</SelectItem>
+                      {departments.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Course</Label>
                   <Select value={course} onValueChange={(v) => { setCourse(v); setYear('all'); setExcluded([]); setSkipped([]); }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{courses.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                    <SelectContent>
+                      <SelectItem value={ALL_FILTER}>All courses</SelectItem>
+                      {courses.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-1.5">
@@ -235,7 +446,7 @@ export const MeritList = () => {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-4">
-                <Button onClick={generate} disabled={generating || applying || !inputsOk || candidates.length === 0}>
+                <Button onClick={generate} disabled={generating || applying || filteredEligible.length === 0}>
                   {generating ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
                   {rows.length > 0 ? 'Regenerate ranking' : 'Generate ranking'}
                 </Button>
@@ -243,53 +454,71 @@ export const MeritList = () => {
                   {applying ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
                   Apply to applications
                 </Button>
-                <span className="text-xs text-muted-foreground">{candidates.length} passed applicant{candidates.length === 1 ? '' : 's'} eligible for ranking</span>
+                <span className="text-xs text-muted-foreground">
+                  {filteredEligible.length} eligible applicant{filteredEligible.length === 1 ? '' : 's'} passed entrance test
+                  {rows.length > 0 ? ` · ${rows.length} ranked` : ''}
+                </span>
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Ranking{rows.length > 0 ? ` — ${selected} selected, ${rows.length - selected} waitlisted` : ''}</CardTitle>
+              <CardTitle className="text-lg">
+                Merit Ranking ({filteredEligible.length} eligible{rows.length > 0 ? ` — ${selected} selected, ${rows.length - selected} waitlisted` : ''})
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-16">Rank</TableHead>
-                    <TableHead>Applicant</TableHead>
-                    <TableHead>Student ID</TableHead>
-                    <TableHead>Entrance Score</TableHead>
-                    <TableHead>Merit Score</TableHead>
-                    <TableHead>Merit result</TableHead>
-                    <TableHead>Application</TableHead>
+                    <TableHead className="w-24">Merit Rank</TableHead>
+                    <TableHead>Student Name</TableHead>
+                    <TableHead>Application ID</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>Course</TableHead>
+                    <TableHead>Entrance Test Score</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.length === 0 ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No ranking yet for this course. Only candidates who passed the entrance test are ranked.</TableCell></TableRow>
-                  ) : rows.map((r) => {
-                    const app = appById.get(r.application_id);
-                    const testRec = testByAppId.get(r.application_id);
+                  {filteredEligible.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        No eligible students found. Applicants appear automatically once their Entrance Test score meets the pass mark ({admConfig.general.entranceTestPassMarks} / {admConfig.general.entranceTestMaxMarks}).
+                      </TableCell>
+                    </TableRow>
+                  ) : filteredEligible.map((item, idx) => {
+                    const meritRank = item.meritRec?.rank ?? idx + 1;
                     return (
-                      <TableRow key={r.id}>
-                        <TableCell className="font-mono font-semibold">{r.rank}</TableCell>
-                        <TableCell className="text-sm font-medium">{r.student_name}</TableCell>
-                        <TableCell className="font-mono text-xs">{app?.application_no ?? '—'}</TableCell>
+                      <TableRow key={item.application.id}>
+                        <TableCell className="font-mono font-semibold">#{meritRank}</TableCell>
+                        <TableCell className="text-sm font-medium">{item.studentName}</TableCell>
+                        <TableCell className="font-mono text-xs">{item.applicationNo}</TableCell>
+                        <TableCell className="text-sm">{item.department}</TableCell>
+                        <TableCell className="text-sm">{item.course}</TableCell>
                         <TableCell className="font-mono text-xs">
-                          {testRec?.score != null ? (
-                            <span className="inline-flex items-center gap-1.5">
-                              <span>{testRec.score} / {testRec.max_score}</span>
-                              <Badge className="bg-emerald-600 text-white text-[10px]">Pass</Badge>
-                            </span>
-                          ) : '—'}
-                        </TableCell>
-                        <TableCell className="font-mono text-sm">{Number(r.merit_score).toFixed(2)}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={r.status === 'Selected' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-orange-100 text-orange-800 border-orange-200'}>{r.status}</Badge>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>{item.rawScore} / {item.maxScore}</span>
+                            <span className="text-muted-foreground">({item.pct.toFixed(1)}%)</span>
+                            <Badge className="bg-emerald-600 text-white text-[10px]">Pass</Badge>
+                          </span>
                         </TableCell>
                         <TableCell>
-                          {app ? <Badge variant="outline" className={STATUS_STYLE[app.status as AdmissionStatus] ?? ''}>{app.status}</Badge> : '—'}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.meritRec?.status ? (
+                              <Badge variant="outline" className={item.meritRec.status === 'Selected' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-orange-100 text-orange-800 border-orange-200'}>
+                                {item.meritRec.status}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="bg-sky-50 text-sky-800 border-sky-200">
+                                Eligible
+                              </Badge>
+                            )}
+                            <Badge variant="outline" className={STATUS_STYLE[item.application.status as AdmissionStatus] ?? ''}>
+                              {item.application.status}
+                            </Badge>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

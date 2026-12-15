@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,221 +7,329 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CreditCard, CheckCircle, Clock, AlertCircle, Plus, Loader2, Download } from 'lucide-react';
+import { CreditCard, CheckCircle, Clock, AlertCircle, Plus, Loader2, Download, Search, History, Receipt } from 'lucide-react';
 import { db } from '@/services/supabase/database';
-import { admissionConfigService, type CourseFeeRule } from '@/services/admissionConfigService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
-import { OFFICIAL_COURSES } from '@/constants/courses';
-import { useCollegeCourses } from '@/hooks/useCollegeCourses';
-import type { StudentFee, Profile } from '@/types/database.types';
-import { StudentSearchSelect } from '@/components/shared/StudentSearchSelect';
+
+interface AdmissionPaymentItem {
+  id: string;
+  source: string;
+  amount: number;
+  paymentDate: string | null;
+  paymentMode: string;
+  reference: string;
+  receiptNumber: string | null;
+  receipt: any | null;
+}
+
+interface AdmissionFeeStudentRecord {
+  key: string;
+  applicationId: string | null;
+  studentRecordId: string | null;
+  studentUserId: string | null;
+  studentFeeId: string | null;
+  studentId: string;
+  studentName: string;
+  department: string;
+  course: string;
+  academicYear: string;
+  applicationStatus: string;
+  totalAdmissionFee: number;
+  paidAmount: number;
+  balance: number;
+  lastPaymentDate: string | null;
+  paymentStatus: 'Paid' | 'Partially Paid' | 'Pending';
+  payments: AdmissionPaymentItem[];
+}
 
 export const AdmissionFees = () => {
   const { toast } = useToast();
-  const { collegeCourses: coursesList } = useCollegeCourses();
   const [loading, setLoading] = useState(true);
-  const [fees, setFees] = useState<StudentFee[]>([]);
-  const [students, setStudents] = useState<Profile[]>([]);
-  const [feeRules, setFeeRules] = useState<CourseFeeRule[]>([]);
-  const [selectedStudent, setSelectedStudent] = useState<Profile | null>(null);
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [selectedReceipt, setSelectedReceipt] = useState<StudentFee | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [paidStudents, setPaidStudents] = useState<AdmissionFeeStudentRecord[]>([]);
+  const [admittedStudents, setAdmittedStudents] = useState<AdmissionFeeStudentRecord[]>([]);
+  const [listSearch, setListSearch] = useState('');
 
-  const [formData, setFormData] = useState({
-    student_name: '',
-    program: OFFICIAL_COURSES[0].name,
-    amount: '' as string | number,
-    paid_amount: '' as string | number,
-    payment_method: 'Online Banking',
-    status: 'paid' as 'paid' | 'pending' | 'overdue'
-  });
+  // Separate payment modal state
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [studentQuery, setStudentQuery] = useState('');
+  const [selectedStudentKey, setSelectedStudentKey] = useState<string>('');
+  const [payAmount, setPayAmount] = useState('');
+  const [paymentMode, setPaymentMode] = useState('Cash');
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [reference, setReference] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [submitting, setSubmitting] = useState(false);
+
+  // History & Receipt modal state
+  const [historyStudent, setHistoryStudent] = useState<AdmissionFeeStudentRecord | null>(null);
+  const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
 
   const loadFees = useCallback(async () => {
     try {
-      const [feeData, studentList, admCfg] = await Promise.all([
-        db.getStudentFees(),
-        db.getAllStudents(),
-        admissionConfigService.getConfig().catch(() => null),
-      ]);
-      setFees(feeData || []);
-      setStudents(studentList || []);
-      if (admCfg?.feeRules) setFeeRules(admCfg.feeRules);
-    } catch (err) {
-      console.error('Failed to load admission fees:', err);
+      const res = await db.getAdmissionFeeLedger();
+      setPaidStudents(res.paidStudents || []);
+      setAdmittedStudents(res.admittedStudents || []);
+      setLoadError(null);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to load admission fee records.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadFees();
+    void loadFees();
     const onSetupUpdated = () => { void loadFees(); };
     window.addEventListener('admission_setup_updated', onSetupUpdated);
     return () => window.removeEventListener('admission_setup_updated', onSetupUpdated);
   }, [loadFees]);
 
+  useRealtimeSubscription({ table: 'admission_fees', onChange: loadFees, onReconnect: loadFees });
   useRealtimeSubscription({ table: 'student_fees', onChange: loadFees, onReconnect: loadFees });
+  useRealtimeSubscription({ table: 'fee_receipts', onChange: loadFees, onReconnect: loadFees });
+
+  const selectedAdmitted = useMemo(
+    () => admittedStudents.find((s) => s.key === selectedStudentKey) || null,
+    [admittedStudents, selectedStudentKey]
+  );
+
+  const filteredAdmittedOptions = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    const list = admittedStudents.filter((s) => {
+      if (!q) return true;
+      return (
+        s.studentId.toLowerCase().includes(q) ||
+        s.studentName.toLowerCase().includes(q) ||
+        s.course.toLowerCase().includes(q)
+      );
+    });
+    return list.slice(0, 50);
+  }, [admittedStudents, studentQuery]);
+
+  const filteredPaidList = useMemo(() => {
+    const q = listSearch.trim().toLowerCase();
+    if (!q) return paidStudents;
+    return paidStudents.filter((r) =>
+      r.studentId.toLowerCase().includes(q) ||
+      r.studentName.toLowerCase().includes(q) ||
+      r.department.toLowerCase().includes(q) ||
+      r.course.toLowerCase().includes(q)
+    );
+  }, [paidStudents, listSearch]);
+
+  const openSeparatePayment = (student?: AdmissionFeeStudentRecord) => {
+    setIdempotencyKey(crypto.randomUUID());
+    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setPaymentMode('Cash');
+    setReference('');
+    setStudentQuery('');
+    if (student) {
+      setSelectedStudentKey(student.key);
+      setPayAmount(student.balance > 0 ? String(student.balance) : '');
+    } else {
+      setSelectedStudentKey('');
+      setPayAmount('');
+    }
+    setIsAddOpen(true);
+  };
+
+  const handleSelectStudent = (key: string) => {
+    setSelectedStudentKey(key);
+    const st = admittedStudents.find((s) => s.key === key);
+    if (st) {
+      setPayAmount(st.balance > 0 ? String(st.balance) : '');
+    }
+  };
 
   const handleRecordPayment = async () => {
-    if (!selectedStudent) {
-      toast({ title: 'Validation Error', description: 'Please select an enrolled student by Student ID or name.', variant: 'destructive' });
+    if (!selectedAdmitted) {
+      toast({ title: 'Validation Error', description: 'Please select an admitted student by Student ID or Name.', variant: 'destructive' });
       return;
     }
-    const parsedTotal = Number(formData.amount);
-    const parsedPaid = formData.paid_amount === '' ? 0 : Number(formData.paid_amount);
-    if (!Number.isFinite(parsedTotal) || parsedTotal <= 0 || !Number.isFinite(parsedPaid) || parsedPaid < 0) {
-      toast({ title: 'Validation Error', description: 'Enter valid positive fee and paid amounts.', variant: 'destructive' });
+    const parsedAmt = Number(payAmount);
+    if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      toast({ title: 'Validation Error', description: 'Enter a valid positive payment amount.', variant: 'destructive' });
+      return;
+    }
+    if (selectedAdmitted.totalAdmissionFee > 0 && selectedAdmitted.balance <= 0) {
+      toast({ title: 'Already Paid', description: 'Admission fee is already fully paid for this student.', variant: 'destructive' });
+      return;
+    }
+    if (selectedAdmitted.totalAdmissionFee > 0 && parsedAmt > selectedAdmitted.balance) {
+      toast({
+        title: 'Overpayment Blocked',
+        description: `Payment amount cannot exceed remaining balance of ₹${selectedAdmitted.balance.toLocaleString('en-IN')}.`,
+        variant: 'destructive',
+      });
       return;
     }
 
     setSubmitting(true);
     try {
-      const created = await db.createStudentFee({
-        student_id: selectedStudent.id,
-        student_name: selectedStudent.name,
-        class_name: selectedStudent.class_name || selectedStudent.department || formData.program,
-        term: 'Admission & 1st Year Tuition',
-        total_due: parsedTotal,
-        paid_amount: parsedPaid,
-        due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        status: formData.status
+      const res = await db.recordSeparateAdmissionPayment({
+        studentRecordId: selectedAdmitted.studentRecordId,
+        applicationId: selectedAdmitted.applicationId,
+        studentFeeId: selectedAdmitted.studentFeeId,
+        amount: parsedAmt,
+        paymentMode,
+        paymentDate,
+        reference: reference.trim() || undefined,
+        idempotencyKey,
       });
 
-      if (created) {
-        toast({ 
-          title: 'Payment Recorded', 
-          description: `Admission fee for ${selectedStudent.name} (${selectedStudent.student_id || selectedStudent.roll_number}) saved in Supabase.` 
-        });
-        setIsAddOpen(false);
-        setSelectedStudent(null);
-        setFormData({
-          student_name: '',
-          program: coursesList[0]?.name || OFFICIAL_COURSES[0].name,
-          amount: '',
-          paid_amount: '',
-          payment_method: 'Online Banking',
-          status: 'paid'
-        });
-        loadFees();
+      toast({
+        title: res.duplicate ? 'Already Recorded' : 'Payment Recorded',
+        description: `₹${parsedAmt.toLocaleString('en-IN')} collected for ${selectedAdmitted.studentName} (${selectedAdmitted.studentId}).`,
+      });
+      setIsAddOpen(false);
+      await loadFees();
+      if (res.receipt) {
+        setSelectedReceipt(res.receipt);
       }
     } catch (err: any) {
-      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+      toast({ title: 'Payment Failed', description: err?.message || 'Could not record payment.', variant: 'destructive' });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const totalCollected = fees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
-  const paidCount = fees.filter(f => f.status === 'paid').length;
-  const pendingCount = fees.filter(f => f.status === 'pending' || f.status === 'partially_paid').length;
-  const overdueCount = fees.filter(f => f.status === 'overdue').length;
+  const totalCollected = paidStudents.reduce((sum, f) => sum + Number(f.paidAmount || 0), 0);
+  const paidCount = paidStudents.filter((f) => f.paymentStatus === 'Paid').length;
+  const partialCount = paidStudents.filter((f) => f.paymentStatus === 'Partially Paid').length;
+  const totalBalanceDue = paidStudents.reduce((sum, f) => sum + Number(f.balance || 0), 0);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-semibold">Admission Fee Management</h2>
-          <p className="text-muted-foreground">Track and record admission deposits and tuition fees across all 9 programs</p>
+          <p className="text-muted-foreground text-sm">
+            View admission-time and separate admission fee payments synced with Finance Manager
+          </p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="flex items-center gap-2">
+        <Button onClick={() => openSeparatePayment()} className="flex items-center gap-2">
           <Plus className="w-4 h-4" />
           Record Admission Fee
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
-          <CardContent className="p-6 text-center">
-            <CreditCard className="h-8 w-8 mx-auto text-primary mb-2" />
-            <p className="text-2xl font-bold">₹{totalCollected.toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">Total Collected</p>
+          <CardContent className="p-5 text-center">
+            <CreditCard className="h-7 w-7 mx-auto text-primary mb-2" />
+            <p className="text-2xl font-bold font-mono">₹{totalCollected.toLocaleString('en-IN')}</p>
+            <p className="text-xs text-muted-foreground">Total Admission Collected</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-6 text-center">
-            <CheckCircle className="h-8 w-8 mx-auto text-green-600 mb-2" />
-            <p className="text-2xl font-bold">{loading ? '…' : paidCount}</p>
-            <p className="text-sm text-muted-foreground">Fully Paid</p>
+          <CardContent className="p-5 text-center">
+            <CheckCircle className="h-7 w-7 mx-auto text-green-600 mb-2" />
+            <p className="text-2xl font-bold font-mono">{loading ? '…' : paidCount}</p>
+            <p className="text-xs text-muted-foreground">Fully Paid Students</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-6 text-center">
-            <Clock className="h-8 w-8 mx-auto text-amber-500 mb-2" />
-            <p className="text-2xl font-bold">{loading ? '…' : pendingCount}</p>
-            <p className="text-sm text-muted-foreground">Pending / Balance Due</p>
+          <CardContent className="p-5 text-center">
+            <Clock className="h-7 w-7 mx-auto text-amber-500 mb-2" />
+            <p className="text-2xl font-bold font-mono">{loading ? '…' : partialCount}</p>
+            <p className="text-xs text-muted-foreground">Partially Paid</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-6 text-center">
-            <AlertCircle className="h-8 w-8 mx-auto text-red-600 mb-2" />
-            <p className="text-2xl font-bold">{loading ? '…' : overdueCount}</p>
-            <p className="text-sm text-muted-foreground">Overdue</p>
+          <CardContent className="p-5 text-center">
+            <AlertCircle className="h-7 w-7 mx-auto text-red-600 mb-2" />
+            <p className="text-2xl font-bold font-mono">₹{totalBalanceDue.toLocaleString('en-IN')}</p>
+            <p className="text-xs text-muted-foreground">Pending Balance Due</p>
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Fee Payment Ledger</CardTitle>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <CardTitle>Admission Fee Paid Students List</CardTitle>
+            <CardDescription>
+              Automatically includes payments made during admission and separate counter collections
+            </CardDescription>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
+            <Input
+              placeholder="Search Student ID, Name, Course..."
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              className="pl-9 h-9 text-xs"
+            />
+          </div>
         </CardHeader>
         <CardContent>
-          {loading ? (
+          {loadError ? (
+            <div className="text-center py-8 space-y-2">
+              <p className="text-sm text-destructive">{loadError}</p>
+              <Button size="sm" variant="outline" onClick={() => { setLoading(true); void loadFees(); }}>Retry</Button>
+            </div>
+          ) : loading ? (
             <div className="flex justify-center py-10">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
             </div>
-          ) : fees.length === 0 ? (
-            <p className="text-center py-8 text-muted-foreground">No admission fee transactions recorded yet.</p>
+          ) : filteredPaidList.length === 0 ? (
+            <p className="text-center py-8 text-muted-foreground text-sm">
+              No admission fee payments recorded yet.
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Student Name</TableHead>
                     <TableHead>Student ID</TableHead>
-                    <TableHead>Fee Term</TableHead>
-                    <TableHead>Total Fee</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>Course</TableHead>
+                    <TableHead>Total Admission Fee</TableHead>
                     <TableHead>Paid Amount</TableHead>
-                    <TableHead>Due Date</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Receipt</TableHead>
+                    <TableHead>Balance</TableHead>
+                    <TableHead>Payment Date</TableHead>
+                    <TableHead>Payment Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {fees.map((payment) => {
-                    const matchedStudent = students.find(s => s.id === payment.student_id);
-                    const displayStudentId = matchedStudent?.student_id || matchedStudent?.roll_number || 'AIP-VERIFIED';
-
-                    return (
-                      <TableRow key={payment.id}>
-                        <TableCell className="font-medium">{payment.student_name}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="font-mono text-xs bg-primary/5 text-primary border-primary/30">
-                            {displayStudentId}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs">{payment.term || 'Admission Fee'}</TableCell>
-                        <TableCell>₹{Number(payment.total_due || 0).toLocaleString()}</TableCell>
-                        <TableCell className="font-semibold text-green-700">₹{Number(payment.paid_amount || 0).toLocaleString()}</TableCell>
-                        <TableCell className="text-xs">{payment.due_date || '—'}</TableCell>
-                        <TableCell>
-                          <Badge variant={payment.status === 'paid' ? 'default' : payment.status === 'overdue' ? 'destructive' : 'secondary'}>
-                            {payment.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button 
-                            variant="outline" 
-                            size="sm"
-                            onClick={() => setSelectedReceipt(payment)}
-                          >
-                            View Receipt
+                  {filteredPaidList.map((row) => (
+                    <TableRow key={row.key}>
+                      <TableCell>
+                        <Badge variant="outline" className="font-mono text-xs bg-primary/5 text-primary border-primary/30">
+                          {row.studentId}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-medium text-sm">{row.studentName}</TableCell>
+                      <TableCell className="text-xs">{row.department}</TableCell>
+                      <TableCell className="text-xs">{row.course}</TableCell>
+                      <TableCell className="font-mono text-xs">₹{row.totalAdmissionFee.toLocaleString('en-IN')}</TableCell>
+                      <TableCell className="font-mono text-xs font-semibold text-green-700">₹{row.paidAmount.toLocaleString('en-IN')}</TableCell>
+                      <TableCell className="font-mono text-xs font-semibold text-amber-700">₹{row.balance.toLocaleString('en-IN')}</TableCell>
+                      <TableCell className="text-xs">{row.lastPaymentDate || '—'}</TableCell>
+                      <TableCell>
+                        <Badge variant={row.paymentStatus === 'Paid' ? 'default' : 'secondary'}>
+                          {row.paymentStatus}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1.5">
+                          <Button variant="outline" size="sm" onClick={() => setHistoryStudent(row)} className="h-7 text-xs">
+                            <History className="w-3.5 h-3.5 mr-1" />
+                            History
                           </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                          {row.balance > 0 && (
+                            <Button size="sm" onClick={() => openSeparatePayment(row)} className="h-7 text-xs">
+                              Collect Balance
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             </div>
@@ -229,143 +337,205 @@ export const AdmissionFees = () => {
         </CardContent>
       </Card>
 
-      {/* Record Fee Payment Dialog */}
+      {/* Separate Admission Fee Payment Dialog */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record Admission Fee Payment</DialogTitle>
-            <DialogDescription>Search student by permanent Student ID or Name to record payment</DialogDescription>
+        <DialogContent className="w-[95vw] max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+          <DialogHeader className="text-left space-y-1">
+            <DialogTitle>Record Separate Admission Fee Payment</DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm">
+              Select an admitted student by Student ID or Name to collect full or partial admission fee balance
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-2">
-            <div className="space-y-1">
-              <Label>Select Enrolled Student *</Label>
-              <StudentSearchSelect
-                value={selectedStudent?.id}
-                onSelect={(st) => {
-                  setSelectedStudent(st);
-                  if (st?.department) {
-                    setFormData(prev => ({ ...prev, program: st.department || prev.program }));
-                  }
-                }}
-                placeholder="Search by AIP Student ID or Name..."
+
+          <div className="space-y-4 py-2 min-w-0">
+            <div className="space-y-1.5 min-w-0">
+              <Label htmlFor="adm-stu-search" className="block text-sm font-medium">Search & Select Admitted Student *</Label>
+              <Input
+                id="adm-stu-search"
+                placeholder="Type Student ID or Name to filter..."
+                value={studentQuery}
+                onChange={(e) => setStudentQuery(e.target.value)}
+                className="w-full min-w-0"
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="f-prog">Program / Course</Label>
-              <Select
-                value={formData.program}
-                onValueChange={(val) => {
-                  const rule = feeRules.find(r => r.courseName.toLowerCase() === val.toLowerCase());
-                  const match = coursesList.find(c => c.name === val) || OFFICIAL_COURSES.find(c => c.name === val);
-                  const resolvedAmount = rule
-                    ? rule.applicationFee + rule.tuitionFee + rule.admissionFee + rule.labFee
-                    : (match ? match.tuitionFee : '');
-                  setFormData({
-                    ...formData,
-                    program: val,
-                    amount: resolvedAmount,
-                    paid_amount: resolvedAmount
-                  });
-                }}
-              >
-                <SelectTrigger id="f-prog"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {coursesList.map(c => (
-                    <SelectItem key={c.id} value={c.name}>{c.name} (₹{c.tuitionFee.toLocaleString()})</SelectItem>
+              <Select value={selectedStudentKey} onValueChange={handleSelectStudent}>
+                <SelectTrigger className="w-full min-w-0" aria-label="Select Admitted Student">
+                  <SelectValue placeholder="Choose admitted student..." />
+                </SelectTrigger>
+                <SelectContent className="max-w-[calc(95vw-2rem)]">
+                  {filteredAdmittedOptions.length === 0 ? (
+                    <SelectItem value="__none__" disabled>No admitted students match</SelectItem>
+                  ) : filteredAdmittedOptions.map((s) => (
+                    <SelectItem key={s.key} value={s.key} className="whitespace-normal break-words">
+                      {s.studentId} — {s.studentName} ({s.course})
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="f-amt">Total Fee (₹)</Label>
+
+            {selectedAdmitted && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-muted/40 border text-xs">
+                <div>
+                  <span className="text-muted-foreground block">Configured Admission Fee</span>
+                  <strong className="font-mono text-sm">₹{selectedAdmitted.totalAdmissionFee.toLocaleString('en-IN')}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Already Paid</span>
+                  <strong className="font-mono text-sm text-green-700">₹{selectedAdmitted.paidAmount.toLocaleString('en-IN')}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Remaining Balance</span>
+                  <strong className="font-mono text-sm text-amber-700">₹{selectedAdmitted.balance.toLocaleString('en-IN')}</strong>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+              <div className="space-y-1.5 min-w-0">
+                <Label htmlFor="f-amt" className="block text-sm font-medium">Payment Amount (₹) *</Label>
                 <Input
                   id="f-amt"
                   type="number"
-                  placeholder="Enter total fee"
-                  value={formData.amount}
-                  onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                  min="1"
+                  max={selectedAdmitted && selectedAdmitted.totalAdmissionFee > 0 ? selectedAdmitted.balance : undefined}
+                  className="w-full min-w-0 font-mono"
+                  placeholder="Enter payment amount"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
                 />
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="f-paid">Amount Paid (₹)</Label>
+              <div className="space-y-1.5 min-w-0">
+                <Label htmlFor="f-date" className="block text-sm font-medium">Payment Date *</Label>
                 <Input
-                  id="f-paid"
-                  type="number"
-                  placeholder="Enter paid amount"
-                  value={formData.paid_amount}
-                  onChange={(e) => setFormData({ ...formData, paid_amount: e.target.value })}
+                  id="f-date"
+                  type="date"
+                  className="w-full min-w-0"
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="f-method">Payment Mode</Label>
-                <Select
-                  value={formData.payment_method}
-                  onValueChange={(val) => setFormData({ ...formData, payment_method: val })}
-                >
-                  <SelectTrigger id="f-method"><SelectValue /></SelectTrigger>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-w-0">
+              <div className="space-y-1.5 min-w-0">
+                <Label htmlFor="f-method" className="block text-sm font-medium">Payment Method *</Label>
+                <Select value={paymentMode} onValueChange={setPaymentMode}>
+                  <SelectTrigger id="f-method" className="w-full min-w-0">
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Online Banking">Online Banking</SelectItem>
-                    <SelectItem value="UPI / QR">UPI / QR Code</SelectItem>
-                    <SelectItem value="Cash / Cheque">Cash / Cheque</SelectItem>
-                    <SelectItem value="Demand Draft">Demand Draft</SelectItem>
+                    <SelectItem value="Cash">Cash</SelectItem>
+                    <SelectItem value="UPI">UPI</SelectItem>
+                    <SelectItem value="Card">Debit / Credit Card</SelectItem>
+                    <SelectItem value="Bank_Transfer">Bank Transfer</SelectItem>
+                    <SelectItem value="Cheque">Cheque</SelectItem>
+                    <SelectItem value="Online_Gateway">Online Gateway</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="f-status">Status</Label>
-                <Select
-                  value={formData.status}
-                  onValueChange={(val: any) => setFormData({ ...formData, status: val })}
-                >
-                  <SelectTrigger id="f-status"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="paid">Paid</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="overdue">Overdue</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="space-y-1.5 min-w-0">
+                <Label htmlFor="f-ref" className="block text-sm font-medium">Transaction / Reference Details</Label>
+                <Input
+                  id="f-ref"
+                  className="w-full min-w-0"
+                  placeholder="UTR, cheque no., or voucher ref"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                />
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddOpen(false)}>Cancel</Button>
-            <Button onClick={handleRecordPayment} disabled={submitting}>
-              {submitting ? 'Recording...' : 'Save Payment'}
+
+          <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t">
+            <Button variant="outline" onClick={() => setIsAddOpen(false)} className="w-full sm:w-auto">
+              Cancel
+            </Button>
+            <Button
+              onClick={handleRecordPayment}
+              disabled={submitting || !selectedAdmitted || (selectedAdmitted.totalAdmissionFee > 0 && selectedAdmitted.balance <= 0)}
+              className="w-full sm:w-auto"
+            >
+              {submitting ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : null}
+              {submitting ? 'Recording...' : 'Record Payment'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* View Receipt Dialog */}
-      <Dialog open={!!selectedReceipt} onOpenChange={(open) => !open && setSelectedReceipt(null)}>
-        <DialogContent className="max-w-md">
+      {/* Student Payment History Dialog */}
+      <Dialog open={!!historyStudent} onOpenChange={(open) => !open && setHistoryStudent(null)}>
+        <DialogContent className="w-[95vw] max-w-2xl max-h-[88vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Official Fee Receipt</DialogTitle>
-            <DialogDescription>Finance & Admissions Desk</DialogDescription>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="w-5 h-5 text-primary shrink-0" />
+              <span className="truncate">Payment History — {historyStudent?.studentName} ({historyStudent?.studentId})</span>
+            </DialogTitle>
+            <DialogDescription>
+              {historyStudent?.department} • {historyStudent?.course}
+            </DialogDescription>
+          </DialogHeader>
+          {historyStudent && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-muted/40 border text-xs">
+                <div><span className="text-muted-foreground block">Total Admission Fee</span><strong className="font-mono">₹{historyStudent.totalAdmissionFee.toLocaleString('en-IN')}</strong></div>
+                <div><span className="text-muted-foreground block">Total Paid</span><strong className="font-mono text-green-700">₹{historyStudent.paidAmount.toLocaleString('en-IN')}</strong></div>
+                <div><span className="text-muted-foreground block">Balance</span><strong className="font-mono text-amber-700">₹{historyStudent.balance.toLocaleString('en-IN')}</strong></div>
+              </div>
+              <div className="space-y-2">
+                {historyStudent.payments.map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 border rounded-lg text-xs">
+                    <div className="space-y-0.5">
+                      <div className="font-semibold flex items-center gap-2">
+                        <span>{p.source}</span>
+                        {p.receiptNumber && <Badge variant="outline" className="font-mono text-[10px]">{p.receiptNumber}</Badge>}
+                      </div>
+                      <div className="text-muted-foreground">
+                        {p.paymentDate || '—'} • {p.paymentMode} • Ref: {p.reference}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold font-mono text-sm">₹{p.amount.toLocaleString('en-IN')}</span>
+                      {p.receipt && (
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setSelectedReceipt(p.receipt)}>
+                          <Receipt className="w-3.5 h-3.5 mr-1" />
+                          Receipt
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Official Fee Receipt Dialog */}
+      <Dialog open={!!selectedReceipt} onOpenChange={(open) => !open && setSelectedReceipt(null)}>
+        <DialogContent className="w-[95vw] max-w-md max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle>Official Admission Fee Receipt</DialogTitle>
+            <DialogDescription>Admissions & Finance Desk</DialogDescription>
           </DialogHeader>
           {selectedReceipt && (
-            <div className="p-4 border rounded-lg bg-card space-y-3 font-mono text-xs">
+            <div className="p-4 border rounded-lg bg-card space-y-2.5 font-mono text-xs">
               <div className="border-b pb-2 flex justify-between">
-                <span className="font-bold">Receipt ID: REC-{selectedReceipt.id.slice(0, 8).toUpperCase()}</span>
-                <span className="text-muted-foreground">{new Date().toLocaleDateString()}</span>
+                <span className="font-bold">{selectedReceipt.receipt_number || `REC-${String(selectedReceipt.id || '').slice(0, 8).toUpperCase()}`}</span>
+                <span className="text-muted-foreground">{selectedReceipt.payment_date || new Date().toLocaleDateString('en-IN')}</span>
               </div>
               <div><span className="text-muted-foreground">Student:</span> <span className="font-bold">{selectedReceipt.student_name}</span></div>
-              <div><span className="text-muted-foreground">Student ID:</span> <span className="font-bold text-primary">{students.find(s => s.id === selectedReceipt.student_id)?.student_id || students.find(s => s.id === selectedReceipt.student_id)?.roll_number || 'AIP-VERIFIED'}</span></div>
-              <div><span className="text-muted-foreground">Particulars:</span> {selectedReceipt.term || 'Admission Tuition Fee'}</div>
+              <div><span className="text-muted-foreground">Student ID:</span> <span className="font-bold text-primary">{selectedReceipt.roll_number || '—'}</span></div>
+              <div><span className="text-muted-foreground">Course / Dept:</span> {selectedReceipt.department || '—'}</div>
+              <div><span className="text-muted-foreground">Fee Type:</span> {selectedReceipt.fee_type || 'Admission Fee'}</div>
+              <div><span className="text-muted-foreground">Payment Mode:</span> {selectedReceipt.payment_mode || '—'}</div>
+              <div><span className="text-muted-foreground">Reference:</span> {selectedReceipt.transaction_reference || '—'}</div>
               <div className="flex justify-between py-1 border-t">
-                <span>Total Fee Mandated:</span>
-                <span className="font-bold">₹{Number(selectedReceipt.total_due || 0).toLocaleString()}</span>
+                <span>Amount Paid:</span>
+                <span className="font-bold text-green-600">₹{Number(selectedReceipt.amount_paid || 0).toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between py-1 border-b">
-                <span>Amount Realized:</span>
-                <span className="font-bold text-green-600">₹{Number(selectedReceipt.paid_amount || 0).toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between font-bold pt-1">
-                <span>Current Status:</span>
-                <span className="uppercase text-primary">{selectedReceipt.status}</span>
+              <div className="flex justify-between font-bold">
+                <span>Balance Remaining:</span>
+                <span>₹{Number(selectedReceipt.balance_remaining ?? 0).toLocaleString('en-IN')}</span>
               </div>
             </div>
           )}

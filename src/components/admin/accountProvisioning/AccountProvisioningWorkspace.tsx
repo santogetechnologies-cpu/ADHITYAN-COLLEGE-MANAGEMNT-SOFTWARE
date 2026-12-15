@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { bulkAccountProvisioningService, OfficialStudentStats } from '@/services/bulkAccountProvisioningService';
 import { IndependenceStatsCard } from './sections/IndependenceStatsCard';
 import { StudentAdmissionSection } from './sections/StudentAdmissionSection';
@@ -19,9 +19,14 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
+import { ROLE_CONFIGS } from '@/config/roles';
 
 export function AccountProvisioningWorkspace() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const backTarget = user?.role === 'admin' ? '/admin' : (ROLE_CONFIGS[user?.role || 'receptionist']?.home || '/dashboard/receptionist');
+  const backLabel = user?.role === 'admin' ? 'Admin Console' : 'Back to Dashboard';
   const [activeTab, setActiveTab] = useState<'admission' | 'student_import' | 'parent_import' | 'combined_import'>('admission');
   const [stats, setStats] = useState<OfficialStudentStats>({
     official_enrolled_students: 0,
@@ -34,11 +39,7 @@ export function AccountProvisioningWorkspace() {
   });
   const [isLoadingStats, setIsLoadingStats] = useState(false);
 
-  useEffect(() => {
-    loadStats();
-  }, []);
-
-  const loadStats = async () => {
+  const loadStats = useCallback(async () => {
     setIsLoadingStats(true);
     try {
       const data = await bulkAccountProvisioningService.getOfficialStudentStats();
@@ -48,7 +49,11 @@ export function AccountProvisioningWorkspace() {
     } finally {
       setIsLoadingStats(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
 
   return (
     <div className="min-h-screen bg-slate-50/70 pb-12">
@@ -60,11 +65,11 @@ export function AccountProvisioningWorkspace() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => navigate('/admin')}
+              onClick={() => navigate(backTarget)}
               className="text-xs text-slate-500 hover:text-slate-900"
             >
               <ArrowLeft className="w-4 h-4 mr-1" />
-              <span>Admin Console</span>
+              <span>{backLabel}</span>
             </Button>
             <span className="text-slate-300">/</span>
             <div className="flex items-center space-x-2">

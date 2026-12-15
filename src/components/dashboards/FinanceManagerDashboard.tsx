@@ -877,7 +877,7 @@ export default function FinanceManagerDashboard() {
           ) : (
             <>
               {/* Controls Bar */}
-              <div className="bg-white p-4 border border-slate-200 rounded-2xl shadow-2xs space-y-3">
+              <div className="bg-white p-4 border border-slate-200 rounded-2xl shadow-2xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex-1 flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 min-w-[200px]">
@@ -936,59 +936,6 @@ export default function FinanceManagerDashboard() {
                     </Button>
                   </div>
                 </div>
-                <Select
-                  value={feeCourseFilter}
-                  onValueChange={(v) => {
-                    setFeeCourseFilter(v);
-                    setFeeSemesterFilter('all');
-                  }}
-                >
-                  <SelectTrigger className="w-[180px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Departments" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Departments</SelectItem>
-                    {Array.from(
-                      new Set([
-                        ...departmentsList,
-                        ...students.map((s) => s.department).filter(Boolean) as string[],
-                      ])
-                    )
-                      .sort()
-                      .map((dept) => (
-                        <SelectItem key={dept} value={dept}>{dept}</SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-                <Select value={feeSemesterFilter} onValueChange={setFeeSemesterFilter}>
-                  <SelectTrigger className="w-[140px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Semesters" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Semesters</SelectItem>
-                    {Array.from(
-                      new Set(
-                        studentFees
-                          .filter((f: any) =>
-                            feeCourseFilter === 'all' ||
-                            f.class_name?.toLowerCase().includes(feeCourseFilter.toLowerCase())
-                          )
-                          .map((f: any) => f.term_label)
-                          .filter(Boolean) as string[]
-                      )
-                    )
-                      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-                      .map((sem) => (
-                        <SelectItem key={sem} value={sem}>{sem}</SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-                <Select value={feeStatusFilter} onValueChange={setFeeStatusFilter}>
-                  <SelectTrigger className="w-[130px] h-8 text-xs rounded-xl"><SelectValue placeholder="All Status" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="paid">Paid</SelectItem>
-                    <SelectItem value="partially_paid">Partially Paid</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="overdue">Overdue</SelectItem>
-                  </SelectContent>
-                </Select>
               </div>
 
               {/* Student Fees Table */}

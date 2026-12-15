@@ -90,8 +90,6 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     allowedRoutes: ['/data-centre', '/dashboard', '/finance', '/accounts'],
     navItems: [
       { label: 'Finance Hub', path: '/dashboard/finance_manager' },
-      { label: 'Fees & Fee Setup', path: '/finance' },
-      { label: 'Accounting Ledger', path: '/accounts' },
     ],
   },
   financier: {

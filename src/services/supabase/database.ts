@@ -2040,6 +2040,34 @@ export const db = {
     });
   },
 
+  async getAdmissionFeeLedger(): Promise<{ paidStudents: any[]; admittedStudents: any[] }> {
+    return await callAdminApi('get_admission_fee_ledger');
+  },
+
+  async recordSeparateAdmissionPayment(params: {
+    studentRecordId?: string | null;
+    applicationId?: string | null;
+    studentFeeId?: string | null;
+    amount: number;
+    paymentMode: string;
+    paymentDate: string;
+    reference?: string;
+    idempotencyKey: string;
+  }): Promise<{ duplicate: boolean; receipt?: any; student_fee_id?: string }> {
+    return await callAdminApi('record_separate_admission_payment', {
+      payment: {
+        student_record_id: params.studentRecordId || null,
+        application_id: params.applicationId || null,
+        student_fee_id: params.studentFeeId || null,
+        amount: params.amount,
+        payment_mode: params.paymentMode,
+        payment_date: params.paymentDate,
+        transaction_reference: params.reference || null,
+        idempotency_key: params.idempotencyKey,
+      },
+    });
+  },
+
   // ---- Fee engine (migration 040). All writes are server-side, atomic and idempotent. ----
   /** execute=false returns a preview of exactly what would be billed; execute=true bills it. */
   async feeGenerate(execute: boolean, generate: {

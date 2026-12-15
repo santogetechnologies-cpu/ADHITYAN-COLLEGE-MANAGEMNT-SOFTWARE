@@ -31,8 +31,7 @@ export function StudentAdmissionSection({ onStatusChange }: StudentAdmissionSect
       .in('status', STAGES).order('created_at', { ascending: false }).limit(500);
     if (e) setError(e.message); else { setError(null); setRows(data || []); }
     setLoading(false);
-    onStatusChange();
-  }, [onStatusChange]);
+  }, []);
   useEffect(() => { void load(); }, [load]);
 
   const shown = rows.filter((r) => (stage === 'all' || r.status === stage) && `${r.applicant_name} ${r.application_number}`.toLowerCase().includes(search.toLowerCase()));
