@@ -30,6 +30,8 @@ import { StudentPlacementTab } from '@/components/student/StudentPlacementTab';
 import { StudentBusTab } from '@/components/student/StudentBusTab';
 import { StudentComplaintsTab } from '@/components/student/StudentComplaintsTab';
 import { StudentHostelTab } from '@/components/student/StudentHostelTab';
+import { StudentSportsTab } from '@/components/student/StudentSportsTab';
+import { StudentDisciplinaryTab } from '@/components/student/StudentDisciplinaryTab';
 import { StudentSettingsTab } from '@/components/student/StudentSettingsTab';
 
 // Types
@@ -50,7 +52,7 @@ export function StudentDashboard() {
     'dashboard', 'attendance', 'timetable', 'class-timetable', 'daily-updates',
     'learning', 'assignments', 'performance', 'morning-checkin', 
     'evening-checkin', 'exams', 'fees', 'store', 'transport', 
-    'hostel', 'placement', 'complaints', 'settings'
+    'hostel', 'sports', 'disciplinary', 'placement', 'complaints', 'settings'
   ]), []);
 
   const currentView = validViews.has(rawView) ? rawView : 'dashboard';
@@ -525,6 +527,14 @@ export function StudentDashboard() {
 
           {currentView === 'hostel' && (
             <StudentHostelTab />
+          )}
+
+          {currentView === 'sports' && (
+            <StudentSportsTab />
+          )}
+
+          {currentView === 'disciplinary' && (
+            <StudentDisciplinaryTab />
           )}
 
           {/* 11. Raise Complaints */}

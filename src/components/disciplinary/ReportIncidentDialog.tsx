@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { db } from '@/services/supabase/database';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -28,7 +30,11 @@ interface ReportIncidentDialogProps {
 
 export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialogProps) => {
   const [open, setOpen] = useState(false);
+  const [classes, setClasses] = useState<string[]>([]);
+  const [allStudents, setAllStudents] = useState<any[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(false);
   const [incidentData, setIncidentData] = useState({
+    studentUuid: '',
     studentName: '',
     studentId: '',
     class: '',
@@ -41,13 +47,58 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
   });
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (!open) return;
+    setLoadingOptions(true);
+    Promise.all([
+      (supabase as any)
+        .from('students')
+        .select('id, user_id, student_id, roll_number, name, department, class_name, current_semester, status')
+        .eq('status', 'active')
+        .order('name'),
+      db.getDepartments().catch(() => []),
+    ])
+      .then(([stuRes, depts]) => {
+        const stuList = (stuRes?.data || []) as any[];
+        setAllStudents(stuList);
+        const classSet = new Set<string>();
+        stuList.forEach((s) => {
+          if (s.class_name) classSet.add(s.class_name);
+          else if (s.department) classSet.add(s.department);
+        });
+        (depts || []).forEach((d: any) => {
+          if (d?.name) classSet.add(d.name);
+        });
+        setClasses(Array.from(classSet).sort());
+      })
+      .finally(() => setLoadingOptions(false));
+  }, [open]);
+
+  const classStudents = incidentData.class
+    ? allStudents.filter(
+        (s) => s.class_name === incidentData.class || (!s.class_name && s.department === incidentData.class)
+      )
+    : [];
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!incidentData.studentName || !incidentData.studentId || !incidentData.incident || !incidentData.severity) {
+    if (!incidentData.class || !incidentData.studentName || !incidentData.studentId || !incidentData.incident || !incidentData.severity) {
       toast({
         title: "Error",
-        description: "Please fill in all required fields.",
+        description: "Please select a class, student, incident type, and severity.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const matchedStu = classStudents.find(
+      (s) => (s.student_id || s.roll_number || s.id) === incidentData.studentId
+    );
+    if (!matchedStu) {
+      toast({
+        title: "Validation Error",
+        description: "Selected student does not belong to the chosen class.",
         variant: "destructive",
       });
       return;
@@ -55,12 +106,13 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
 
     const newIncident = {
       id: Date.now(),
+      studentUuid: incidentData.studentUuid || matchedStu.user_id || null,
       studentName: incidentData.studentName,
       studentId: incidentData.studentId,
       class: incidentData.class,
       incident: incidentData.incident,
       severity: incidentData.severity,
-      reportedBy: incidentData.reportedBy || 'Anonymous',
+      reportedBy: incidentData.reportedBy || 'Staff',
       date: new Date().toISOString().split('T')[0],
       status: 'Pending Review',
       actionTaken: null,
@@ -71,12 +123,8 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
 
     onIncidentReported(newIncident);
     
-    toast({
-      title: "Success",
-      description: "Incident reported successfully!",
-    });
-    
     setIncidentData({
+      studentUuid: '',
       studentName: '',
       studentId: '',
       class: '',
@@ -108,45 +156,82 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="studentName">Student Name *</Label>
-              <Input
-                id="studentName"
-                value={incidentData.studentName}
-                onChange={(e) => setIncidentData({ ...incidentData, studentName: e.target.value })}
-                placeholder="e.g., John Smith"
-                required
-              />
+              <Label htmlFor="class">Class *</Label>
+              <Select
+                value={incidentData.class}
+                onValueChange={(value) =>
+                  setIncidentData({
+                    ...incidentData,
+                    class: value,
+                    studentUuid: '',
+                    studentId: '',
+                    studentName: '',
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={loadingOptions ? 'Loading classes...' : 'Select class'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {classes.length === 0 ? (
+                    <SelectItem value="none" disabled>No active classes found</SelectItem>
+                  ) : (
+                    classes.map((cls) => (
+                      <SelectItem key={cls} value={cls}>{cls}</SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="studentId">Student ID *</Label>
-              <Input
-                id="studentId"
+              <Label htmlFor="studentId">Student *</Label>
+              <Select
+                disabled={!incidentData.class || classStudents.length === 0}
                 value={incidentData.studentId}
-                onChange={(e) => setIncidentData({ ...incidentData, studentId: e.target.value })}
-                placeholder="e.g., ST001"
-                required
-              />
+                onValueChange={(sid) => {
+                  const stu = classStudents.find((s) => (s.student_id || s.roll_number || s.id) === sid);
+                  setIncidentData({
+                    ...incidentData,
+                    studentId: sid,
+                    studentName: stu?.name || '',
+                    studentUuid: stu?.user_id || '',
+                  });
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      !incidentData.class
+                        ? 'Select class first'
+                        : classStudents.length === 0
+                          ? 'No students in class'
+                          : 'Select student'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {classStudents.map((s) => {
+                    const sid = s.student_id || s.roll_number || s.id;
+                    return (
+                      <SelectItem key={s.id} value={sid}>
+                        {sid} — {s.name}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="class">Class</Label>
-              <Select value={incidentData.class} onValueChange={(value) => setIncidentData({ ...incidentData, class: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select class" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="9-A">9-A</SelectItem>
-                  <SelectItem value="9-B">9-B</SelectItem>
-                  <SelectItem value="10-A">10-A</SelectItem>
-                  <SelectItem value="10-B">10-B</SelectItem>
-                  <SelectItem value="11-A">11-A</SelectItem>
-                  <SelectItem value="11-B">11-B</SelectItem>
-                  <SelectItem value="12-A">12-A</SelectItem>
-                  <SelectItem value="12-B">12-B</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label htmlFor="studentName">Selected Student</Label>
+              <Input
+                id="studentName"
+                value={incidentData.studentName ? `${incidentData.studentId} — ${incidentData.studentName}` : ''}
+                readOnly
+                placeholder="Auto-filled from selected student"
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="severity">Severity *</Label>

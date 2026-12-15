@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isValidMobile10, sanitizeMobileInput, MOBILE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -198,6 +199,10 @@ export default function ReceptionistDashboard() {
     e.preventDefault();
     if (!newVisitor.name.trim() || !newVisitor.purpose.trim() || !newVisitor.contact.trim()) {
       toast({ title: 'Validation Error', description: 'Please fill in visitor name, purpose and contact number.', variant: 'destructive' });
+      return;
+    }
+    if (!isValidMobile10(newVisitor.contact)) {
+      toast({ title: 'Invalid Contact Number', description: MOBILE_VALIDATION_ERROR, variant: 'destructive' });
       return;
     }
     setSubmitting(true);
@@ -1096,9 +1101,10 @@ export default function ReceptionistDashboard() {
               <div>
                 <Label>Contact Number *</Label>
                 <Input
+                  type="tel"
                   placeholder="9876543210"
                   value={newVisitor.contact}
-                  onChange={(e) => setNewVisitor({ ...newVisitor, contact: e.target.value })}
+                  onChange={(e) => setNewVisitor({ ...newVisitor, contact: sanitizeMobileInput(e.target.value) })}
                   required
                 />
               </div>
@@ -1201,9 +1207,10 @@ export default function ReceptionistDashboard() {
             <div>
               <Label>Visitor Contact Phone</Label>
               <Input
+                type="tel"
                 placeholder="9876543210"
                 value={newAppointment.contact}
-                onChange={(e) => setNewAppointment({ ...newAppointment, contact: e.target.value })}
+                onChange={(e) => setNewAppointment({ ...newAppointment, contact: sanitizeMobileInput(e.target.value) })}
               />
             </div>
             <div>
@@ -1306,9 +1313,10 @@ export default function ReceptionistDashboard() {
               <div>
                 <Label>Contact Mobile Number *</Label>
                 <Input
+                  type="tel"
                   placeholder="9876543210"
                   value={newEnquiry.contact}
-                  onChange={(e) => setNewEnquiry({ ...newEnquiry, contact: e.target.value })}
+                  onChange={(e) => setNewEnquiry({ ...newEnquiry, contact: sanitizeMobileInput(e.target.value) })}
                   required
                 />
               </div>

@@ -11,7 +11,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Download, Loader2, Pencil, Plus, Trash2, Trophy, Users, AlertTriangle } from 'lucide-react';
-import { sportsService, type SportsEvent, type SportsTeam } from '@/services/sportsService';
+import { sportsService, type SportsAchievement, type SportsCategory, type SportsEvent, type SportsFixture, type SportsRegistration, type SportsTeam } from '@/services/sportsService';
+import { SportsCategoriesPanel, SportsFixturesPanel, SportsStandingsAndAchievementsPanel } from '@/components/sports/SportsTournamentPanels';
+import { SportsAchievementsModule } from '@/components/sports/SportsAchievementsModule';
 import { exportToCSV } from '@/lib/exportUtils';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
@@ -28,15 +30,36 @@ export default function SportsManagement() {
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<SportsEvent[]>([]);
   const [teams, setTeams] = useState<SportsTeam[]>([]);
+  const [registrations, setRegistrations] = useState<SportsRegistration[]>([]);
+  const [categories, setCategories] = useState<SportsCategory[]>([]);
+  const [fixtures, setFixtures] = useState<SportsFixture[]>([]);
+  const [achievements, setAchievements] = useState<SportsAchievement[]>([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    try { const [e, t] = await Promise.all([sportsService.events(), sportsService.teams()]); setEvents(e); setTeams(t); setError(null); }
+    try {
+      const [e, t, r, cat, fix, ach] = await Promise.all([
+        sportsService.events(),
+        sportsService.teams(),
+        sportsService.listRegistrations(),
+        sportsService.listCategories().catch(() => []),
+        sportsService.listFixtures().catch(() => []),
+        sportsService.listAchievements().catch(() => []),
+      ]);
+      setEvents(e);
+      setTeams(t);
+      setRegistrations(r || []);
+      setCategories(cat || []);
+      setFixtures(fix || []);
+      setAchievements(ach || []);
+      setError(null);
+    }
     catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   useRealtimeSubscription({ table: 'sports_events', onChange: load, onReconnect: load });
   useRealtimeSubscription({ table: 'sports_teams', onChange: load, onReconnect: load });
+  useRealtimeSubscription({ table: 'app_settings', onChange: load, onReconnect: load });
 
   const run = async (fn: () => Promise<void>, ok: string, after?: () => void) => {
     setBusy(true);
@@ -79,7 +102,16 @@ export default function SportsManagement() {
         </div>
 
         <Tabs defaultValue="events" className="space-y-4">
-          <TabsList><TabsTrigger value="events">Events</TabsTrigger><TabsTrigger value="teams">Teams</TabsTrigger><TabsTrigger value="summary">By sport</TabsTrigger></TabsList>
+          <TabsList className="flex-wrap h-auto">
+            <TabsTrigger value="events">Events</TabsTrigger>
+            <TabsTrigger value="categories">Sports Categories ({categories.length})</TabsTrigger>
+            <TabsTrigger value="teams">Teams</TabsTrigger>
+            <TabsTrigger value="fixtures">Fixtures &amp; Scores ({fixtures.length})</TabsTrigger>
+            <TabsTrigger value="achievements">Achievements ({achievements.length})</TabsTrigger>
+            <TabsTrigger value="standings">Standings &amp; History</TabsTrigger>
+            <TabsTrigger value="registrations">Registrations ({registrations.length})</TabsTrigger>
+            <TabsTrigger value="summary">By sport</TabsTrigger>
+          </TabsList>
 
           <TabsContent value="events"><Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Events</CardTitle><CardDescription>Tournaments, meets and practice matches.</CardDescription></div>
             <div className="flex gap-2"><Button variant="outline" disabled={!events.length} onClick={() => exportToCSV('sports-events', ['Event', 'Sport', 'Date', 'Status', 'Participants', 'Teams'], events.map((e) => [e.name, e.sport, e.date, e.status, e.participants, e.teams]))}><Download className="w-4 h-4 mr-1" />Export</Button>
@@ -103,6 +135,32 @@ export default function SportsManagement() {
                   <TableCell className="text-right whitespace-nowrap">{canEdit && <>
                     <Button variant="ghost" size="sm" title="Edit" onClick={() => { setTm({ id: t.id, sport: t.sport, category: t.category, captain: t.captain, coach: t.coach, members: String(t.members_count), achievements: (t.achievements || []).join(', ') }); setTmOpen(true); }}><Pencil className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" title="Delete" onClick={async () => { if (await askConfirm(`Delete the ${t.sport} ${t.category} team?`, { title: 'Delete team', confirmLabel: 'Delete', destructive: true })) void run(() => sportsService.deleteTeam(t.id), 'Team deleted'); }}><Trash2 className="w-4 h-4" /></Button></>}</TableCell></TableRow>))}
+            </TableBody></Table></CardContent></Card></TabsContent>
+
+          <TabsContent value="categories"><SportsCategoriesPanel categories={categories} canEdit={canEdit} onReload={load} /></TabsContent>
+          <TabsContent value="fixtures"><SportsFixturesPanel events={events} teams={teams} fixtures={fixtures} canEdit={canEdit} onReload={load} /></TabsContent>
+          <TabsContent value="achievements"><SportsAchievementsModule events={events} teams={teams} achievements={achievements} canEdit={canEdit} onReload={load} /></TabsContent>
+          <TabsContent value="standings"><SportsStandingsAndAchievementsPanel events={events} fixtures={fixtures} achievements={achievements} canEdit={canEdit} onReload={load} /></TabsContent>
+
+          <TabsContent value="registrations"><Card><CardHeader><CardTitle>Student Registrations</CardTitle><CardDescription>Event registrations and team membership requests submitted by students.</CardDescription></CardHeader><CardContent>
+            <Table><TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Type</TableHead><TableHead>Event / Team</TableHead><TableHead>Sport</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader><TableBody>
+              {registrations.length === 0 ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-sm text-muted-foreground">No student registrations yet.</TableCell></TableRow> : registrations.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="font-medium">{r.student_name} <span className="text-xs text-muted-foreground font-mono">({r.student_code})</span></TableCell>
+                  <TableCell className="capitalize">{r.type}</TableCell>
+                  <TableCell>{r.target_name}</TableCell>
+                  <TableCell>{r.sport}</TableCell>
+                  <TableCell><Badge variant={r.status === 'Approved' ? 'default' : r.status === 'Rejected' ? 'destructive' : 'secondary'}>{r.status}</Badge></TableCell>
+                  <TableCell className="text-right space-x-1">
+                    {canEdit && r.status === 'Pending' && (
+                      <>
+                        <Button size="sm" className="h-7 text-xs" onClick={() => void run(() => sportsService.updateRegistrationStatus(r.id, 'Approved'), 'Registration approved')}>Approve</Button>
+                        <Button size="sm" variant="outline" className="h-7 text-xs text-destructive" onClick={() => void run(() => sportsService.updateRegistrationStatus(r.id, 'Rejected'), 'Registration rejected')}>Reject</Button>
+                      </>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody></Table></CardContent></Card></TabsContent>
 
           <TabsContent value="summary"><Card><CardHeader><CardTitle>Participation by sport</CardTitle></CardHeader><CardContent>

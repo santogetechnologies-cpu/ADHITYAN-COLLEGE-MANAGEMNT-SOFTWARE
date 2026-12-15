@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { alumniConfigService, type AlumniConfig, DEFAULT_ALUMNI_CONFIG } from '@/services/alumniConfigService';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -139,24 +140,21 @@ export const EventCreationDialog = ({
     { value: 'guest-lecture', label: 'Guest Lecture' }
   ];
 
-  const categories = [
-    { value: 'academic', label: 'Academic' },
-    { value: 'social', label: 'Social' },
-    { value: 'professional', label: 'Professional Development' },
-    { value: 'fundraising', label: 'Fundraising' },
-    { value: 'networking', label: 'Networking' },
-    { value: 'cultural', label: 'Cultural' }
-  ];
+  const [alumniConfig, setAlumniConfig] = useState<AlumniConfig>(DEFAULT_ALUMNI_CONFIG);
+  useEffect(() => {
+    if (open) {
+      alumniConfigService.getConfig().then(setAlumniConfig);
+    }
+  }, [open]);
 
-  const batches = [
-    '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015',
-    '2014', '2013', '2012', '2011', '2010', '2009', '2008', '2007', '2006', '2005'
-  ];
+  const categories = alumniConfig.eventCategories.map((c) => ({
+    value: c.toLowerCase().replace(/\s+/g, '-'),
+    label: c,
+  }));
 
-  const departments = [
-    'Medical Laboratory Technology', 'Dialysis Technology', 'Radiology & Imaging Technology',
-    'Operation Theatre & Anaesthesia', 'Cardiac Care Technology', 'Physician Assistant'
-  ];
+  const batches = alumniConfig.batches;
+
+  const departments = alumniConfig.departments;
 
   const addSpeaker = () => {
     const newSpeaker = {

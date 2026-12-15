@@ -123,7 +123,7 @@ export const AdmissionSetup = () => {
         supabase.from('admission_form_fields' as any).select('*').order('sort_order'),
         supabase.from('admission_required_documents' as any).select('*').order('sort_order'),
         collegeDataService.getCourses(undefined, true),
-        supabase.from('admission_applications').select('class_applied, class_name, quota, status').limit(2000),
+        supabase.from('admission_applications').select('class_name, quota, status').limit(2000),
         admissionConfigService.getConfig(),
       ]);
       const err = (r as any).error || (q as any).error || (s as any).error || (f as any).error || (d as any).error;
@@ -137,7 +137,7 @@ export const AdmissionSetup = () => {
       setConfig(cfg);
       const names = new Set<string>([
         ...(dynamicCourses || []).map((x) => x.name),
-        ...((a.data || []) as any[]).map((x) => x.class_applied || x.class_name),
+        ...((a.data || []) as any[]).map((x) => x.class_name),
       ].filter(Boolean));
       setCourses(Array.from(names).sort());
       setLoadError(null);
@@ -684,7 +684,7 @@ function SeatsCard({
   const filledCount = useCallback(
     (courseName: string, quotaCode: string) =>
       apps.filter((a) => {
-        const c = (a.class_applied || a.class_name || '').trim().toLowerCase();
+        const c = (a.class_name || '').trim().toLowerCase();
         const st = String(a.status || '');
         const isAllotted = ['Approved', 'Offered', 'Enrolled'].includes(st);
         const matchesQuota = !a.quota || a.quota.toUpperCase() === quotaCode.toUpperCase();

@@ -155,6 +155,7 @@ const DisciplinaryManagement = () => {
       return;
     }
     const { error } = await sb.from('disciplinary_incidents').insert({
+      student_id: newIncident.studentUuid || null,
       student_name: newIncident.studentName,
       roll_no: newIncident.studentId,
       class_name: newIncident.class,

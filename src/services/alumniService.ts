@@ -36,4 +36,24 @@ export const alumniService = {
     const { error } = await sb.from('alumni_events').update({ status }).eq('id', id);
     if (error) throw new Error(error.message);
   },
+  async deleteEvent(id: string): Promise<void> {
+    const { error } = await sb.from('alumni_events').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+  async updateAlumniProfile(id: string, patch: Record<string, any>): Promise<void> {
+    const { error } = await sb.from('alumni_profiles').update(patch).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+  async deleteAlumniProfile(id: string): Promise<void> {
+    const { error } = await sb.from('alumni_profiles').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+  async deleteDonation(id: string): Promise<void> {
+    const { error } = await sb.from('alumni_donations').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+  async deleteMentorship(id: string): Promise<void> {
+    const { error } = await sb.from('alumni_mentorships').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
 };

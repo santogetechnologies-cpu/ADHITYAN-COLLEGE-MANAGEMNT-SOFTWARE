@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select';
 import { Plus, Loader2, Users, Shield, CheckCircle2, KeyRound, Sparkles } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { isValidMobile10, sanitizeMobileInput, MOBILE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 import { db } from '@/services/supabase/database';
 import { OFFICIAL_COURSES } from '@/constants/courses';
 import { parentLinkingService, ParentAccountSummary } from '@/services/parentLinkingService';
@@ -88,6 +89,24 @@ export const NewApplicationDialog = ({ onApplicationAdded }: NewApplicationDialo
       toast({
         title: "Validation Error",
         description: "Parent / Guardian Name is required to establish parent linkage.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (applicationData.phone.trim() && !isValidMobile10(applicationData.phone)) {
+      toast({
+        title: "Invalid Student Mobile",
+        description: MOBILE_VALIDATION_ERROR,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!isValidMobile10(applicationData.parentPhone)) {
+      toast({
+        title: "Invalid Parent Mobile",
+        description: MOBILE_VALIDATION_ERROR,
         variant: "destructive",
       });
       return;
@@ -246,11 +265,12 @@ export const NewApplicationDialog = ({ onApplicationAdded }: NewApplicationDialo
                   <Label htmlFor="phone">Phone / Mobile</Label>
                   <Input
                     id="phone"
+                    type="tel"
                     value={applicationData.phone}
                     onChange={(e) =>
-                      setApplicationData({ ...applicationData, phone: e.target.value })
+                      setApplicationData({ ...applicationData, phone: sanitizeMobileInput(e.target.value) })
                     }
-                    placeholder="+91 98765 43210"
+                    placeholder="9876543210"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -341,11 +361,12 @@ export const NewApplicationDialog = ({ onApplicationAdded }: NewApplicationDialo
                   <Label htmlFor="parentPhone">Parent Mobile Number *</Label>
                   <Input
                     id="parentPhone"
+                    type="tel"
                     value={applicationData.parentPhone}
                     onChange={(e) =>
-                      setApplicationData({ ...applicationData, parentPhone: e.target.value })
+                      setApplicationData({ ...applicationData, parentPhone: sanitizeMobileInput(e.target.value) })
                     }
-                    placeholder="+91 98765 43210"
+                    placeholder="9876543210"
                     required
                   />
                 </div>

@@ -7,14 +7,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Plus } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { alumniService, type MentorshipRow } from '@/services/alumniService';
+import { alumniConfigService, type AlumniConfig, DEFAULT_ALUMNI_CONFIG } from '@/services/alumniConfigService';
 import { useToast } from '@/hooks/use-toast';
 import type { AlumniProfile } from '@/types/database.types';
 
 export function AlumniMentorship({ alumni }: { alumni: AlumniProfile[] }) {
   const { toast } = useToast();
   const [rows, setRows] = useState<MentorshipRow[]>([]);
+  const [config, setConfig] = useState<AlumniConfig>(DEFAULT_ALUMNI_CONFIG);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -22,7 +24,12 @@ export function AlumniMentorship({ alumni }: { alumni: AlumniProfile[] }) {
   const [f, setF] = useState({ mentor_id: '', mentee_name: '', domain: '', duration_months: '' });
 
   const load = useCallback(async () => {
-    try { setRows(await alumniService.listMentorships()); setError(null); }
+    try {
+      const [list, cfg] = await Promise.all([alumniService.listMentorships(), alumniConfigService.getConfig()]);
+      setRows(list);
+      setConfig(cfg);
+      setError(null);
+    }
     catch (e: any) { setError(e.message || 'Could not load mentorships'); }
     finally { setLoading(false); }
   }, []);
@@ -49,6 +56,11 @@ export function AlumniMentorship({ alumni }: { alumni: AlumniProfile[] }) {
     catch (e: any) { toast({ title: 'Not updated', description: e.message, variant: 'destructive' }); }
   };
 
+  const removeMentorship = async (id: string) => {
+    try { await alumniService.deleteMentorship(id); toast({ title: 'Pairing removed' }); await load(); }
+    catch (e: any) { toast({ title: 'Delete failed', description: e.message, variant: 'destructive' }); }
+  };
+
   if (loading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   if (error) return <p className="text-sm text-destructive py-6 text-center">{error}</p>;
 
@@ -69,9 +81,9 @@ export function AlumniMentorship({ alumni }: { alumni: AlumniProfile[] }) {
         </div>
         {mentors.length === 0 && <p className="text-sm text-muted-foreground mb-4">Add alumni to the directory first; any active alumnus can be paired.</p>}
         <Table>
-          <TableHeader><TableRow><TableHead>Mentor</TableHead><TableHead>Mentee</TableHead><TableHead>Domain</TableHead><TableHead>Duration</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Mentor</TableHead><TableHead>Mentee</TableHead><TableHead>Domain</TableHead><TableHead>Duration</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 ? <TableRow><TableCell colSpan={5} className="text-center py-8 text-sm text-muted-foreground">No pairings yet.</TableCell></TableRow> : rows.map((r) => (
+            {rows.length === 0 ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-sm text-muted-foreground">No pairings yet.</TableCell></TableRow> : rows.map((r) => (
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.mentor ? `${r.mentor.first_name} ${r.mentor.last_name}${r.mentor.company ? ` (${r.mentor.company})` : ''}` : '—'}</TableCell>
                 <TableCell>{r.mentee_name}</TableCell><TableCell>{r.domain}</TableCell>
@@ -81,6 +93,11 @@ export function AlumniMentorship({ alumni }: { alumni: AlumniProfile[] }) {
                     <SelectTrigger className="h-8 w-32"><SelectValue><Badge variant={r.status === 'Active' ? 'default' : 'secondary'}>{r.status}</Badge></SelectValue></SelectTrigger>
                     <SelectContent>{['Active', 'Completed', 'Cancelled'].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                   </Select>
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => removeMentorship(r.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -96,7 +113,14 @@ export function AlumniMentorship({ alumni }: { alumni: AlumniProfile[] }) {
                 <SelectContent>{mentors.map((a) => <SelectItem key={a.id} value={a.id}>{a.first_name} {a.last_name}{a.company ? ` — ${a.company}` : ''}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-1"><Label>Mentee (student name)</Label><Input value={f.mentee_name} onChange={(e) => setF({ ...f, mentee_name: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label>Domain</Label><Input value={f.domain} onChange={(e) => setF({ ...f, domain: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Domain</Label>
+                <Select value={f.domain} onValueChange={(v) => setF({ ...f, domain: v })}>
+                  <SelectTrigger><SelectValue placeholder="Select domain" /></SelectTrigger>
+                  <SelectContent>
+                    {config.mentorshipDomains.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-1"><Label>Months</Label><Input type="number" min="1" value={f.duration_months} onChange={(e) => setF({ ...f, duration_months: e.target.value })} /></div>
             </div>
           </div>

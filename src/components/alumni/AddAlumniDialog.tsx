@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { alumniConfigService, type AlumniConfig, DEFAULT_ALUMNI_CONFIG } from '@/services/alumniConfigService';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,14 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
   const [open, setOpen] = useState(false);
   const [graduationDate, setGraduationDate] = useState<Date>();
   const [submitting, setSubmitting] = useState(false);
+  const [config, setConfig] = useState<AlumniConfig>(DEFAULT_ALUMNI_CONFIG);
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (open) {
+      alumniConfigService.getConfig().then(setConfig);
+    }
+  }, [open]);
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -191,14 +199,13 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
                     <SelectValue placeholder="Select course" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="B.Tech">B.Tech</SelectItem>
-                    <SelectItem value="M.Tech">M.Tech</SelectItem>
-                    <SelectItem value="B.Sc">B.Sc</SelectItem>
-                    <SelectItem value="M.Sc">M.Sc</SelectItem>
-                    <SelectItem value="B.A">B.A</SelectItem>
-                    <SelectItem value="M.A">M.A</SelectItem>
-                    <SelectItem value="B.Com">B.Com</SelectItem>
-                    <SelectItem value="M.Com">M.Com</SelectItem>
+                    {config.courses.length === 0 ? (
+                      <SelectItem value="General" disabled>Configure courses in Admin → Departments</SelectItem>
+                    ) : (
+                      config.courses.map((course) => (
+                        <SelectItem key={course} value={course}>{course}</SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -212,12 +219,13 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
                     <SelectValue placeholder="Select department" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Medical Laboratory Technology">Medical Laboratory Technology</SelectItem>
-                    <SelectItem value="Dialysis Technology">Dialysis Technology</SelectItem>
-                    <SelectItem value="Radiology & Imaging Technology">Radiology & Imaging Technology</SelectItem>
-                    <SelectItem value="Operation Theatre & Anaesthesia Technology">Operation Theatre & Anaesthesia Technology</SelectItem>
-                    <SelectItem value="Cardiac Care Technology">Cardiac Care Technology</SelectItem>
-                    <SelectItem value="Physician Assistant & Clinical Sciences">Physician Assistant & Clinical Sciences</SelectItem>
+                    {config.departments.length === 0 ? (
+                      <SelectItem value="General" disabled>Configure departments in Admin → Departments</SelectItem>
+                    ) : (
+                      config.departments.map((dept) => (
+                        <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>

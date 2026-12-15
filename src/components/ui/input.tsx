@@ -3,12 +3,32 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
-  ({ className, type, onWheel, inputMode, ...props }, ref) => {
+  ({ className, type, id, name, onWheel, onChange, inputMode, maxLength, pattern, ...props }, ref) => {
+    const autoId = React.useId();
+    const resolvedId = id ?? autoId;
+    const resolvedName = name ?? resolvedId;
     const isNumber = type === "number";
+    const isTel = type === "tel";
     return (
       <input
+        id={resolvedId}
+        name={resolvedName}
         type={type}
-        inputMode={inputMode ?? (isNumber ? "decimal" : undefined)}
+        aria-label={props["aria-label"] ?? (!props["aria-labelledby"] && props.placeholder ? props.placeholder : undefined)}
+        inputMode={inputMode ?? (isNumber ? "decimal" : isTel ? "numeric" : undefined)}
+        maxLength={maxLength ?? (isTel ? 10 : undefined)}
+        pattern={pattern ?? (isTel ? "\\d{10}" : undefined)}
+        onChange={
+          isTel
+            ? (e) => {
+                const cleaned = e.target.value.replace(/\D/g, "").slice(0, 10);
+                if (e.target.value !== cleaned) {
+                  e.target.value = cleaned;
+                }
+                onChange?.(e);
+              }
+            : onChange
+        }
         onWheel={
           isNumber
             ? (e) => {

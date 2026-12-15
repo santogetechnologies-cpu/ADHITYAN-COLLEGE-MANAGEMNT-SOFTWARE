@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { isValidMobile10, sanitizeMobileInput, MOBILE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { 
@@ -1790,8 +1791,9 @@ export default function UserManagement() {
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Mobile Phone (Optional)</Label>
                 <Input
+                  type="tel"
                   value={studentProvisionForm.phone}
-                  onChange={(e) => setStudentProvisionForm({ ...studentProvisionForm, phone: e.target.value })}
+                  onChange={(e) => setStudentProvisionForm({ ...studentProvisionForm, phone: sanitizeMobileInput(e.target.value) })}
                   placeholder="9876543210"
                   className="text-xs"
                 />
@@ -1882,8 +1884,9 @@ export default function UserManagement() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Mobile Phone</Label>
                   <Input
+                    type="tel"
                     value={parentProvisionForm.phone}
-                    onChange={(e) => setParentProvisionForm({ ...parentProvisionForm, phone: e.target.value })}
+                    onChange={(e) => setParentProvisionForm({ ...parentProvisionForm, phone: sanitizeMobileInput(e.target.value) })}
                     placeholder="9876543210"
                     className="text-xs"
                   />
@@ -2087,8 +2090,9 @@ export default function UserManagement() {
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Mobile Phone</Label>
                 <Input
+                  type="tel"
                   value={staffFormData.phone}
-                  onChange={(e) => setStaffFormData({ ...staffFormData, phone: e.target.value })}
+                  onChange={(e) => setStaffFormData({ ...staffFormData, phone: sanitizeMobileInput(e.target.value) })}
                   placeholder="9876543210"
                   className="text-xs"
                 />
@@ -2616,9 +2620,10 @@ export default function UserManagement() {
               <div>
                 <Label className="text-xs font-semibold">Phone Number</Label>
                 <Input
-                  placeholder="+91 9876543210"
+                  type="tel"
+                  placeholder="9876543210"
                   value={parentFormData.phone}
-                  onChange={(e) => setParentFormData({ ...parentFormData, phone: e.target.value })}
+                  onChange={(e) => setParentFormData({ ...parentFormData, phone: sanitizeMobileInput(e.target.value) })}
                   className="text-xs h-9 mt-1"
                 />
               </div>

@@ -60,6 +60,7 @@ import { ParentExamTimetableView } from '@/components/parent/ParentExamTimetable
 import { ParentHallTicketsView } from '@/components/parent/ParentHallTicketsView';
 import { ParentExamMarksView } from '@/components/parent/ParentExamMarksView';
 import { ParentFeesView } from '@/components/parent/ParentFeesView';
+import { StudentDisciplinaryTab } from '@/components/student/StudentDisciplinaryTab';
 import { ParentLeaveView } from '@/components/parent/ParentLeaveView';
 import { ParentAssignmentsView } from '@/components/parent/ParentAssignmentsView';
 import { ParentAnnouncementsView } from '@/components/parent/ParentAnnouncementsView';
@@ -244,6 +245,7 @@ export function ParentDashboard() {
     { id: 'hall_tickets', label: 'Hall Tickets', icon: Receipt },
     { id: 'assignments', label: 'Assignments', icon: BookOpen },
     { id: 'fees', label: 'Academic Fees', icon: CreditCard },
+    { id: 'disciplinary', label: 'Disciplinary', icon: AlertTriangle },
     { id: 'transit', label: 'Transit', icon: Bus },
     { id: 'hostel', label: 'Hostel', icon: Building },
     { id: 'contact', label: 'Contact HOD', icon: Phone },
@@ -783,6 +785,10 @@ export function ParentDashboard() {
 
             {activeTab === 'fees' && activeChild && (
               <ParentFeesView student={activeChild} />
+            )}
+
+            {activeTab === 'disciplinary' && activeChild && (
+              <StudentDisciplinaryTab studentId={activeChild.id} studentName={activeChild.name} />
             )}
 
             {activeTab === 'transit' && activeChild && (

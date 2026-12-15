@@ -334,9 +334,10 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
               <div className="relative">
                 <Phone className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                 <Input
+                  type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 Phone Number"
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="9876543210"
                   className="pl-9 text-xs h-9 bg-slate-50 border-slate-200 rounded-xl"
                 />
               </div>

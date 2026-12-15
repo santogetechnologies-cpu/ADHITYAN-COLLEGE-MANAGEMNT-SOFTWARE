@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Download, Loader2, Plus } from 'lucide-react';
+import { Download, Loader2, Plus, Trash2 } from 'lucide-react';
 import { alumniService, type DonationRow } from '@/services/alumniService';
+import { alumniConfigService, type AlumniConfig, DEFAULT_ALUMNI_CONFIG } from '@/services/alumniConfigService';
 import { exportToCSV } from '@/lib/exportUtils';
 import { useToast } from '@/hooks/use-toast';
 import type { AlumniProfile } from '@/types/database.types';
@@ -16,17 +17,23 @@ import type { AlumniProfile } from '@/types/database.types';
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 const STATUSES = ['Pledged', 'Processing', 'Received', 'Cancelled'];
 
-export function AlumniDonations({ alumni }: { alumni: AlumniProfile[] }) {
+export function AlumniDonations({ alumni, onChanged }: { alumni: AlumniProfile[]; onChanged?: () => void }) {
   const { toast } = useToast();
   const [rows, setRows] = useState<DonationRow[]>([]);
+  const [config, setConfig] = useState<AlumniConfig>(DEFAULT_ALUMNI_CONFIG);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [f, setF] = useState({ alumni_id: '', donor_name: '', amount: '', cause: '', payment_mode: 'Online', transaction_id: '', status: 'Received' });
+  const [f, setF] = useState({ alumni_id: '', donor_name: '', amount: '', cause: '', payment_mode: '', transaction_id: '', status: 'Received' });
 
   const load = useCallback(async () => {
-    try { setRows(await alumniService.listDonations()); setError(null); }
+    try {
+      const [donations, cfg] = await Promise.all([alumniService.listDonations(), alumniConfigService.getConfig()]);
+      setRows(donations);
+      setConfig(cfg);
+      setError(null);
+    }
     catch (e: any) { setError(e.message || 'Could not load donations'); }
     finally { setLoading(false); }
   }, []);
@@ -47,17 +54,23 @@ export function AlumniDonations({ alumni }: { alumni: AlumniProfile[] }) {
     if (!f.cause.trim()) return toast({ title: 'Enter the purpose of the donation', variant: 'destructive' });
     setSaving(true);
     try {
-      await alumniService.recordDonation({ donor_name: donor, amount, cause: f.cause.trim(), alumni_id: f.alumni_id || null, payment_mode: f.payment_mode, transaction_id: f.transaction_id.trim() || undefined, status: f.status });
+      await alumniService.recordDonation({ donor_name: donor, amount, cause: f.cause.trim(), alumni_id: f.alumni_id || null, payment_mode: f.payment_mode || config.paymentMethods[0] || 'Online', transaction_id: f.transaction_id.trim() || undefined, status: f.status });
       toast({ title: 'Donation recorded' });
-      setOpen(false); setF({ alumni_id: '', donor_name: '', amount: '', cause: '', payment_mode: 'Online', transaction_id: '', status: 'Received' });
+      setOpen(false); setF({ alumni_id: '', donor_name: '', amount: '', cause: '', payment_mode: '', transaction_id: '', status: 'Received' });
       await load();
+      onChanged?.();
     } catch (e: any) { toast({ title: 'Not saved', description: e.message, variant: 'destructive' }); }
     finally { setSaving(false); }
   };
 
   const setStatus = async (r: DonationRow, status: string) => {
-    try { await alumniService.setDonationStatus(r.id, status); await load(); }
+    try { await alumniService.setDonationStatus(r.id, status); await load(); onChanged?.(); }
     catch (e: any) { toast({ title: 'Not updated', description: e.message, variant: 'destructive' }); }
+  };
+
+  const removeDonation = async (id: string) => {
+    try { await alumniService.deleteDonation(id); toast({ title: 'Donation removed' }); await load(); onChanged?.(); }
+    catch (e: any) { toast({ title: 'Delete failed', description: e.message, variant: 'destructive' }); }
   };
 
   if (loading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
@@ -81,9 +94,9 @@ export function AlumniDonations({ alumni }: { alumni: AlumniProfile[] }) {
           <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Largest donation</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{largest ? inr(largest.amount) : '—'}</div><p className="text-xs text-muted-foreground">{largest ? largest.cause : 'No donations yet'}</p></CardContent></Card>
         </div>
         <Table>
-          <TableHeader><TableRow><TableHead>Donor</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Purpose</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Donor</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Purpose</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 ? <TableRow><TableCell colSpan={5} className="text-center py-8 text-sm text-muted-foreground">No donations recorded yet.</TableCell></TableRow> : rows.map((r) => (
+            {rows.length === 0 ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-sm text-muted-foreground">No donations recorded yet.</TableCell></TableRow> : rows.map((r) => (
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.donor_name}</TableCell>
                 <TableCell className="text-right font-mono">{inr(r.amount)}</TableCell>
@@ -94,6 +107,11 @@ export function AlumniDonations({ alumni }: { alumni: AlumniProfile[] }) {
                     <SelectTrigger className="h-8 w-32"><SelectValue><Badge variant={r.status === 'Received' ? 'default' : 'secondary'}>{r.status}</Badge></SelectValue></SelectTrigger>
                     <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                   </Select>
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => removeDonation(r.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -115,9 +133,23 @@ export function AlumniDonations({ alumni }: { alumni: AlumniProfile[] }) {
               <div className="space-y-1"><Label>Status</Label>
                 <Select value={f.status} onValueChange={(v) => setF({ ...f, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
             </div>
-            <div className="space-y-1"><Label>Purpose</Label><Input value={f.cause} onChange={(e) => setF({ ...f, cause: e.target.value })} placeholder="e.g. Scholarship fund" /></div>
+            <div className="space-y-1"><Label>Purpose</Label>
+              <Select value={f.cause} onValueChange={(v) => setF({ ...f, cause: v })}>
+                <SelectTrigger><SelectValue placeholder="Select donation purpose" /></SelectTrigger>
+                <SelectContent>
+                  {config.donationCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label>Payment mode</Label><Input value={f.payment_mode} onChange={(e) => setF({ ...f, payment_mode: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Payment mode</Label>
+                <Select value={f.payment_mode} onValueChange={(v) => setF({ ...f, payment_mode: v })}>
+                  <SelectTrigger><SelectValue placeholder="Select payment mode" /></SelectTrigger>
+                  <SelectContent>
+                    {config.paymentMethods.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-1"><Label>Reference</Label><Input value={f.transaction_id} onChange={(e) => setF({ ...f, transaction_id: e.target.value })} /></div>
             </div>
           </div>

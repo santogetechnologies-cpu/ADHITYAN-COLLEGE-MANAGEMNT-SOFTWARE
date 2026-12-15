@@ -39,6 +39,12 @@ const ACTION_ROLES: Record<string, string[]> = {
   create_concern: [...KNOWN_ROLES],
   get_parent_student_links: ["parent", ...ADMISSION_ROLES],
   get_child_telemetry: ["parent", "student", ...STAFF_STUDENT_VIEWERS],
+  get_my_disciplinary_incidents: ["student", "parent", "admin", "principal", "teacher", "hod", "hostel_warden"],
+  list_sports_registrations: [...KNOWN_ROLES],
+  register_sports_event: [...KNOWN_ROLES],
+  get_sports_store: [...KNOWN_ROLES],
+  save_sports_store: TEACHER_ROLES,
+  update_sports_registration_status: TEACHER_ROLES,
   list_teachers: [...KNOWN_ROLES],
   // teaching
   create_assignment: TEACHER_ROLES, record_attendance: TEACHER_ROLES, submit_marks: TEACHER_ROLES,
@@ -240,6 +246,177 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         })).filter(l => Boolean(l.student));
 
         return { status: 200, body: { success: true, links: enrichedLinks } };
+      }
+
+      case 'get_sports_store': {
+        const key = String(body.key || '');
+        if (!['sports_categories', 'sports_fixtures', 'sports_achievements', 'sports_award_categories'].includes(key)) {
+          return { status: 400, body: { error: 'Invalid sports store key.' } };
+        }
+        const { data: row } = await supabaseAdmin.from('app_settings').select('value').eq('key', key).maybeSingle();
+        return { status: 200, body: { items: Array.isArray(row?.value) ? row.value : [] } };
+      }
+
+      case 'save_sports_store': {
+        const key = String(body.key || '');
+        if (!['sports_categories', 'sports_fixtures', 'sports_achievements', 'sports_award_categories'].includes(key)) {
+          return { status: 400, body: { error: 'Invalid sports store key.' } };
+        }
+        const items = Array.isArray(body.items) ? body.items : [];
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert({ key, value: items, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { success: true } };
+      }
+
+      case 'list_sports_registrations': {
+        const { data: row } = await supabaseAdmin
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'sports_registrations')
+          .maybeSingle();
+        const all = Array.isArray(row?.value) ? row.value : [];
+        if (['admin', 'principal', 'teacher'].includes(callerRole || '')) {
+          return { status: 200, body: { registrations: all } };
+        }
+        return {
+          status: 200,
+          body: { registrations: all.filter((r: any) => r.student_id === callerUser?.id) },
+        };
+      }
+
+      case 'register_sports_event': {
+        const reg = body.registration || {};
+        if (!reg.target_id || !reg.target_name || !reg.sport || !['event', 'team'].includes(reg.type)) {
+          return { status: 400, body: { error: 'Valid registration type, target_id, target_name and sport are required.' } };
+        }
+        const { data: stu } = await supabaseAdmin
+          .from('students')
+          .select('student_id, roll_number, name')
+          .eq('user_id', callerUser!.id)
+          .maybeSingle();
+
+        const { data: row } = await supabaseAdmin
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'sports_registrations')
+          .maybeSingle();
+        const existing = Array.isArray(row?.value) ? row.value : [];
+        const dup = existing.find(
+          (r: any) => r.student_id === callerUser!.id && r.target_id === reg.target_id && r.status !== 'Rejected'
+        );
+        if (dup) {
+          return { status: 409, body: { error: `Already registered for ${reg.target_name} (${dup.status}).` } };
+        }
+        const created = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          student_id: callerUser!.id,
+          student_code: stu?.student_id || stu?.roll_number || callerUser!.id.slice(0, 8),
+          student_name: stu?.name || reg.student_name || 'Student',
+          type: reg.type,
+          target_id: String(reg.target_id),
+          target_name: String(reg.target_name),
+          sport: String(reg.sport),
+          status: 'Pending',
+          created_at: new Date().toISOString(),
+        };
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert({ key: 'sports_registrations', value: [created, ...existing], updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { registration: created } };
+      }
+
+      case 'update_sports_registration_status': {
+        const { registrationId, status } = body;
+        if (!registrationId || !['Approved', 'Rejected'].includes(status)) {
+          return { status: 400, body: { error: 'registrationId and status (Approved/Rejected) are required.' } };
+        }
+        const { data: row } = await supabaseAdmin
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'sports_registrations')
+          .maybeSingle();
+        const existing = Array.isArray(row?.value) ? row.value : [];
+        const target = existing.find((r: any) => r.id === registrationId);
+        if (!target) return { status: 404, body: { error: 'Registration not found.' } };
+
+        const next = existing.map((r: any) => (r.id === registrationId ? { ...r, status } : r));
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert({ key: 'sports_registrations', value: next, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+
+        if (status === 'Approved' && target.status !== 'Approved') {
+          if (target.type === 'event') {
+            const { data: ev } = await supabaseAdmin.from('sports_events').select('participants').eq('id', target.target_id).maybeSingle();
+            if (ev) await supabaseAdmin.from('sports_events').update({ participants: Number(ev.participants || 0) + 1 }).eq('id', target.target_id);
+          } else if (target.type === 'team') {
+            const { data: tm } = await supabaseAdmin.from('sports_teams').select('members_count').eq('id', target.target_id).maybeSingle();
+            if (tm) await supabaseAdmin.from('sports_teams').update({ members_count: Number(tm.members_count || 0) + 1 }).eq('id', target.target_id);
+          }
+        }
+        return { status: 200, body: { success: true } };
+      }
+
+      case 'get_my_disciplinary_incidents': {
+        const requestedStudentId = body.studentId ? String(body.studentId).trim() : '';
+        const matchRollNos = new Set<string>();
+        const matchUuids = new Set<string>();
+
+        if (callerRole === 'student') {
+          matchUuids.add(callerUser!.id);
+          const { data: stu } = await supabaseAdmin
+            .from('students')
+            .select('id, user_id, student_id, roll_number')
+            .eq('user_id', callerUser!.id)
+            .maybeSingle();
+          if (stu?.student_id) matchRollNos.add(stu.student_id);
+          if (stu?.roll_number) matchRollNos.add(stu.roll_number);
+          if (stu?.id) matchUuids.add(stu.id);
+        } else if (callerRole === 'parent') {
+          const { data: links } = await supabaseAdmin
+            .from('parent_student_links')
+            .select('student_id')
+            .eq('parent_id', callerUser!.id);
+          const linkedIds = (links || []).map((l: any) => l.student_id).filter(Boolean);
+          if (linkedIds.length === 0) {
+            return { status: 200, body: { incidents: [] } };
+          }
+          if (requestedStudentId && !linkedIds.includes(requestedStudentId)) {
+            return { status: 403, body: { error: 'Access denied: Student is not linked to your parent account.', code: 'FORBIDDEN' } };
+          }
+          const targetIds = requestedStudentId ? [requestedStudentId] : linkedIds;
+          targetIds.forEach((id: string) => matchUuids.add(id));
+          const { data: stuRows } = await supabaseAdmin
+            .from('students')
+            .select('id, user_id, student_id, roll_number')
+            .in('user_id', targetIds);
+          (stuRows || []).forEach((s: any) => {
+            if (s.student_id) matchRollNos.add(s.student_id);
+            if (s.roll_number) matchRollNos.add(s.roll_number);
+            if (s.id) matchUuids.add(s.id);
+          });
+        } else if (['admin', 'principal', 'teacher', 'hod', 'hostel_warden'].includes(callerRole || '') && requestedStudentId) {
+          matchUuids.add(requestedStudentId);
+        } else {
+          return { status: 403, body: { error: 'Access denied.', code: 'FORBIDDEN' } };
+        }
+
+        const filters: string[] = [];
+        if (matchUuids.size > 0) filters.push(`student_id.in.(${Array.from(matchUuids).join(',')})`);
+        if (matchRollNos.size > 0) filters.push(`roll_no.in.(${Array.from(matchRollNos).map((r) => `"${r.replace(/"/g, '')}"`).join(',')})`);
+        if (filters.length === 0) return { status: 200, body: { incidents: [] } };
+
+        const { data: incData, error: incErr } = await supabaseAdmin
+          .from('disciplinary_incidents')
+          .select('*')
+          .or(filters.join(','))
+          .order('incident_date', { ascending: false });
+
+        if (incErr) return { status: 500, body: { error: incErr.message } };
+        return { status: 200, body: { incidents: incData || [] } };
       }
 
       case 'get_child_telemetry': {

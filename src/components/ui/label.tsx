@@ -12,13 +12,26 @@ const Label = React.forwardRef<
   React.ElementRef<typeof LabelPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof LabelPrimitive.Root> &
     VariantProps<typeof labelVariants>
->(({ className, ...props }, ref) => (
-  <LabelPrimitive.Root
-    ref={ref}
-    className={cn(labelVariants(), className)}
-    {...props}
-  />
-))
+>(({ className, htmlFor, ...props }, ref) => {
+  // If no htmlFor is provided and children is plain text/inline label without a nested control,
+  // render a semantic span so unlinked <label> elements don't trigger browser accessibility warnings.
+  if (!htmlFor && typeof props.children === "string") {
+    return (
+      <span
+        className={cn(labelVariants(), className)}
+        {...(props as React.HTMLAttributes<HTMLSpanElement>)}
+      />
+    );
+  }
+  return (
+    <LabelPrimitive.Root
+      ref={ref}
+      htmlFor={htmlFor}
+      className={cn(labelVariants(), className)}
+      {...props}
+    />
+  );
+})
 Label.displayName = LabelPrimitive.Root.displayName
 
 export { Label }

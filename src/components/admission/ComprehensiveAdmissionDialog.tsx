@@ -66,6 +66,7 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { FeeReceiptModal } from '@/components/shared/FeeReceiptModal';
 import { FeeReceipt } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
+import { isValidMobile10, sanitizeMobileInput, MOBILE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 import { db } from '@/services/supabase/database';
 import { supabase } from '@/lib/supabase';
 import { uploadAdmissionDocument, resolveDocumentUrl } from '@/lib/privateDocs';
@@ -119,9 +120,11 @@ export function ComprehensiveAdmissionDialog({
       if (!studentData.name.trim()) errs.studentName = 'Student Full Name is required.';
       if (!studentData.email.trim()) errs.studentEmail = 'Student Email Address is required.';
       if (!studentData.phone.trim()) errs.studentPhone = 'Student Mobile Phone is required.';
+      else if (!isValidMobile10(studentData.phone)) errs.studentPhone = `Student ${MOBILE_VALIDATION_ERROR}`;
     } else if (section === 'parent') {
       if (!parentData.name.trim()) errs.parentName = 'Parent / Guardian Name is required.';
       if (!parentData.phone.trim()) errs.parentPhone = 'Parent Mobile Phone is required.';
+      else if (!isValidMobile10(parentData.phone)) errs.parentPhone = `Parent ${MOBILE_VALIDATION_ERROR}`;
     } else if (section === 'academic') {
       if (!academicData.eligibilityVerified) errs.eligibilityVerified = 'Please verify candidate eligibility.';
       if (!eligibilityResult.valid) errs.eligibilityCutoff = eligibilityResult.message || 'Below minimum eligibility cutoff.';
@@ -530,8 +533,8 @@ export function ComprehensiveAdmissionDialog({
       return;
     }
 
-    if (!studentData.phone.trim()) {
-      toast({ title: "Validation Error", description: "Student Mobile Phone is required.", variant: "destructive" });
+    if (!isValidMobile10(studentData.phone)) {
+      toast({ title: "Validation Error", description: `Student ${MOBILE_VALIDATION_ERROR}`, variant: "destructive" });
       setActiveTab('student');
       return;
     }
@@ -542,8 +545,8 @@ export function ComprehensiveAdmissionDialog({
       return;
     }
 
-    if (!parentData.phone.trim()) {
-      toast({ title: "Validation Error", description: "Parent Mobile Phone is required.", variant: "destructive" });
+    if (!isValidMobile10(parentData.phone)) {
+      toast({ title: "Validation Error", description: `Parent ${MOBILE_VALIDATION_ERROR}`, variant: "destructive" });
       setActiveTab('parent');
       return;
     }
@@ -897,9 +900,10 @@ export function ComprehensiveAdmissionDialog({
                     <Label htmlFor="std-phone" className="text-xs font-semibold">Mobile Phone Number *</Label>
                     <Input
                       id="std-phone"
+                      type="tel"
                       placeholder="9876543210"
                       value={studentData.phone}
-                      onChange={(e) => setStudentData({ ...studentData, phone: e.target.value })}
+                      onChange={(e) => setStudentData({ ...studentData, phone: sanitizeMobileInput(e.target.value) })}
                       required
                     />
                   </div>
@@ -1017,9 +1021,10 @@ export function ComprehensiveAdmissionDialog({
                     <Label htmlFor="par-phone" className="text-xs font-semibold">Parent Mobile Number *</Label>
                     <Input
                       id="par-phone"
+                      type="tel"
                       placeholder="9876543211"
                       value={parentData.phone}
-                      onChange={(e) => setParentData({ ...parentData, phone: e.target.value })}
+                      onChange={(e) => setParentData({ ...parentData, phone: sanitizeMobileInput(e.target.value) })}
                       required
                     />
                   </div>

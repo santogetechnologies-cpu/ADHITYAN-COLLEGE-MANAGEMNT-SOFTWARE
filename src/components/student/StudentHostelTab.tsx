@@ -358,7 +358,14 @@ export const StudentHostelTab: React.FC = () => {
             </div>
             <div className="space-y-1">
               <label className="font-semibold">Parent / Guardian Phone *</label>
-              <Input required value={form.parent_phone} onChange={e => setForm({ ...form, parent_phone: e.target.value })} placeholder="e.g. 9876543210" className="h-8 text-xs" />
+              <Input
+                type="tel"
+                required
+                value={form.parent_phone}
+                onChange={e => setForm({ ...form, parent_phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                placeholder="9876543210"
+                className="h-8 text-xs"
+              />
             </div>
             <SignaturePad
               label="Mandatory Student Digital Signature"

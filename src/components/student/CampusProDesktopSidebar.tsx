@@ -67,6 +67,8 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
     { id: 'store', label: 'Campus Store', icon: NavStoreSvg },
     { id: 'transport', label: 'Bus Tracking', icon: NavBusSvg },
     { id: 'hostel', label: 'Hostel & Mess', icon: NavHostelSvg },
+    { id: 'sports', label: 'Sports & Activities', icon: NavPerformanceSvg },
+    { id: 'disciplinary', label: 'Disciplinary', icon: NavComplaintsSvg },
     { id: 'placement', label: 'Placements', icon: NavPlacementSvg },
     { id: 'complaints', label: 'Helpdesk', icon: NavComplaintsSvg },
   ];

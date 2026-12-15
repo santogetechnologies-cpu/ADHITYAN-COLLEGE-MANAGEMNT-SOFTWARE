@@ -208,7 +208,13 @@ export function ParentSettingsView() {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="p-phone">Phone Number</Label>
-                <Input id="p-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" />
+                <Input
+                  id="p-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="9876543210"
+                />
               </div>
               <div className="pt-2 border-t space-y-2">
                 <div className="flex items-center gap-1.5 font-semibold text-foreground"><Bell className="w-3.5 h-3.5" /> Alert Channels</div>

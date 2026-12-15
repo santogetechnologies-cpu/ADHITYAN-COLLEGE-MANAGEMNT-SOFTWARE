@@ -7,9 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Search, Users, Calendar, DollarSign, Heart, Plus, Filter, Download, Mail, Loader2 } from "lucide-react";
+import { Search, Users, Calendar, DollarSign, Heart, Plus, Filter, Download, Mail, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { AlumniMentorship } from '@/components/alumni/AlumniMentorship';
 import { AlumniDonations } from '@/components/alumni/AlumniDonations';
+import { AlumniSettingsPanel } from '@/components/alumni/AlumniSettingsPanel';
+import { alumniConfigService, type AlumniConfig, DEFAULT_ALUMNI_CONFIG } from '@/services/alumniConfigService';
+import { useAuth } from '@/context/AuthContext';
 import { alumniService } from '@/services/alumniService';
 import { exportToCSV } from '@/lib/exportUtils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,15 +25,41 @@ import { db } from '@/services/supabase/database';
 import { AlumniProfile, AlumniEvent } from '@/types/database.types';
 
 export default function AlumniManagement() {
+  const { user } = useAuth();
+  const canConfigure = user?.role === 'admin' || user?.role === 'principal';
+  const [alumniConfig, setAlumniConfig] = useState<AlumniConfig>(DEFAULT_ALUMNI_CONFIG);
   const [alumniList, setAlumniList] = useState<AlumniProfile[]>([]);
   const [eventsList, setEventsList] = useState<AlumniEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+  const [editingAlumni, setEditingAlumni] = useState<AlumniProfile | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const { toast } = useToast();
 
+  const loadDonationsTotal = useCallback(() => {
+    alumniService
+      .listDonations()
+      .then((d) =>
+        setDonationsYear(
+          d
+            .filter((x) => x.status === 'Received' && new Date(x.donated_at).getFullYear() === new Date().getFullYear())
+            .reduce((t, x) => t + x.amount, 0)
+        )
+      )
+      .catch(() => setDonationsYear(0));
+  }, []);
+  useEffect(() => { loadDonationsTotal(); }, [loadDonationsTotal]);
+
+  const loadConfig = useCallback(() => {
+    alumniConfigService.getConfig().then(setAlumniConfig).catch(() => {});
+  }, []);
+  useEffect(() => { loadConfig(); }, [loadConfig]);
+
   const [donationsYear, setDonationsYear] = useState(0);
-  useEffect(() => { alumniService.listDonations().then((d) => setDonationsYear(d.filter((x) => x.status === 'Received' && new Date(x.donated_at).getFullYear() === new Date().getFullYear()).reduce((t, x) => t + x.amount, 0))).catch(() => setDonationsYear(0)); }, []);
 
   const loadAlumniData = useCallback(async () => {
       try {
@@ -71,6 +102,7 @@ export default function AlumniManagement() {
     const fullName = `${a.first_name} ${a.last_name}`.toLowerCase();
     const query = searchQuery.toLowerCase();
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
+    if (deptFilter !== 'all' && a.department !== deptFilter) return false;
     return (
       fullName.includes(query) ||
       (a.department && a.department.toLowerCase().includes(query)) ||
@@ -78,6 +110,50 @@ export default function AlumniManagement() {
       (a.current_position && a.current_position.toLowerCase().includes(query))
     );
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredAlumni.length / PAGE_SIZE));
+  const paginatedAlumni = filteredAlumni.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => { setPage(1); }, [searchQuery, statusFilter, deptFilter]);
+
+  const handleSaveEditAlumni = async () => {
+    if (!editingAlumni) return;
+    if (!editingAlumni.first_name?.trim() || !editingAlumni.email?.trim()) {
+      toast({ title: 'First name and email are required', variant: 'destructive' });
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await alumniService.updateAlumniProfile(editingAlumni.id, {
+        first_name: editingAlumni.first_name.trim(),
+        last_name: editingAlumni.last_name?.trim() || '',
+        email: editingAlumni.email.trim(),
+        phone: editingAlumni.phone || null,
+        department: editingAlumni.department,
+        graduation_year: editingAlumni.graduation_year,
+        current_position: editingAlumni.current_position || null,
+        company: editingAlumni.company || null,
+        location: editingAlumni.location || null,
+        status: editingAlumni.status,
+      });
+      toast({ title: 'Alumni profile updated' });
+      setEditingAlumni(null);
+      await loadAlumniData();
+    } catch (e: any) {
+      toast({ title: 'Update failed', description: e?.message || 'Could not update profile', variant: 'destructive' });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteAlumni = async (id: string) => {
+    try {
+      await alumniService.deleteAlumniProfile(id);
+      toast({ title: 'Alumni profile deleted' });
+      await loadAlumniData();
+    } catch (e: any) {
+      toast({ title: 'Delete failed', description: e?.message || 'Could not delete profile', variant: 'destructive' });
+    }
+  };
 
   const totalCount = alumniList.length;
   const activeCount = alumniList.filter(a => a.status === 'Active' || a.status === 'Mentor').length;
@@ -89,7 +165,9 @@ export default function AlumniManagement() {
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold">Alumni Management</h1>
+              <h1 className="text-3xl font-bold">
+                {alumniConfig.institutionName ? `${alumniConfig.institutionName} — Alumni Management` : 'Alumni Management'}
+              </h1>
               <p className="text-muted-foreground">
                 Manage alumni directory, events, donations, and mentorship programs
               </p>
@@ -154,6 +232,7 @@ export default function AlumniManagement() {
               <TabsTrigger value="events">Events & Programs</TabsTrigger>
               <TabsTrigger value="donations">Donations & Sponsorship</TabsTrigger>
               <TabsTrigger value="mentorship">Mentorship Program</TabsTrigger>
+              {canConfigure && <TabsTrigger value="settings">Alumni Settings</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="directory" className="space-y-4">
@@ -173,6 +252,24 @@ export default function AlumniManagement() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                       />
                     </div>
+                    <Select value={deptFilter} onValueChange={setDeptFilter}>
+                      <SelectTrigger className="w-48">
+                        <SelectValue placeholder="All Departments" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Departments</SelectItem>
+                        {Array.from(
+                          new Set([
+                            ...alumniConfig.departments,
+                            ...alumniList.map((a) => a.department).filter(Boolean),
+                          ])
+                        )
+                          .sort()
+                          .map((d) => (
+                            <SelectItem key={d} value={d}>{d}</SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
                       <SelectTrigger className="w-36"><Filter className="w-4 h-4 mr-2" /><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -213,7 +310,7 @@ export default function AlumniManagement() {
                             </TableCell>
                           </TableRow>
                         ) : (
-                          filteredAlumni.map((alumnus) => (
+                          paginatedAlumni.map((alumnus) => (
                             <TableRow key={alumnus.id}>
                               <TableCell className="font-medium">
                                 {alumnus.first_name} {alumnus.last_name}
@@ -229,9 +326,15 @@ export default function AlumniManagement() {
                                   {alumnus.status}
                                 </Badge>
                               </TableCell>
-                              <TableCell>
-                                <Button variant="ghost" size="sm" onClick={() => window.open(`mailto:${alumnus.email}`)}>
+                              <TableCell className="flex items-center gap-1">
+                                <Button variant="ghost" size="sm" onClick={() => window.open(`mailto:${alumnus.email}`)} title="Email">
                                   <Mail className="w-4 h-4" />
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => setEditingAlumni(alumnus)} title="Edit">
+                                  <Pencil className="w-4 h-4" />
+                                </Button>
+                                <Button variant="ghost" size="sm" className="text-destructive" onClick={() => handleDeleteAlumni(alumnus.id)} title="Delete">
+                                  <Trash2 className="w-4 h-4" />
                                 </Button>
                               </TableCell>
                             </TableRow>
@@ -239,6 +342,15 @@ export default function AlumniManagement() {
                         )}
                       </TableBody>
                     </Table>
+                  )}
+                  {!loading && totalPages > 1 && (
+                    <div className="flex items-center justify-between pt-4 text-xs text-muted-foreground">
+                      <span>Page {page} of {totalPages} ({filteredAlumni.length} alumni)</span>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
+                        <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                      </div>
+                    </div>
                   )}
                 </CardContent>
               </Card>
@@ -280,12 +392,30 @@ export default function AlumniManagement() {
                           <p className="text-sm text-muted-foreground mb-3">
                             {ev.description}
                           </p>
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="text-sm">{ev.attendees_count} Registered</span>
-                            <Select value={ev.status} onValueChange={async (v) => { try { await alumniService.setEventStatus(ev.id, v); await loadAlumniData(); } catch (e: any) { toast({ title: 'Not updated', description: e.message, variant: 'destructive' }); } }}>
-                              <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
-                              <SelectContent>{['Planning', 'Upcoming', 'Ongoing', 'Completed'].map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
-                            </Select>
+                            <div className="flex items-center gap-1">
+                              <Select value={ev.status} onValueChange={async (v) => { try { await alumniService.setEventStatus(ev.id, v); await loadAlumniData(); } catch (e: any) { toast({ title: 'Not updated', description: e.message, variant: 'destructive' }); } }}>
+                                <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
+                                <SelectContent>{['Planning', 'Upcoming', 'Ongoing', 'Completed'].map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
+                              </Select>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-destructive"
+                                onClick={async () => {
+                                  try {
+                                    await alumniService.deleteEvent(ev.id);
+                                    toast({ title: 'Event deleted' });
+                                    await loadAlumniData();
+                                  } catch (e: any) {
+                                    toast({ title: 'Delete failed', description: e.message, variant: 'destructive' });
+                                  }
+                                }}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </div>
                         </CardContent>
                       </Card>
@@ -295,11 +425,73 @@ export default function AlumniManagement() {
               </Card>
             </TabsContent>
 
-            <TabsContent value="donations" className="space-y-4"><AlumniDonations alumni={alumniList} /></TabsContent>
+            <TabsContent value="donations" className="space-y-4"><AlumniDonations alumni={alumniList} onChanged={loadDonationsTotal} /></TabsContent>
             <TabsContent value="mentorship" className="space-y-4"><AlumniMentorship alumni={alumniList} /></TabsContent>
+            {canConfigure && (
+              <TabsContent value="settings" className="space-y-4">
+                <AlumniSettingsPanel onSaved={loadConfig} />
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </main>
+
+      <Dialog open={!!editingAlumni} onOpenChange={(o) => { if (!o) setEditingAlumni(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Alumni Profile</DialogTitle>
+          </DialogHeader>
+          {editingAlumni && (
+            <div className="grid grid-cols-2 gap-3 text-xs py-2">
+              <div>
+                <Label>First Name *</Label>
+                <Input value={editingAlumni.first_name} onChange={(e) => setEditingAlumni({ ...editingAlumni, first_name: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Last Name</Label>
+                <Input value={editingAlumni.last_name} onChange={(e) => setEditingAlumni({ ...editingAlumni, last_name: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Email *</Label>
+                <Input type="email" value={editingAlumni.email} onChange={(e) => setEditingAlumni({ ...editingAlumni, email: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Phone</Label>
+                <Input type="tel" value={editingAlumni.phone || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, phone: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Position</Label>
+                <Input value={editingAlumni.current_position || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, current_position: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Company</Label>
+                <Input value={editingAlumni.company || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, company: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Location</Label>
+                <Input value={editingAlumni.location || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, location: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Status</Label>
+                <Select value={editingAlumni.status} onValueChange={(v: any) => setEditingAlumni({ ...editingAlumni, status: v })}>
+                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Active">Active</SelectItem>
+                    <SelectItem value="Mentor">Mentor</SelectItem>
+                    <SelectItem value="Inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingAlumni(null)}>Cancel</Button>
+            <Button onClick={handleSaveEditAlumni} disabled={savingEdit}>
+              {savingEdit ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Navigation>
   );
 }

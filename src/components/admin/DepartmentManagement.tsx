@@ -180,30 +180,32 @@ export default function DepartmentManagement() {
     return current && sems.includes(current) ? current : sems[0];
   };
 
-  // Course-level Class Teacher assignment handler (one Class Teacher for the entire course)
+  // Semester-wise Class Teacher assignment handler
   const assignCourseClassTeacher = async (
     dept: { id: string; name: string; sections: Array<{ id: string; name: string; assignedTeacher?: string }> },
+    semesterName: string,
     teacherName: string
   ) => {
-    setAssigningTeacherKey(dept.id);
+    setAssigningTeacherKey(`${dept.id}:${semesterName}`);
     try {
       const matchedTeacher = teachers.find((t) => t.name === teacherName);
+      const existingSection = dept.sections.find((s) => s.name === semesterName);
 
-      if (dept.sections.length > 0) {
+      if (existingSection) {
         const { error: assignError } = await supabase
           .from('sections')
           .update({
             assigned_teacher_name: teacherName,
             assigned_teacher_id: matchedTeacher?.id || null,
           })
-          .eq('department_id', dept.id);
+          .eq('id', existingSection.id);
         if (assignError) throw assignError;
       } else {
         const { error: insertError } = await supabase
           .from('sections')
           .insert({
             department_id: dept.id,
-            name: 'Semester 1',
+            name: semesterName,
             assigned_teacher_name: teacherName,
             assigned_teacher_id: matchedTeacher?.id || null,
             capacity: 60,
@@ -211,12 +213,9 @@ export default function DepartmentManagement() {
         if (insertError) throw insertError;
       }
 
-      // Ensure ONLY this teacher holds Class Teacher supervision for this course
-      const deptLow = dept.name.trim().toLowerCase();
-      const belongsToCourse = (label: string) => {
-        const l = String(label || '').trim().toLowerCase();
-        return l === deptLow || l.startsWith(`${deptLow} (`);
-      };
+      // Update class_teacher_of ONLY for this specific course + semester
+      const targetLabel = `${dept.name} (${semesterName})`;
+      const targetLow = targetLabel.trim().toLowerCase();
 
       await Promise.all(
         teachers.map(async (t) => {
@@ -224,7 +223,7 @@ export default function DepartmentManagement() {
             ? (t.preferences as Record<string, any>)
             : {};
           const prevCourseList: string[] = Array.isArray(prefs.class_teacher_of) ? prefs.class_teacher_of : [];
-          const filtered = prevCourseList.filter((ct) => !belongsToCourse(ct));
+          const filtered = prevCourseList.filter((ct) => String(ct || '').trim().toLowerCase() !== targetLow);
 
           if (matchedTeacher && t.id === matchedTeacher.id) {
             await (supabase.from('profiles') as any)
@@ -232,7 +231,7 @@ export default function DepartmentManagement() {
                 preferences: {
                   ...prefs,
                   role_designation: 'Class Teacher',
-                  class_teacher_of: Array.from(new Set([...filtered, dept.name])),
+                  class_teacher_of: Array.from(new Set([...filtered, targetLabel])),
                 },
               })
               .eq('id', t.id);
@@ -650,19 +649,19 @@ export default function DepartmentManagement() {
 
                     <div className="space-y-1">
                       <Label className="text-[11px] font-medium text-muted-foreground">
-                        3. Class Teacher (Entire Course)
+                        3. Class Teacher ({selectedSemester})
                       </Label>
                       <Select
-                        disabled={assigningTeacherKey === department.id}
+                        disabled={assigningTeacherKey === `${department.id}:${selectedSemester}`}
                         value={
-                          department.sections.find((s) => Boolean(s.assignedTeacher))?.assignedTeacher || ''
+                          department.sections.find((s) => s.name === selectedSemester)?.assignedTeacher || ''
                         }
                         onValueChange={(teacherName) =>
-                          assignCourseClassTeacher(department, teacherName)
+                          assignCourseClassTeacher(department, selectedSemester, teacherName)
                         }
                       >
                         <SelectTrigger className="h-8 text-xs bg-background">
-                          <SelectValue placeholder="Assign Course Class Teacher..." />
+                          <SelectValue placeholder={`Assign ${selectedSemester} Class Teacher...`} />
                         </SelectTrigger>
                         <SelectContent>
                           {teachers.map((teacher) => (
