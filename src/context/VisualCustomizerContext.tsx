@@ -55,12 +55,13 @@ export function VisualCustomizerProvider({
 
   const [customization, setCustomization] = useState<CollegeRoleVisualCustomization | null>(null);
 
-  // Sync roleKey if initialRole prop changes
+  // Sync roleKey if initialRole prop or authenticated user role changes
   useEffect(() => {
-    if (initialRole && initialRole !== roleKey) {
-      setRoleKey(initialRole);
+    const nextRole = initialRole || user?.role || 'student';
+    if (nextRole !== roleKey) {
+      setRoleKey(nextRole);
     }
-  }, [initialRole]);
+  }, [initialRole, user?.role, roleKey]);
 
   // Sync isCustomizerMode if forcedCustomizerMode changes
   useEffect(() => {

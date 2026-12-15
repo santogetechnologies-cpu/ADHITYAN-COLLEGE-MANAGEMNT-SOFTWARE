@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { supabase } from '@/services/supabase/client';
+import { getFreshAccessToken } from '@/lib/sessionToken';
 import { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 
 export interface RealtimeSubscriptionOptions<T extends { [key: string]: any }> {
@@ -72,8 +73,10 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
     if (typeof (supabase as any)?.channel !== 'function') return;
 
     let hasInitiallySubscribed = false;
+    let isDisposed = false;
     let changeTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastReconnectRun = 0;
     const channelName = `realtime-${table}-${filter ? filter.replace(/[^a-zA-Z0-9]/g, '_') : 'all'}-${Math.random().toString(36).substring(2, 7)}`;
 
     const channel = supabase.channel(channelName);
@@ -106,21 +109,36 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
       )
       .subscribe((status, err) => {
         if (err) {
+          const msg = String((err as any)?.message || err);
+          if (msg.includes('InvalidJWTToken') || msg.includes('Token has expired')) {
+            void getFreshAccessToken().then((fresh) => {
+              if (!fresh && !isDisposed) {
+                void supabase.removeChannel(channel);
+              }
+            });
+            return;
+          }
           console.warn(`[Realtime ${table}] subscription error:`, err);
         }
         if (status === 'SUBSCRIBED') {
           if (hasInitiallySubscribed && onReconnectRef.current) {
+            const now = Date.now();
+            if (now - lastReconnectRun < 5_000) return;
             if (reconnectTimer) clearTimeout(reconnectTimer);
             const cb = onReconnectRef.current;
             reconnectTimer = setTimeout(() => {
-              cb();
-            }, 150);
+              lastReconnectRun = Date.now();
+              void getFreshAccessToken().then((token) => {
+                if (token && !isDisposed) cb();
+              });
+            }, 300);
           }
           hasInitiallySubscribed = true;
         }
       });
 
     return () => {
+      isDisposed = true;
       if (changeTimer) clearTimeout(changeTimer);
       if (reconnectTimer) clearTimeout(reconnectTimer);
       supabase.removeChannel(channel);

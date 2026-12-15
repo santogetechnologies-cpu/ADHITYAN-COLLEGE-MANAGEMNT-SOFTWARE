@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -250,27 +250,38 @@ export default function UserManagement() {
     }
   }, []);
 
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleReload = useCallback(() => {
+    if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+    reloadTimerRef.current = setTimeout(() => {
+      void loadAllData();
+    }, 400);
+  }, [loadAllData]);
+
   useEffect(() => {
     loadAllData();
+    return () => {
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+    };
   }, [loadAllData]);
 
   // Real-time synchronization for profiles and parent_student_links
   useRealtimeSubscription({
     table: 'profiles',
-    onChange: loadAllData,
-    onReconnect: loadAllData,
+    onChange: scheduleReload,
+    onReconnect: scheduleReload,
   });
 
   useRealtimeSubscription({
     table: 'parent_student_links',
-    onChange: loadAllData,
-    onReconnect: loadAllData,
+    onChange: scheduleReload,
+    onReconnect: scheduleReload,
   });
 
   useRealtimeSubscription({
     table: 'students',
-    onChange: loadAllData,
-    onReconnect: loadAllData,
+    onChange: scheduleReload,
+    onReconnect: scheduleReload,
   });
 
   useEffect(() => {

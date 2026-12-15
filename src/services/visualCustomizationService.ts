@@ -16,6 +16,14 @@ class VisualCustomizationService {
     return `${collegeId}_${roleKey}`;
   }
 
+  private getSettingKey(roleKey: string): string {
+    const safeRole = String(roleKey || 'student')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '_')
+      .replace(/^_+|_+$/g, '') || 'student';
+    return `visual_customization_${safeRole}`.slice(0, 60);
+  }
+
   /**
    * Retrieves visual customizations for a given college and role.
    * Strict tenant isolation: collegeId must match.
@@ -36,20 +44,25 @@ class VisualCustomizationService {
       }
     } catch {}
 
-    // Try remote database fetch
+    // Try remote database fetch from app_settings (requires authenticated session per RLS)
     try {
-      const settingKey = `visual_customization_${roleKey}`;
-      const { data, error } = await supabase
-        .from('institutional_settings')
-        .select('*')
-        .eq('key', settingKey)
-        .maybeSingle();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        const settingKey = this.getSettingKey(roleKey);
+        const { data, error } = await (supabase as any)
+          .from('app_settings')
+          .select('value')
+          .eq('key', settingKey)
+          .maybeSingle();
 
-      if (data && data.value) {
-        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-        if (parsed.collegeId === collegeId) {
-          this.cache.set(key, parsed);
-          return parsed;
+        if (error) {
+          console.warn('VisualCustomizationService DB fetch warning:', error.message);
+        } else if (data && data.value) {
+          const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+          if (parsed && parsed.collegeId === collegeId) {
+            this.cache.set(key, parsed);
+            return parsed;
+          }
         }
       }
     } catch (err) {
@@ -95,16 +108,20 @@ class VisualCustomizationService {
       localStorage.setItem(`${VISUAL_STORAGE_KEY_PREFIX}${key}`, JSON.stringify(payload));
     } catch {}
 
-    // Persist to database institutional_settings
+    // Persist to database app_settings via Admin-authorized RPC
     try {
-      const settingKey = `visual_customization_${roleKey}`;
-      await supabase
-        .from('institutional_settings')
-        .upsert({
-          key: settingKey,
-          value: JSON.stringify(payload),
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'key' });
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        const settingKey = this.getSettingKey(roleKey);
+        const { error } = await (supabase as any).rpc('app_settings_publish', {
+          p_key: settingKey,
+          p_value: payload,
+          p_summary: `Updated visual customization for ${roleKey}`,
+        });
+        if (error) {
+          console.warn('VisualCustomizationService remote save note:', error.message);
+        }
+      }
     } catch (dbErr) {
       console.warn('VisualCustomizationService remote save fallback:', dbErr);
     }

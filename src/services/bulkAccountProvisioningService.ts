@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { apiUrl } from '@/lib/apiBase';
+import { getFreshAccessToken } from '@/lib/sessionToken';
 
 export interface StudentBulkImportRow {
   studentId: string;
@@ -79,10 +80,12 @@ class BulkAccountProvisioningService {
    */
   async getOfficialStudentStats(): Promise<OfficialStudentStats> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
       const isNodeTest = typeof window === 'undefined';
-      if (isNodeTest && !session?.access_token) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
-      const token = session?.access_token || (isNodeTest ? 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in' : '');
+      const freshToken = isNodeTest
+        ? (await supabase.auth.getSession()).data.session?.access_token
+        : await getFreshAccessToken();
+      if (isNodeTest && !freshToken) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
+      const token = freshToken || (isNodeTest ? 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in' : '');
 
       if (typeof window === 'undefined') {
         const { handleAdminUserOperation } = await import('../server/adminBackend');

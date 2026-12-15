@@ -3,6 +3,7 @@ import { UserRole } from '@/context/AuthContext';
 import { handleSupabaseError } from './api/errors';
 import { parentLinkingService } from './parentLinkingService';
 import { apiUrl } from '@/lib/apiBase';
+import { getFreshAccessToken } from '@/lib/sessionToken';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 
 export interface AdminManagedUser {
@@ -486,8 +487,7 @@ export const adminUserService = {
    */
   async listUnprovisionedApprovedStudents(): Promise<any[]> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = await getFreshAccessToken();
       if (token) {
         const res = await fetch(apiUrl('/api/admin/users'), {
           method: 'POST',
@@ -503,6 +503,11 @@ export const adminUserService = {
             return json.unprovisioned;
           }
         }
+        if (res.status === 401 || res.status === 403) {
+          return [];
+        }
+      } else {
+        return [];
       }
 
       // Fallback: Query verified metadata documents
@@ -639,8 +644,7 @@ export const adminUserService = {
    */
   async listStudentsForParentLinking(): Promise<any[]> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const token = await getFreshAccessToken();
       if (token) {
         const res = await fetch(apiUrl('/api/admin/users'), {
           method: 'POST',
@@ -656,6 +660,11 @@ export const adminUserService = {
             return json.students;
           }
         }
+        if (res.status === 401 || res.status === 403) {
+          return [];
+        }
+      } else {
+        return [];
       }
 
       // Fallback

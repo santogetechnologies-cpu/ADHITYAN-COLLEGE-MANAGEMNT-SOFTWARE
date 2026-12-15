@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { Session, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { queryClient } from '@/lib/queryClient';
+import { getFreshAccessToken } from '@/lib/sessionToken';
 
 export type UserRole =
   | 'admin'
@@ -222,6 +223,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (initialSession?.user && isMounted) {
+          const expiresAtMs = (initialSession.expires_at ?? 0) * 1000;
+          if (expiresAtMs > 0 && expiresAtMs <= Date.now() + 5_000) {
+            const refreshedToken = await getFreshAccessToken();
+            if (!refreshedToken) {
+              if (isMounted) {
+                setSession(null);
+                setUser(null);
+              }
+              return;
+            }
+            const { data: { session: latestSession } } = await supabase.auth.getSession();
+            if (latestSession?.user && isMounted) {
+              setSession(latestSession);
+              await fetchProfileAndSetUser(latestSession.user);
+            }
+            return;
+          }
           setSession(initialSession);
           await fetchProfileAndSetUser(initialSession.user);
         }

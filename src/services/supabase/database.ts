@@ -8,6 +8,7 @@ import {
   normalizeAcademicCourseKey,
 } from '@/lib/promotionHelpers';
 import { apiUrl } from '@/lib/apiBase';
+import { getFreshAccessToken } from '@/lib/sessionToken';
 import { cachedRequest, invalidateRequestCache } from '@/lib/requestCache';
 import {
   semesterWorkingDaysService,
@@ -17,11 +18,12 @@ import {
 } from '@/services/semesterWorkingDaysService';
 
 async function callAdminBackendAction(action: string, payload: Record<string, any>): Promise<any> {
-  const { data: { session } } = await supabase.auth.getSession();
-  // Node-based test runs have no browser session; they opt in to the test token explicitly. A browser never uses it.
   const isNodeTest = typeof window === 'undefined' && typeof process !== 'undefined';
-  if (isNodeTest && !session?.access_token) process.env.ALLOW_MOCK_TEST_TOKENS = '1';
-  const token = session?.access_token || (isNodeTest ? 'mock-test-role:admin:ed0ef274-5dd5-4775-accb-97119899cc00' : '');
+  const freshToken = typeof window === 'undefined'
+    ? (await supabase.auth.getSession()).data.session?.access_token
+    : await getFreshAccessToken();
+  if (isNodeTest && !freshToken) process.env.ALLOW_MOCK_TEST_TOKENS = '1';
+  const token = freshToken || (isNodeTest ? 'mock-test-role:admin:ed0ef274-5dd5-4775-accb-97119899cc00' : '');
   if (!token) return null;
 
   // If in Node.js test environment, call handleAdminUserOperation directly
@@ -64,15 +66,15 @@ async function getAdminClient() {
 
 /** POST to the admin API with the signed-in user's token; throws Error(serverMessage) with `.code` on failure. */
 async function callAdminApi(action: string, payload: Record<string, unknown> = {}): Promise<any> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) {
+  const token = await getFreshAccessToken();
+  if (!token) {
     throw Object.assign(new Error('Your session has expired. Please sign in again.'), { code: 'SESSION_EXPIRED' });
   }
   let response: Response;
   try {
     response = await fetch(apiUrl('/api/admin/users'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ action, ...payload }),
     });
   } catch {
