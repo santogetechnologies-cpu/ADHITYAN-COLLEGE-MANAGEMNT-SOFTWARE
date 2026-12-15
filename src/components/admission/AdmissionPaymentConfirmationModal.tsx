@@ -233,10 +233,6 @@ export function AdmissionPaymentConfirmationModal({
                 Print Receipt (Optional)
               </Button>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={handleDownloadTextReceipt} className="text-xs">
-              <Download className="w-3.5 h-3.5 mr-1.5" />
-              Download Receipt (Optional)
-            </Button>
           </div>
           <Button type="button" onClick={() => onOpenChange(false)} className="text-xs bg-blue-600 hover:bg-blue-700 text-white">
             Done

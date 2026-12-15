@@ -18,6 +18,7 @@ const Label = React.forwardRef<
   if (!htmlFor && typeof props.children === "string") {
     return (
       <span
+        ref={ref as React.Ref<HTMLSpanElement>}
         className={cn(labelVariants(), className)}
         {...(props as React.HTMLAttributes<HTMLSpanElement>)}
       />

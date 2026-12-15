@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -103,6 +104,7 @@ export default function ReceptionistDashboard() {
   const [parentLinkingDialogOpen, setParentLinkingDialogOpen] = useState(false);
   const [updateVisitorDialogOpen, setUpdateVisitorDialogOpen] = useState(false);
   const [respondEnquiryDialogOpen, setRespondEnquiryDialogOpen] = useState(false);
+  const [lookupStudent, setLookupStudent] = useState<any | null>(null);
 
   // Form states
   const [selectedVisitor, setSelectedVisitor] = useState<ReceptionVisitor | null>(null);
@@ -975,7 +977,7 @@ export default function ReceptionistDashboard() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => setSearchDialogOpen(true)}
+                            onClick={() => setLookupStudent(adm)}
                             className="h-7 text-[11px] text-blue-600 hover:text-blue-800 hover:bg-blue-50 font-semibold"
                           >
                             Lookup Profile
@@ -1591,6 +1593,87 @@ export default function ReceptionistDashboard() {
         open={searchDialogOpen}
         onOpenChange={setSearchDialogOpen}
       />
+
+      {/* Selected Student Profile View (No Search) */}
+      <Dialog open={!!lookupStudent} onOpenChange={(o) => { if (!o) setLookupStudent(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[#304B8E]">
+              <UserCheck className="w-5 h-5 text-[#4688BD]" />
+              Student Profile Details
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Complete record for the selected admitted / enrolled student
+            </DialogDescription>
+          </DialogHeader>
+          {lookupStudent && (
+            <div className="space-y-4 text-xs py-1">
+              <div className="p-3.5 rounded-xl bg-slate-50 border flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {lookupStudent.name || lookupStudent.applicant_name || 'Student'}
+                  </div>
+                  <div className="font-mono text-[11px] text-muted-foreground mt-0.5">
+                    ID: {lookupStudent.application_number || lookupStudent.student_id || lookupStudent.roll_number || '—'}
+                  </div>
+                </div>
+                <Badge variant="outline" className="text-[10px]">
+                  {lookupStudent.status || 'Admitted'}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border">
+                <div>
+                  <span className="text-muted-foreground block">Course / Department</span>
+                  <strong className="text-slate-900">{lookupStudent.class_applied || lookupStudent.class_name || lookupStudent.department || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Academic Year / Batch</span>
+                  <strong className="text-slate-900">{lookupStudent.academic_year || lookupStudent.admission_batch || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Email</span>
+                  <strong className="text-slate-900 break-all">{lookupStudent.email || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Phone</span>
+                  <strong className="font-mono text-slate-900">{lookupStudent.phone || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Date of Birth</span>
+                  <strong className="text-slate-900">{lookupStudent.date_of_birth || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Submission Date</span>
+                  <strong className="text-slate-900">{lookupStudent.submission_date || (lookupStudent.created_at ? String(lookupStudent.created_at).slice(0, 10) : '—')}</strong>
+                </div>
+                {lookupStudent.address && (
+                  <div className="col-span-2">
+                    <span className="text-muted-foreground block">Address</span>
+                    <strong className="text-slate-900">{lookupStudent.address}</strong>
+                  </div>
+                )}
+              </div>
+
+              {(lookupStudent.parent_name || lookupStudent.parent_phone) && (
+                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border bg-slate-50/50">
+                  <div>
+                    <span className="text-muted-foreground block">Parent / Guardian</span>
+                    <strong className="text-slate-900">{lookupStudent.parent_name || '—'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Parent Phone</span>
+                    <strong className="font-mono text-slate-900">{lookupStudent.parent_phone || '—'}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button size="sm" onClick={() => setLookupStudent(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Comprehensive Admission & Direct Onboarding Dialog */}
       <ComprehensiveAdmissionDialog
