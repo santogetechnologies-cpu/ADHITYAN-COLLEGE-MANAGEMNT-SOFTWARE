@@ -148,7 +148,7 @@ export const db = {
         try {
           const { data: aData, error: aErr } = await admin.from('profiles').update(updates).eq('id', userId).select();
           return !aErr && !!aData && aData.length > 0;
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return false;
     }
@@ -268,7 +268,17 @@ export const db = {
   // ---------------------------------------------------------------------------
   // TIMETABLES
   // ---------------------------------------------------------------------------
-  async getTimetables(filter?: string | { courseName?: string; yearSemester?: string }): Promise<T.TimetableSlot[]> {
+  async getTimetables(
+    filter?:
+      | string
+      | {
+          courseName?: string;
+          className?: string;
+          yearSemester?: string;
+          semester?: string | number;
+          academicYear?: string;
+        }
+  ): Promise<T.TimetableSlot[]> {
     try {
       let all: any[] = [];
       const { data, error } = await supabase.from('timetables').select('*').order('start_time');
@@ -291,32 +301,39 @@ export const db = {
         );
       }
 
+      const courseOrClass = filter.courseName || filter.className || '';
+      const semInput =
+        filter.semester !== undefined && filter.semester !== null && String(filter.semester).trim() !== ''
+          ? String(filter.semester)
+          : (filter.yearSemester || filter.className || '');
+
       return all.filter(s => {
         let match = true;
-        if (filter.courseName) {
-          const targetCourseKey = normalizeAcademicCourseKey(filter.courseName);
+        if (courseOrClass) {
+          const targetCourseKey = normalizeAcademicCourseKey(courseOrClass);
           const sCourseKey = normalizeAcademicCourseKey(s.course_name || s.class_name);
-          const cLower = filter.courseName.toLowerCase();
-          const sCourse = (s.course_name || '').toLowerCase();
-          const sClass = (s.class_name || '').toLowerCase();
+          const cLower = courseOrClass.trim().toLowerCase();
+          const sCourse = String(s.course_name || '').trim().toLowerCase();
+          const sClass = String(s.class_name || '').trim().toLowerCase();
           match =
             (Boolean(targetCourseKey) && targetCourseKey === sCourseKey) ||
-            sCourse.includes(cLower) ||
-            cLower.includes(sCourse) ||
-            sClass.includes(cLower) ||
-            !s.course_name;
+            (Boolean(sCourse) && (sCourse === cLower || sCourse.includes(cLower) || cLower.includes(sCourse))) ||
+            (Boolean(sClass) && (sClass === cLower || sClass.includes(cLower)));
         }
-        if (match && filter.yearSemester) {
-          const targetSem = extractSemesterNumber(filter.yearSemester, 0);
+        if (match && semInput) {
+          const targetSem = extractSemesterNumber(semInput, 0);
           const slotSem = extractSemesterNumber(s.year_semester, 0) || extractSemesterNumber(s.class_name, 0);
           if (targetSem > 0 && slotSem > 0) {
             match = targetSem === slotSem;
           } else {
-            const yLower = filter.yearSemester.toLowerCase();
-            const sYear = (s.year_semester || '').toLowerCase();
-            const sClass = (s.class_name || '').toLowerCase();
-            match = sYear === yLower || sClass === yLower || sYear.includes(yLower) || yLower.includes(sYear);
+            const yLower = String(filter.yearSemester || semInput).trim().toLowerCase();
+            const sYear = String(s.year_semester || '').trim().toLowerCase();
+            const sClass = String(s.class_name || '').trim().toLowerCase();
+            match = Boolean(yLower) && (sYear === yLower || sClass === yLower || sYear.includes(yLower) || yLower.includes(sYear));
           }
+        }
+        if (match && filter.academicYear && s.academic_year) {
+          match = String(s.academic_year).trim().toLowerCase() === String(filter.academicYear).trim().toLowerCase();
         }
         return match;
       });
@@ -404,7 +421,7 @@ export const db = {
             .limit(1)
             .maybeSingle();
           if (prof?.id) payload.teacher_id = prof.id;
-        } catch { }
+        } catch { /* ignored */ }
       }
       let { data, error } = await supabase.from('timetables').insert(payload).select().single();
       if (error) {
@@ -500,7 +517,7 @@ export const db = {
             data = tele.assignments;
             error = null;
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
 
       if ((error || !data || data.length === 0)) {
@@ -576,7 +593,7 @@ export const db = {
             priority: 'medium',
             is_read: false,
           });
-        } catch { }
+        } catch { /* ignored */ }
       }
       return data;
     } catch (err) {
@@ -618,7 +635,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.assignment_submissions) && tele.assignment_submissions.length > 0) {
             return tele.assignment_submissions;
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
 
       const admin = await getAdminClient();
@@ -645,7 +662,7 @@ export const db = {
           }
           const { data: adminData } = await adminQuery.order('submitted_at', { ascending: false });
           if (adminData) return adminData as any;
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return [];
     }
@@ -653,20 +670,44 @@ export const db = {
 
   async submitAssignment(submission: Omit<T.AssignmentSubmission, 'id' | 'submitted_at'>): Promise<T.AssignmentSubmission | null> {
     try {
-      const { data, error } = await supabase.from('assignment_submissions').insert({
-        ...submission,
-        submitted_at: new Date().toISOString(),
-      }).select().single();
-      if (!error && data) return data;
+      // Check if this student already has a submission for this assignment (unique index on assignment_id, student_id)
+      const { data: existing } = await supabase
+        .from('assignment_submissions')
+        .select('id')
+        .eq('assignment_id', submission.assignment_id)
+        .eq('student_id', submission.student_id)
+        .maybeSingle();
 
-      // Fallback via backend action
-      const res = await callAdminBackendAction('submit_assignment', { submission });
-      if (res?.submission) return res.submission;
+      if (existing?.id) {
+        const { data, error } = await supabase
+          .from('assignment_submissions')
+          .update({
+            submission_text: submission.submission_text ?? null,
+            attachment_url: submission.attachment_url ?? null,
+            status: submission.status || 'submitted',
+          })
+          .eq('id', existing.id)
+          .select()
+          .single();
+        if (!error && data) return data;
+        if (error) throw new Error(error.message);
+      } else {
+        const { data, error } = await supabase
+          .from('assignment_submissions')
+          .insert({
+            ...submission,
+            submitted_at: new Date().toISOString(),
+          })
+          .select()
+          .single();
+        if (!error && data) return data;
+        if (error) throw new Error(error.message);
+      }
 
       return null;
-    } catch (err) {
+    } catch (err: any) {
       console.error('submitAssignment error:', err);
-      return null;
+      throw err;
     }
   },
 
@@ -681,7 +722,7 @@ export const db = {
 
   async getStudentsByClass(className?: string): Promise<T.Profile[]> {
     try {
-      let query = supabase.from('profiles').select('*').eq('role', 'student');
+      const query = supabase.from('profiles').select('*').eq('role', 'student');
       let { data, error } = await query.order('name');
 
       if (error || !data || data.length === 0) {
@@ -744,7 +785,7 @@ export const db = {
         return [];
       }
 
-      let client: any = supabase;
+      const client: any = supabase;
       let { data, error } = await client
         .from('profiles')
         .select('*')
@@ -820,7 +861,7 @@ export const db = {
       });
 
       try {
-        let { data, error } = await supabase
+        const { data, error } = await supabase
           .from('profiles')
           .select('*')
           .eq('role', 'student')
@@ -837,7 +878,7 @@ export const db = {
               if (st.user_id) stuByUid.set(st.user_id, st);
               if (st.email) stuByEmail.set(String(st.email).toLowerCase(), st);
             });
-          } catch { }
+          } catch { /* ignored */ }
 
           return data.map(p => {
             const stuMatch = stuByUid.get(p.id) || (p.email ? stuByEmail.get(String(p.email).toLowerCase()) : undefined);
@@ -1098,7 +1139,7 @@ export const db = {
         .in('parent_id', parentIds);
 
       const studentIds = (links || []).map((l: any) => l.student_id).filter(Boolean);
-      let studentMap = new Map();
+      const studentMap = new Map();
       if (studentIds.length > 0) {
         const { data: students } = await client
           .from('profiles')
@@ -1313,7 +1354,7 @@ export const db = {
             `FAC-${String(t.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
         }));
       }
-    } catch {}
+    } catch { /* ignored */ }
     const all = await this.getAllProfiles();
     return all.filter(p => p.role === 'teacher').map(p => ({
       id: p.id,
@@ -1333,7 +1374,9 @@ export const db = {
       if (userId) {
         query = query.or(`sender_id.eq.${userId},teacher_id.eq.${userId}`);
       }
-      let { data, error } = await query.order('created_at', { ascending: false });
+      const { data: initialData, error: initialError } = await query.order('created_at', { ascending: false });
+      let data = initialData;
+      let error = initialError;
 
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -2549,7 +2592,7 @@ export const db = {
             priority: 'high',
             is_read: false,
           });
-        } catch { }
+        } catch { /* ignored */ }
       }
       return data;
     } catch (err) {
@@ -2599,14 +2642,14 @@ export const db = {
               .eq('student_id', stuRow.id);
             if (altData && altData.length > 0) return altData.map(formatResult);
           }
-        } catch { }
+        } catch { /* ignored */ }
 
         try {
           const tele = await callAdminBackendAction('get_child_telemetry', { studentId });
           if (tele?.success && Array.isArray(tele.exam_results) && tele.exam_results.length > 0) {
             return tele.exam_results.map(formatResult);
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
 
       const admin = await getAdminClient();
@@ -2626,7 +2669,7 @@ export const db = {
           if (studentId) q = q.eq('student_id', studentId);
           const { data: aData } = await q;
           if (aData) return aData.map(formatResult);
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return [];
     }
@@ -2660,8 +2703,9 @@ export const db = {
         end_date: exam.end_date || (exam as any).exam_date || new Date().toISOString().split('T')[0],
         status: exam.status || 'Scheduled',
       };
-      let client: any = supabase;
-      let { data, error } = await client.from('exams').insert(payload).select().single();
+      const client: any = supabase;
+      const { data: initialData, error } = await client.from('exams').insert(payload).select().single();
+      let data = initialData;
       if (error) {
         const admin = await getAdminClient();
         if (admin) {
@@ -2690,8 +2734,9 @@ export const db = {
         remarks: result.remarks || (result as any).comments || '',
       };
       if (result.id) payload.id = result.id;
-      let client: any = supabase;
-      let { data, error } = await client.from('exam_results').upsert(payload).select().single();
+      const client: any = supabase;
+      const { data: initialData, error } = await client.from('exam_results').upsert(payload).select().single();
+      let data = initialData;
       if (error) {
         const admin = await getAdminClient();
         if (admin) {
@@ -3026,7 +3071,7 @@ export const db = {
       }
       if (error) throw error;
       return (data || []).map((v: any) => {
-        let purpose = v.purpose || '';
+        const purpose = v.purpose || '';
         const hostMatch = purpose.match(/\[Host:\s*([^\]]+)\]/);
         const badgeMatch = purpose.match(/\[Badge:\s*([^\]]+)\]/);
         const outMatch = purpose.match(/\[Out:\s*([^\]]+)\]/);
@@ -3118,7 +3163,8 @@ export const db = {
         }
       }
 
-      let { data, error } = await supabase.from('reception_visitors').update(updates).eq('id', id).select();
+      const { data, error: initialError } = await supabase.from('reception_visitors').update(updates).eq('id', id).select();
+      let error = initialError;
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
@@ -3170,7 +3216,7 @@ export const db = {
       }
       if (error) throw error;
       return (data || []).map((a: any) => {
-        let with_whom = a.with_whom || '';
+        const with_whom = a.with_whom || '';
         const userMatch = with_whom.match(/\[UID:\s*([^\]]+)\]/);
         const telMatch = with_whom.match(/\[Tel:\s*([^\]]+)\]/);
         const notesMatch = with_whom.match(/\[Notes:\s*([^\]]+)\]/);
@@ -3245,7 +3291,8 @@ export const db = {
 
   async updateReceptionAppointmentStatus(id: string, status: T.ReceptionAppointment['status']): Promise<boolean> {
     try {
-      let { data, error } = await supabase.from('reception_appointments').update({ status }).eq('id', id).select();
+      const { data, error: initialError } = await supabase.from('reception_appointments').update({ status }).eq('id', id).select();
+      let error = initialError;
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
@@ -3297,7 +3344,7 @@ export const db = {
       }
       if (error) throw error;
       return (data || []).map((e: any) => {
-        let parent_name = e.parent_name || '';
+        const parent_name = e.parent_name || '';
         const phoneMatch = parent_name.match(/\[Phone:\s*([^\]]+)\]/);
         const emailMatch = parent_name.match(/\[Email:\s*([^\]]+)\]/);
         const notesMatch = parent_name.match(/\[Notes:\s*([^\]]+)\]/);
@@ -3373,7 +3420,8 @@ export const db = {
 
   async updateReceptionEnquiryStatus(id: string, status: T.ReceptionEnquiry['status']): Promise<boolean> {
     try {
-      let { data, error } = await supabase.from('reception_enquiries').update({ status }).eq('id', id).select();
+      const { data, error: initialError } = await supabase.from('reception_enquiries').update({ status }).eq('id', id).select();
+      let error = initialError;
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
@@ -3479,7 +3527,7 @@ export const db = {
               error = null;
             }
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
       if (studentId && (!data || data.length === 0)) {
         try {
@@ -3487,7 +3535,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.fees) && tele.fees.length > 0) {
             return tele.fees;
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -3616,7 +3664,7 @@ export const db = {
           status: 'paid',
         };
         const targetClient = admin || supabase;
-        let insRes = await targetClient.from('student_fees').insert(newFeeRow).select();
+        const insRes = await targetClient.from('student_fees').insert(newFeeRow).select();
         if ((insRes.error || !insRes.data || insRes.data.length === 0) && admin && targetClient !== admin) {
           await admin.from('student_fees').insert(newFeeRow);
         }
@@ -3637,7 +3685,7 @@ export const db = {
         } else {
           await supabase.from('finance_transactions').insert(txRow);
         }
-      } catch (txErr) { }
+      } catch (txErr) { /* ignored */ }
 
       return { success: true };
     } catch (err: any) {
@@ -3875,7 +3923,7 @@ export const db = {
             mood: params.mood,
             notes: params.notes || null,
           }, { onConflict: 'user_id,date,checkin_type' });
-      } catch (_) { }
+      } catch (_) { /* ignored */ }
 
       return {
         id: 'mood-' + Date.now(),
@@ -4014,7 +4062,7 @@ export const db = {
         try {
           const { data: aData } = await admin.from('store_orders').select('*').eq('user_id', userId).order('created_at', { ascending: false });
           if (aData) return aData;
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return [];
     }
@@ -4082,7 +4130,50 @@ export const db = {
       try {
         const res = await callAdminBackendAction('get_parent_student_links', { parentId });
         if (res?.success && Array.isArray(res.links)) {
-          return res.links;
+          const links = res.links as Array<T.ParentStudentLink & { student?: any }>;
+          const ids = links.map((l) => l.student?.id || l.student_id).filter(Boolean);
+          if (ids.length > 0) {
+            try {
+              const { data: canonRows } = await supabase
+                .from('students')
+                .select('user_id, student_id, roll_number, current_semester, academic_year, batch, admission_date, date_of_birth, gender, blood_group, phone, address, parent_name, parent_phone, guardian_name, guardian_phone, class_name, department, status')
+                .in('user_id', ids);
+              const canonMap = new Map((canonRows || []).map((st: any) => [st.user_id, st]));
+              return links.map((link) => {
+                const st = canonMap.get(link.student?.id || link.student_id);
+                if (!st || !link.student) return link;
+                const sem = Number(st.current_semester ?? link.student.current_semester ?? 0) || undefined;
+                return {
+                  ...link,
+                  student: {
+                    ...link.student,
+                    class_name: st.class_name || link.student.class_name,
+                    department: st.department || link.student.department,
+                    current_semester: sem,
+                    current_year: sem ? Math.ceil(sem / 2) : link.student.current_year,
+                    academic_year: st.academic_year || link.student.academic_year,
+                    batch: st.batch || link.student.batch,
+                    admission_date: st.admission_date || link.student.admission_date,
+                    date_of_birth: st.date_of_birth || link.student.date_of_birth,
+                    gender: st.gender || link.student.gender,
+                    blood_group: st.blood_group || link.student.blood_group,
+                    phone: st.phone || link.student.phone,
+                    address: st.address || link.student.address,
+                    parent_name: st.parent_name || st.guardian_name || link.student.parent_name,
+                    parent_phone: st.parent_phone || st.guardian_phone || link.student.parent_phone,
+                    guardian_name: st.guardian_name || link.student.guardian_name,
+                    guardian_phone: st.guardian_phone || link.student.guardian_phone,
+                    status: st.status || link.student.status,
+                    student_id: st.student_id || link.student.student_id,
+                    roll_number: st.roll_number || link.student.roll_number,
+                  },
+                };
+              });
+            } catch {
+              return links;
+            }
+          }
+          return links;
         }
       } catch (beErr) {
         console.warn('Backend get_parent_student_links fallback:', beErr);
@@ -4091,7 +4182,9 @@ export const db = {
       // 2. Direct client query fallback
       let query = supabase.from('parent_student_links').select('*');
       if (parentId) query = query.eq('parent_id', parentId);
-      let { data, error } = await query.order('created_at', { ascending: false });
+      const { data: initialData, error: initialError } = await query.order('created_at', { ascending: false });
+      let data = initialData;
+      const error = initialError;
 
       if ((error || !data || data.length === 0) && parentId) {
         const admin = await getAdminClient();
@@ -4127,7 +4220,7 @@ export const db = {
           (canonRows || []).forEach((st: any) => {
             if (st.user_id) canonByUid.set(st.user_id, st);
           });
-        } catch { }
+        } catch { /* ignored */ }
       }
 
       const profileMap = new Map(profiles.map(p => {
@@ -4216,7 +4309,7 @@ export const db = {
             .select()
             .single();
           if (aData) return aData;
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return null;
     }
@@ -4239,7 +4332,7 @@ export const db = {
         try {
           const { error: aErr } = await admin.from('parent_student_links').delete().eq('id', linkId);
           return !aErr;
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return false;
     }
@@ -4286,7 +4379,7 @@ export const db = {
             data = tele.attendance;
             error = null;
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
 
       if ((error || !data || data.length === 0) && studentId) {
@@ -4343,7 +4436,7 @@ export const db = {
             .filter((x) => Boolean(x.date)) as T.StudentAttendance[];
           return dedupeRows([...baseRows, ...converted]);
         }
-      } catch { }
+      } catch { /* ignored */ }
 
       return dedupeRows(baseRows);
     } catch (err: any) {
@@ -4355,7 +4448,7 @@ export const db = {
         try {
           const { data: adminData } = await admin.from('student_attendance').select('*').eq('student_id', studentId).order('date', { ascending: false });
           if (adminData) return dedupeRows(adminData as any);
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
       }
       return [];
     }
@@ -4420,7 +4513,7 @@ export const db = {
       if (className) {
         try {
           classSessions = await this.getClassAttendanceSessions({ className });
-        } catch { }
+        } catch { /* ignored */ }
       }
 
       const workingDays = resolveSemesterWorkingDays(
@@ -4909,7 +5002,7 @@ export const db = {
         substitute_teacher_id: isUuid(app.substitute_teacher_id) ? app.substitute_teacher_id : null,
       };
 
-      let { data, error } = await supabase.from('staff_leave_applications').insert(sanitized).select().single();
+      const { data, error } = await supabase.from('staff_leave_applications').insert(sanitized).select().single();
       if (error || !data) {
         const admin = await getAdminClient();
         if (admin) {
@@ -5185,7 +5278,7 @@ export const db = {
           if (tele?.success && Array.isArray(tele.receipts) && tele.receipts.length > 0) {
             return tele.receipts;
           }
-        } catch { }
+        } catch { /* ignored */ }
       }
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -5253,7 +5346,7 @@ export const db = {
               priority: 'medium',
               is_read: false,
             });
-          } catch { }
+          } catch { /* ignored */ }
         }
         return data;
       }
@@ -5271,7 +5364,7 @@ export const db = {
               priority: 'medium',
               is_read: false,
             });
-          } catch { }
+          } catch { /* ignored */ }
         }
         return res.receipt;
       }
@@ -5336,11 +5429,12 @@ export const db = {
   }> {
     try {
       let client: any = supabase;
-      let { data: sessions, error } = await client
+      const { data: initialSessions, error } = await client
         .from('class_attendance_sessions')
         .select('*')
         .eq('session_date', sessionDate)
         .eq('period_number', periodNumber);
+      let sessions = initialSessions;
 
       if (error || !sessions || sessions.length === 0) {
         const admin = await getAdminClient();
@@ -5406,9 +5500,9 @@ export const db = {
       const slots = await this.getTeacherTimetables(teacherId, teacherName);
 
       // 2. Fetch direct profile assignments from Supabase profiles
-      let profileClasses: string[] = [];
+      const profileClasses: string[] = [];
       try {
-        let client: any = supabase;
+        const client: any = supabase;
         let { data: teacherProfile } = await client
           .from('profiles')
           .select('preferences, class_name, department')
@@ -5453,7 +5547,7 @@ export const db = {
             }
           });
         }
-      } catch (se) { }
+      } catch (se) { /* ignored */ }
 
       // Deduplicate equivalent class names (e.g. "B.VOC MLT (Semester 2)" vs "B.VOC MLT - Year 1 (Semester 2)"), preferring timetable slot names
       const seenKeys = new Set<string>();
@@ -5654,7 +5748,7 @@ export const db = {
               }
             });
           }
-        } catch (ae) { }
+        } catch (ae) { /* ignored */ }
       }
 
       await supabase
@@ -5738,7 +5832,7 @@ export const db = {
         }
         if (subject) qAnon = qAnon.eq('subject', subject);
         await qAnon;
-      } catch (te) { }
+      } catch (te) { /* ignored */ }
 
       // 2. Remove from profile preferences.assigned_classes
       if (profile) {
@@ -5773,7 +5867,7 @@ export const db = {
                 }
               });
             }
-          } catch (ae) { }
+          } catch (ae) { /* ignored */ }
         }
 
         await supabase
@@ -5812,7 +5906,7 @@ export const db = {
         if (authRes?.user?.id) {
           sessionData.teacher_id = authRes.user.id;
         }
-      } catch { }
+      } catch { /* ignored */ }
 
       // Ensure required database columns are populated; keep subject_code aligned with timetables.subject for RLS
       const normalizedSubject = (sessionData.subject_title || sessionData.subject_code || '').trim();
@@ -6005,7 +6099,7 @@ export const db = {
             // Roll back the empty newly-created session so Edit Mode is not stuck with 0 records
             try {
               await checkClient.from('class_attendance_sessions').delete().eq('id', session.id);
-            } catch { }
+            } catch { /* ignored */ }
             if (recErr.code === '42501') {
               throw Object.assign(
                 new Error(
@@ -6071,7 +6165,7 @@ export const db = {
         }
 
         if (rowsToInsert.length > 0) {
-          let { error: attSyncErr } = await checkClient.from('student_attendance').insert(rowsToInsert);
+          const { error: attSyncErr } = await checkClient.from('student_attendance').insert(rowsToInsert);
           if (attSyncErr && admin) {
             await admin.from('student_attendance').insert(rowsToInsert);
           }
@@ -6137,7 +6231,7 @@ export const db = {
 
   async createAttendanceShortageWarning(warningData: Partial<T.AttendanceShortageWarning>): Promise<{ success: boolean; data?: T.AttendanceShortageWarning }> {
     try {
-      let client: any = supabase;
+      const client: any = supabase;
       let { data, error } = await client.from('attendance_shortage_warnings').insert(warningData).select().single();
 
       if (error) {
@@ -6274,7 +6368,7 @@ export const db = {
         warden_status: pass.warden_status || (pass as any).status || 'Approved'
       };
 
-      let { data, error } = await supabase.from('hostel_out_passes').insert(payload).select().single();
+      const { data, error } = await supabase.from('hostel_out_passes').insert(payload).select().single();
       if (error || !data) {
         const admin = await getAdminClient();
         if (admin) {
@@ -6334,7 +6428,7 @@ export const db = {
         author_id: broadcast.author_id || null,
         published_at: broadcast.published_at || new Date().toISOString()
       };
-      let { data, error } = await supabase.from('institutional_broadcasts').insert(payload).select().single();
+      const { data, error } = await supabase.from('institutional_broadcasts').insert(payload).select().single();
       if (error || !data) {
         const admin = await getAdminClient();
         if (admin) {
@@ -6401,7 +6495,7 @@ export const db = {
 
   async renewLibraryCirculation(id: string, days: number = 14): Promise<boolean> {
     try {
-      let client: any = supabase;
+      const client: any = supabase;
       const { data: row } = await client.from('library_circulation').select('due_date, return_date').eq('id', id).maybeSingle();
       if (!row || row.return_date) return false;
       const base = new Date(Math.max(new Date(row.due_date).getTime(), Date.now()));
@@ -6484,8 +6578,8 @@ export const db = {
         updates.actual_return_time = new Date().toISOString();
       }
 
-      let client: any = supabase;
-      let { data, error } = await client.from('hostel_out_passes').update(updates).eq('id', id).select();
+      const client: any = supabase;
+      const { data, error } = await client.from('hostel_out_passes').update(updates).eq('id', id).select();
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
@@ -6787,7 +6881,7 @@ export const db = {
         status: app.status || 'Applied'
       };
 
-      let { data, error } = await supabase.from('placement_applications').insert(payload).select().single();
+      const { data, error } = await supabase.from('placement_applications').insert(payload).select().single();
       if (error || !data) {
         const admin = await getAdminClient();
         if (admin) {

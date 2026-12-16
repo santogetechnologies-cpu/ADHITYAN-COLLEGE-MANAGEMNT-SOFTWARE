@@ -439,7 +439,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           if (!error && data) {
             return { status: 200, body: { success: true, assignment: data } };
           }
-        } catch {}
+        } catch { /* ignored */ }
         return { status: 200, body: { success: true, assignment: assignment || {} } };
       }
 
@@ -562,7 +562,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           if (!error && data) {
             return { status: 200, body: { success: true, concern: { ...concernRecord, id: data.id } } };
           }
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
 
         // Fallback to admission_document_verifications
         const { data: metaData, error: metaErr } = await supabaseAdmin
@@ -602,27 +602,42 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const studentIds = links.map(l => l.student_id).filter(Boolean);
         const { data: studentProfiles } = await supabaseAdmin
           .from('profiles')
-          .select('id, name, email, roll_number, class_name, department, phone, avatar_url, preferences, status')
+          .select('id, name, email, roll_number, student_id, class_name, department, phone, avatar_url, preferences, status')
           .in('id', studentIds);
 
         const { data: canonicalStudents } = await supabaseAdmin
           .from('students')
-          .select('user_id, email, current_semester, class_name, department, status')
+          .select('user_id, student_id, roll_number, name, email, phone, current_semester, class_name, department, academic_year, batch, admission_date, date_of_birth, gender, blood_group, address, parent_name, parent_phone, guardian_name, guardian_phone, status')
           .in('user_id', studentIds);
         const canonByUid = new Map((canonicalStudents || []).map((st: any) => [st.user_id, st]));
 
         const profileMap = new Map((studentProfiles || []).map((p: any) => {
-          const canon = canonByUid.get(p.id);
+          const canon = canonByUid.get(p.id) || {};
           const resolvedSem = Number(canon?.current_semester ?? p.preferences?.current_semester ?? 1) || 1;
+          const resolvedStudentId = canon?.student_id || p.student_id || canon?.roll_number || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`;
           return [p.id, {
             ...p,
+            name: canon?.name || p.name,
+            email: canon?.email || p.email,
+            phone: canon?.phone || p.phone,
             class_name: canon?.class_name || p.class_name,
             department: canon?.department || p.department,
             current_semester: resolvedSem,
             current_year: Math.ceil(resolvedSem / 2),
+            academic_year: canon?.academic_year || p.preferences?.academic_year,
+            batch: canon?.batch,
+            admission_date: canon?.admission_date,
+            date_of_birth: canon?.date_of_birth,
+            gender: canon?.gender,
+            blood_group: canon?.blood_group,
+            address: canon?.address,
+            parent_name: canon?.parent_name || canon?.guardian_name || p.preferences?.parent_name,
+            parent_phone: canon?.parent_phone || canon?.guardian_phone || p.preferences?.parent_phone,
+            guardian_name: canon?.guardian_name,
+            guardian_phone: canon?.guardian_phone,
             status: canon?.status || p.status,
-            student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-            roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
+            student_id: resolvedStudentId,
+            roll_number: canon?.roll_number || p.roll_number || resolvedStudentId,
           }];
         }));
 
@@ -969,7 +984,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               }
             };
           }
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
 
         // 3. Check metadata verifications
         try {
@@ -992,10 +1007,10 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                     }
                   };
                 }
-              } catch (pe) { }
+              } catch (pe) { /* ignored */ }
             }
           }
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
 
         return {
           status: 200,
@@ -1132,10 +1147,11 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           }
         }
 
-        let { data, error } = await supabaseAdmin.rpc('admission_set_status', {
+        const { data: initialStatusData, error } = await supabaseAdmin.rpc('admission_set_status', {
           p_application_id: id, p_new_status: wanted, p_remarks: remarks ?? null, p_actor: callerUser.id,
         });
-        if (error) return { status: 500, body: { error: 'The status could not be changed.', code: 'STATUS_FAILED' } };
+        let data = initialStatusData;
+        if (error) return { status: 500, body: { error: `Admission status update failed: ${error.message}`, code: 'STATUS_FAILED' } };
 
         // When Admin explicitly approves in Applications Registry and required docs are merely unverified (not rejected),
         // verify missing required document records so approval completes cleanly.
@@ -1178,7 +1194,15 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         }
 
         if (!data?.success) {
-          return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: data?.error ?? 'Status change rejected.', code: data?.code, allowed: data?.allowed } };
+          let detailedError = data?.error ?? 'Status change rejected.';
+          if (data?.code === 'ENTRANCE_REQUIRED') {
+            detailedError = `Admission approval failed – Entrance Test criteria not met: ${detailedError}`;
+          } else if (data?.code === 'MERIT_REQUIRED') {
+            detailedError = `Admission approval failed – Merit pass criteria not met: ${detailedError}`;
+          } else if (data?.code === 'DOCUMENTS_INCOMPLETE' || data?.code === 'DOCUMENTS_REJECTED') {
+            detailedError = `Admission approval failed – Document verification issue: ${detailedError}`;
+          }
+          return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: detailedError, code: data?.code, allowed: data?.allowed } };
         }
 
         // Complete student creation/admission workflow on approval without duplicate records
@@ -1944,9 +1968,9 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                   });
                 }
               }
-            } catch (pe) { }
+            } catch (pe) { /* ignored */ }
           }
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
 
         // Check admission_applications table (Approved, Offered, Admitted, Enrolled without user_id)
         try {
@@ -1995,7 +2019,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               });
             }
           }
-        } catch (e) { }
+        } catch (e) { /* ignored */ }
 
         return { status: 200, body: { success: true, unprovisioned } };
       }
@@ -2293,7 +2317,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               created_at: new Date().toISOString()
             });
           }
-        } catch (fe) { }
+        } catch (fe) { /* ignored */ }
 
         // 6. Update admission metadata to flag as provisioned and resolve parent details
         let parentNameCandidate = body.parent_name || '';
@@ -2322,7 +2346,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                 .update(appPatch)
                 .eq('id', admission_id);
             }
-          } catch (ae) { }
+          } catch (ae) { /* ignored */ }
 
           try {
             const { data: docs } = await supabaseAdmin
@@ -2348,10 +2372,10 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                     .from('admission_document_verifications')
                     .update({ document_url: JSON.stringify(meta), updated_at: new Date().toISOString() })
                     .eq('id', d.id);
-                } catch (pe) { }
+                } catch (pe) { /* ignored */ }
               }
             }
-          } catch (me) { }
+          } catch (me) { /* ignored */ }
         }
 
         // 7. Automatic Parent Account Linking during Admission Provisioning
@@ -2840,7 +2864,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                   patch.student_record_id = linkedStuId;
                 }
                 await supabaseAdmin.from('admission_applications').update(patch).eq('id', adm.verifiedAdmission.id);
-              } catch { }
+              } catch { /* ignored */ }
             }
 
             results.push({
@@ -2867,7 +2891,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             entity_type: 'students',
             new_values: { totalRows: rows.length, successCount, failureCount, timestamp: new Date().toISOString() }
           }]);
-        } catch {}
+        } catch { /* ignored */ }
 
         return {
           status: 200,
@@ -3078,7 +3102,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             entity_type: 'parents',
             new_values: { totalRows: rows.length, successCount, failureCount, timestamp: new Date().toISOString() }
           }]);
-        } catch {}
+        } catch { /* ignored */ }
 
         return {
           status: 200,
@@ -3269,7 +3293,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             entity_type: 'students_and_parents',
             new_values: { totalRows: rows.length, successCount, failureCount, timestamp: new Date().toISOString() }
           }]);
-        } catch {}
+        } catch { /* ignored */ }
 
         return {
           status: 200,
@@ -3638,7 +3662,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                 .from('admission_applications')
                 .update(appPatch)
                 .eq('id', verifiedAdmission.id);
-            } catch { }
+            } catch { /* ignored */ }
           }
 
           try {
@@ -3659,7 +3683,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
                 created_at: new Date().toISOString()
               });
             }
-          } catch (fe) { }
+          } catch (fe) { /* ignored */ }
         }
 
         if (profileError) {
@@ -3714,7 +3738,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           .maybeSingle();
 
         const currentPrefs = existingProfile?.preferences || {};
-        let updatedPreferences = { ...currentPrefs };
+        const updatedPreferences = { ...currentPrefs };
         let assignedClassesList: string[] | undefined = undefined;
 
         const rawTeacherIdUpdate =
@@ -3852,7 +3876,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               .from('students')
               .update(stuPatch)
               .eq('user_id', userId);
-          } catch { }
+          } catch { /* ignored */ }
         }
 
         return { status: 200, body: { success: true, user: updatedData.user } };
@@ -4824,7 +4848,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               passing_marks_percentage: snapshot.globalSettings.passingMarksThreshold,
               updated_at: new Date().toISOString()
             }).eq('id', '00000000-0000-0000-0000-000000000001');
-          } catch { }
+          } catch { /* ignored */ }
         }
 
         // 3. Log publication in audit_logs

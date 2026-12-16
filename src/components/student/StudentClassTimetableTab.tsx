@@ -12,6 +12,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { supabase } from '@/lib/supabase';
 import { TimetableSlot } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
@@ -25,17 +26,74 @@ export function StudentClassTimetableTab() {
 
   const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const studentCourse = user?.department || 'Paramedical Sciences';
-  const studentClass = user?.class_name || '1st Year';
-  const studentId = user?.student_id || user?.roll_number || 'AIP-STUDENT';
+  const [studentMeta, setStudentMeta] = useState<{
+    course: string;
+    className: string;
+    semester: number;
+    academicYear: string;
+    studentId: string;
+  }>({
+    course: user?.department || user?.class_name || '',
+    className: user?.class_name || '',
+    semester: Number((user as any)?.current_semester) || extractSemesterNumber(user?.class_name || '', 0),
+    academicYear: String((user as any)?.academic_year || ''),
+    studentId: user?.student_id || user?.roll_number || '',
+  });
 
   const loadTimetable = useCallback(async () => {
     try {
       setLoading(true);
+      let course = user?.department || '';
+      let className = user?.class_name || '';
+      let semester = Number((user as any)?.current_semester) || extractSemesterNumber(className, 0);
+      let academicYear = String((user as any)?.academic_year || '');
+      let stuId = user?.student_id || user?.roll_number || '';
+
+      if (user?.id) {
+        try {
+          const { data: stuRow } = await supabase
+            .from('students')
+            .select('department, class_name, current_semester, academic_year, student_id, roll_number')
+            .eq('user_id', user.id)
+            .maybeSingle();
+          if (stuRow) {
+            course = stuRow.department || course;
+            className = stuRow.class_name || className;
+            if (stuRow.current_semester) semester = Number(stuRow.current_semester) || semester;
+            academicYear = stuRow.academic_year || academicYear;
+            stuId = stuRow.student_id || stuRow.roll_number || stuId;
+          }
+        } catch {
+          // Use profile fields when students lookup is unavailable
+        }
+      }
+
+      if (!semester && className) {
+        semester = extractSemesterNumber(className, 0);
+      }
+
+      const resolvedCourse = course || className;
+      const yearSemesterLabel = semester > 0 ? `Semester ${semester}` : className;
+
+      setStudentMeta({
+        course: resolvedCourse,
+        className,
+        semester,
+        academicYear,
+        studentId: stuId,
+      });
+
+      if (!resolvedCourse && !className) {
+        setTimetableSlots([]);
+        return;
+      }
+
       const slots = await db.getTimetables({
-        courseName: studentCourse,
-        yearSemester: studentClass,
+        courseName: resolvedCourse,
+        className,
+        yearSemester: yearSemesterLabel,
+        semester: semester > 0 ? semester : undefined,
+        academicYear: academicYear || undefined,
       });
       setTimetableSlots(slots || []);
     } catch (err) {
@@ -48,7 +106,7 @@ export function StudentClassTimetableTab() {
     } finally {
       setLoading(false);
     }
-  }, [studentCourse, studentClass, toast]);
+  }, [user?.id, user?.department, user?.class_name, (user as any)?.current_semester, (user as any)?.academic_year, user?.student_id, user?.roll_number, toast]);
 
   useEffect(() => {
     loadTimetable();
@@ -118,15 +176,25 @@ export function StudentClassTimetableTab() {
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
             <span className="flex items-center">
               <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
-              Course: <strong className="ml-1 text-slate-800">{studentCourse}</strong>
+              Class: <strong className="ml-1 text-slate-800">{studentMeta.className || studentMeta.course || 'Not Assigned'}</strong>
             </span>
             <span className="text-slate-300">•</span>
             <span className="flex items-center">
               <BookOpen className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
-              Term: <strong className="ml-1 text-slate-800">{(() => { const sem = user?.current_semester || extractSemesterNumber(studentClass, 1); return `Year ${Math.ceil(sem / 2)} • Semester ${sem} • ${studentClass}`; })()}</strong>
+              Term:{' '}
+              <strong className="ml-1 text-slate-800">
+                {studentMeta.semester > 0
+                  ? `Year ${Math.ceil(studentMeta.semester / 2)} • Semester ${studentMeta.semester}`
+                  : 'Semester Not Assigned'}
+                {studentMeta.academicYear ? ` • ${studentMeta.academicYear}` : ''}
+              </strong>
             </span>
-            <span className="text-slate-300">•</span>
-            <span className="font-mono text-slate-500">ID: {studentId}</span>
+            {studentMeta.studentId && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span className="font-mono text-slate-500">ID: {studentMeta.studentId}</span>
+              </>
+            )}
           </div>
         </div>
 

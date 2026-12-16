@@ -472,7 +472,7 @@ export function AssignmentsHomework() {
                         </div>
                       </div>
 
-                      <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+                      <p className="text-xs text-slate-600 whitespace-pre-wrap break-words leading-relaxed">
                         {assignment.description}
                       </p>
 

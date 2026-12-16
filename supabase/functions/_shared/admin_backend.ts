@@ -435,16 +435,48 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         }
 
         const studentIds = links.map(l => l.student_id).filter(Boolean);
-        const { data: studentProfiles } = await supabaseAdmin
-          .from('profiles')
-          .select('id, name, email, roll_number, student_id, class_name, department, phone, avatar_url')
-          .in('id', studentIds);
+        const [{ data: studentProfiles }, { data: studentRecords }] = await Promise.all([
+          supabaseAdmin
+            .from('profiles')
+            .select('id, name, email, roll_number, student_id, class_name, department, phone, avatar_url, status, preferences')
+            .in('id', studentIds),
+          supabaseAdmin
+            .from('students')
+            .select('user_id, student_id, roll_number, name, email, phone, class_name, department, current_semester, academic_year, batch, admission_date, date_of_birth, gender, blood_group, address, parent_name, parent_phone, guardian_name, guardian_phone, status')
+            .in('user_id', studentIds),
+        ]);
 
-        const profileMap = new Map((studentProfiles || []).map(p => [p.id, {
-          ...p,
-          student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-          roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        }]));
+        const stuByUid = new Map((studentRecords || []).map((s: any) => [s.user_id, s]));
+
+        const profileMap = new Map((studentProfiles || []).map((p: any) => {
+          const s = stuByUid.get(p.id) || {};
+          const resolvedSem = Number(s.current_semester ?? p.preferences?.current_semester ?? 0) || undefined;
+          const resolvedStudentId = s.student_id || p.student_id || s.roll_number || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`;
+          return [p.id, {
+            ...p,
+            name: s.name || p.name,
+            email: s.email || p.email,
+            phone: s.phone || p.phone,
+            class_name: s.class_name || p.class_name,
+            department: s.department || p.department,
+            current_semester: resolvedSem,
+            current_year: resolvedSem ? Math.ceil(resolvedSem / 2) : undefined,
+            academic_year: s.academic_year || p.preferences?.academic_year,
+            batch: s.batch,
+            admission_date: s.admission_date,
+            date_of_birth: s.date_of_birth,
+            gender: s.gender,
+            blood_group: s.blood_group,
+            address: s.address,
+            parent_name: s.parent_name || s.guardian_name || p.preferences?.parent_name,
+            parent_phone: s.parent_phone || s.guardian_phone || p.preferences?.parent_phone,
+            guardian_name: s.guardian_name,
+            guardian_phone: s.guardian_phone,
+            status: s.status || p.status,
+            student_id: resolvedStudentId,
+            roll_number: s.roll_number || p.roll_number || resolvedStudentId,
+          }];
+        }));
 
         const enrichedLinks = links.map(link => ({
           ...link,
@@ -916,8 +948,18 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         const { data, error } = await supabaseAdmin.rpc('admission_set_status', {
           p_application_id: id, p_new_status: wanted, p_remarks: remarks ?? null, p_actor: callerUser.id,
         });
-        if (error) return { status: 500, body: { error: 'The status could not be changed.', code: 'STATUS_FAILED' } };
-        if (!data?.success) return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: data?.error ?? 'Status change rejected.', code: data?.code, allowed: data?.allowed } };
+        if (error) return { status: 500, body: { error: `Admission status update failed: ${error.message}`, code: 'STATUS_FAILED' } };
+        if (!data?.success) {
+          let detailedError = data?.error ?? 'Status change rejected.';
+          if (data?.code === 'ENTRANCE_REQUIRED') {
+            detailedError = `Admission approval failed – Entrance Test criteria not met: ${detailedError}`;
+          } else if (data?.code === 'MERIT_REQUIRED') {
+            detailedError = `Admission approval failed – Merit pass criteria not met: ${detailedError}`;
+          } else if (data?.code === 'DOCUMENTS_INCOMPLETE' || data?.code === 'DOCUMENTS_REJECTED') {
+            detailedError = `Admission approval failed – Document verification issue: ${detailedError}`;
+          }
+          return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: detailedError, code: data?.code, allowed: data?.allowed } };
+        }
         return { status: 200, body: data };
       }
 

@@ -43,11 +43,53 @@ const mockAssignments = [
   },
 ];
 
+const mockTimetables = [
+  {
+    id: 'tt-1',
+    class_name: 'B.VOC Cardiac Care Technology (Semester 1)',
+    course_name: 'B.VOC Cardiac Care Technology',
+    year_semester: 'Semester 1',
+    day_of_week: 'Monday',
+    start_time: '09:00:00',
+    end_time: '09:50:00',
+    subject: 'Electrocardiography',
+    teacher_name: 'Dr. Priya',
+    room: 'Lecture Hall 101',
+  },
+  {
+    id: 'tt-2',
+    class_name: 'B.VOC Cardiac Care Technology (Semester 2)',
+    course_name: 'B.VOC Cardiac Care Technology',
+    year_semester: 'Semester 2',
+    day_of_week: 'Monday',
+    start_time: '10:00:00',
+    end_time: '10:50:00',
+    subject: 'Cardiac Anatomy',
+    teacher_name: 'Dr. Priya',
+    room: 'Lecture Hall 101',
+  },
+  {
+    id: 'tt-3',
+    class_name: 'B.VOC Medical Lab Technology (Semester 1)',
+    course_name: null,
+    year_semester: 'Semester 1',
+    day_of_week: 'Tuesday',
+    start_time: '09:00:00',
+    end_time: '09:50:00',
+    subject: 'Pathology',
+    teacher_name: 'Dr. Arjun',
+    room: 'MLT Lab',
+  },
+];
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn(() => ({
+    from: vi.fn((table: string) => ({
       select: vi.fn(() => ({
-        order: vi.fn(async () => ({ data: mockAssignments, error: null })),
+        order: vi.fn(async () => ({
+          data: table === 'timetables' ? mockTimetables : mockAssignments,
+          error: null,
+        })),
       })),
     })),
     auth: {
@@ -88,5 +130,15 @@ describe('Assignment visibility filtering (db.getAssignments)', () => {
   it('filters by teacherId so teachers only receive assignments they created', async () => {
     const res = await db.getAssignments({ teacherId: 'teacher-1' });
     expect(res.map((a) => a.id)).toEqual(['a-1', 'a-2']);
+  });
+
+  it('filters student timetables strictly by course/class and semester without leaking null-course_name slots', async () => {
+    const res = await db.getTimetables({
+      courseName: 'B.VOC Cardiac Care Technology',
+      className: 'B.VOC Cardiac Care Technology',
+      yearSemester: 'Semester 1',
+      semester: 1,
+    });
+    expect(res.map((t) => t.id)).toEqual(['tt-1']);
   });
 });

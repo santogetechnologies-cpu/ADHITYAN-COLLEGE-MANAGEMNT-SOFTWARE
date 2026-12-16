@@ -2135,16 +2135,6 @@ export default function UserManagement() {
               </div>
             </div>
 
-            {/* FOR TEACHER ROLE ONLY: Multi-Select Assign Classes Across 9 Courses */}
-            {staffFormData.role === 'teacher' && (
-              <div className="pt-1">
-                <TeacherClassAssignmentSelector
-                  selectedClasses={staffFormData.assigned_classes}
-                  onChange={(classes) => setStaffFormData({ ...staffFormData, assigned_classes: classes })}
-                  maxHeight="max-h-[300px]"
-                />
-              </div>
-            )}
           </div>
 
           <DialogFooter className="pt-2">

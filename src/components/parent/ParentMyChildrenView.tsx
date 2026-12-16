@@ -68,23 +68,43 @@ export function ParentMyChildrenView({
                   <div>
                     <h3 className="text-lg font-bold text-foreground">{s.name}</h3>
                     <p className="text-xs text-muted-foreground font-medium pt-0.5">
-                      {s.department || 'Paramedical Sciences'}
+                      {s.department || 'Department Not Assigned'}
                     </p>
                   </div>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Term / Semester:</span>
-                      <span className="font-semibold text-foreground">{s.class_name || 'Semester 1'}</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Class / Semester:</span>
+                      <span className="font-semibold text-foreground text-right">
+                        {s.class_name || ((s as any).current_semester ? `Semester ${(s as any).current_semester}` : 'Not Assigned')}
+                      </span>
                     </div>
-                    <div className="flex justify-between">
+                    {(s as any).academic_year && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Academic Year:</span>
+                        <span className="font-semibold text-foreground">{(s as any).academic_year}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2">
                       <span className="text-muted-foreground">Permanent Student ID:</span>
                       <span className="font-mono font-bold text-blue-600">{s.student_id || s.roll_number || 'N/A'}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Verification Status:</span>
-                      <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5" /> Official Enrolled
+                    {s.email && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Email:</span>
+                        <span className="font-medium text-foreground truncate max-w-[170px]">{s.email}</span>
+                      </div>
+                    )}
+                    {s.phone && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Mobile:</span>
+                        <span className="font-medium text-foreground">{s.phone}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Status:</span>
+                      <span className="text-emerald-600 font-semibold flex items-center gap-1 capitalize">
+                        <ShieldCheck className="w-3.5 h-3.5" /> {s.status || 'Active'}
                       </span>
                     </div>
                   </div>

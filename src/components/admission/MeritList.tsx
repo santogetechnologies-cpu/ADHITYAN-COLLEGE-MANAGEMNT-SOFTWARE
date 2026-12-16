@@ -29,10 +29,10 @@ export const MeritList = () => {
   const [merit, setMerit] = useState<any[]>([]);
   const [tests, setTests] = useState<any[]>([]);
   const [coursesList, setCoursesList] = useState<any[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<any[]>([]);
   const [admConfig, setAdmConfig] = useState<AdmissionSetupConfigPayload>(DEFAULT_ADMISSION_CONFIG);
 
   const [department, setDepartment] = useState(ALL_FILTER);
-  const [course, setCourse] = useState(ALL_FILTER);
   const [year, setYear] = useState('all');
   const [seats, setSeats] = useState('');
   const [quota, setQuota] = useState(ANY_QUOTA);
@@ -45,13 +45,14 @@ export const MeritList = () => {
 
   const load = useCallback(async () => {
     try {
-      const [apps, rows, q, testRows, cfg, crs] = await Promise.all([
+      const [apps, rows, q, testRows, cfg, crs, depts] = await Promise.all([
         db.getAdmissionApplications(),
         db.getAdmissionMeritLists(),
         supabase.from('admission_quotas' as any).select('code, name').eq('active', true).order('sort_order'),
         db.getAdmissionEntranceTests(),
         admissionConfigService.getConfig(),
         db.getCourses(),
+        db.getDepartments(),
       ]);
       setApplications(apps as any[]);
       setMerit(rows);
@@ -59,6 +60,7 @@ export const MeritList = () => {
       setTests((testRows || []) as any[]);
       setAdmConfig(cfg);
       setCoursesList((crs || []) as any[]);
+      setDepartmentsList((depts || []) as any[]);
       setLoadError(null);
     } catch (err: any) {
       setLoadError(err?.message || 'Could not load the merit list.');
@@ -140,49 +142,45 @@ export const MeritList = () => {
 
   const departments = useMemo(() => {
     const set = new Set<string>();
-    allEligibleApps.forEach((a) => {
-      const d = getAppDepartment(a);
-      if (d) set.add(d);
+    departmentsList.forEach((d) => {
+      if (d?.name) set.add(String(d.name).trim());
     });
     coursesList.forEach((c) => {
+      if (c?.name) set.add(String(c.name).trim());
       if (c?.department) set.add(String(c.department).trim());
     });
-    return Array.from(set).sort();
-  }, [allEligibleApps, coursesList, getAppDepartment]);
-
-  const courses = useMemo(() => {
-    const set = new Set<string>();
-    applications.forEach((a) => {
-      if (EXCLUDED_STATUSES.includes(a.status)) return;
-      const crs = getAppCourse(a);
-      if (!crs) return;
-      if (department !== ALL_FILTER && getAppDepartment(a) !== department) return;
-      set.add(crs);
+    allEligibleApps.forEach((a) => {
+      const d = getAppDepartment(a);
+      const c = getAppCourse(a);
+      if (d) set.add(d);
+      if (c) set.add(c);
     });
-    return Array.from(set).sort();
-  }, [applications, department, getAppCourse, getAppDepartment]);
+    return Array.from(set).filter(Boolean).sort();
+  }, [departmentsList, coursesList, allEligibleApps, getAppDepartment, getAppCourse]);
 
-  useEffect(() => {
-    if (course !== ALL_FILTER && courses.length > 0 && !courses.includes(course)) {
-      setCourse(ALL_FILTER);
-    }
-  }, [courses, course]);
+  const matchesSelectedDepartment = useCallback(
+    (a: any) => {
+      if (department === ALL_FILTER) return true;
+      const target = department.trim().toLowerCase();
+      return (
+        getAppDepartment(a).trim().toLowerCase() === target ||
+        getAppCourse(a).trim().toLowerCase() === target
+      );
+    },
+    [department, getAppDepartment, getAppCourse]
+  );
 
   const years = useMemo(
     () =>
       Array.from(
         new Set(
           applications
-            .filter((a) => {
-              if (department !== ALL_FILTER && getAppDepartment(a) !== department) return false;
-              if (course !== ALL_FILTER && getAppCourse(a) !== course) return false;
-              return true;
-            })
+            .filter((a) => matchesSelectedDepartment(a))
             .map((a) => a.academic_year)
             .filter(Boolean)
         )
       ).sort() as string[],
-    [applications, department, course, getAppDepartment, getAppCourse]
+    [applications, matchesSelectedDepartment]
   );
 
   const meritByAppId = useMemo(() => {
@@ -196,8 +194,7 @@ export const MeritList = () => {
   const filteredEligible = useMemo(() => {
     return allEligibleApps
       .filter((a) => {
-        if (department !== ALL_FILTER && getAppDepartment(a) !== department) return false;
-        if (course !== ALL_FILTER && getAppCourse(a) !== course) return false;
+        if (!matchesSelectedDepartment(a)) return false;
         if (year !== 'all' && a.academic_year !== year) return false;
         if (quota !== ANY_QUOTA && a.quota !== quota) return false;
         return true;
@@ -228,8 +225,7 @@ export const MeritList = () => {
       });
   }, [
     allEligibleApps,
-    department,
-    course,
+    matchesSelectedDepartment,
     year,
     quota,
     getAppDepartment,
@@ -242,8 +238,9 @@ export const MeritList = () => {
   const rows = merit
     .filter(
       (m) =>
-        (department === ALL_FILTER || courses.includes(m.course_name)) &&
-        (course === ALL_FILTER || m.course_name === course) &&
+        (department === ALL_FILTER ||
+          String(m.course_name || '').trim().toLowerCase() === department.trim().toLowerCase() ||
+          courseDeptMap.get(String(m.course_name || '').trim().toLowerCase())?.toLowerCase() === department.trim().toLowerCase()) &&
         (year === 'all' || m.academic_year === year) &&
         (quota === ANY_QUOTA || m.quota === quota)
     )
@@ -257,14 +254,12 @@ export const MeritList = () => {
   const weightValid = Number.isInteger(wq) && wq >= 0 && wq <= 100;
 
   const targetCourses = useMemo(() => {
-    if (course !== ALL_FILTER) return [course];
     return Array.from(new Set(filteredEligible.map((e) => e.course).filter((c) => c && c !== '—'))).sort();
-  }, [course, filteredEligible]);
+  }, [filteredEligible]);
 
   const applyTargetCourses = useMemo(() => {
-    if (course !== ALL_FILTER) return [course];
     return Array.from(new Set(rows.map((r) => r.course_name).filter(Boolean))).sort() as string[];
-  }, [course, rows]);
+  }, [rows]);
 
   const generate = async () => {
     if (!seatsValid || !weightValid) {
@@ -283,7 +278,7 @@ export const MeritList = () => {
       });
       return;
     }
-    const confirmScope = course === ALL_FILTER ? `${targetCourses.length} course(s)` : course;
+    const confirmScope = department === ALL_FILTER ? `${targetCourses.length} class(es)` : department;
     if (rows.length > 0 && !(await askConfirm(`This replaces the current merit list for ${confirmScope}. Continue?`, { title: 'Replace merit list', confirmLabel: 'Replace' }))) return;
 
     setGenerating(true);
@@ -395,24 +390,14 @@ export const MeritList = () => {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Department</Label>
-                  <Select value={department} onValueChange={(v) => { setDepartment(v); setCourse(ALL_FILTER); setYear('all'); setExcluded([]); setSkipped([]); }}>
+                  <Select value={department} onValueChange={(v) => { setDepartment(v); setYear('all'); setExcluded([]); setSkipped([]); }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={ALL_FILTER}>All departments</SelectItem>
+                      <SelectItem value={ALL_FILTER}>All departments / classes</SelectItem>
                       {departments.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Course</Label>
-                  <Select value={course} onValueChange={(v) => { setCourse(v); setYear('all'); setExcluded([]); setSkipped([]); }}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL_FILTER}>All courses</SelectItem>
-                      {courses.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>

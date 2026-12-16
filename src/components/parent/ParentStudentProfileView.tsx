@@ -55,21 +55,27 @@ export function ParentStudentProfileView({
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-xs text-left space-y-2">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Department:</span>
-                <span className="font-semibold text-foreground truncate max-w-[150px]">{student.department || 'Paramedical Sciences'}</span>
+                <span className="font-semibold text-foreground truncate max-w-[170px]">{student.department || '—'}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Term / Class:</span>
-                <span className="font-semibold text-foreground">{student.class_name || 'Semester 1'}</span>
+                <span className="font-semibold text-foreground text-right">{student.class_name || '—'}</span>
               </div>
-              <div className="flex justify-between">
+              {(student as any).academic_year && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Academic Year:</span>
+                  <span className="font-semibold text-foreground">{(student as any).academic_year}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Academic Status:</span>
                 <span className="text-emerald-600 font-semibold capitalize">{student.status || 'Active'}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Institutional Email:</span>
-                <span className="font-mono text-foreground truncate max-w-[150px]">{student.email}</span>
+                <span className="font-mono text-foreground truncate max-w-[170px]">{student.email || '—'}</span>
               </div>
             </div>
           </CardContent>
@@ -98,15 +104,47 @@ export function ParentStudentProfileView({
                 <div className="space-y-1">
                   <span className="text-muted-foreground block">Program of Study:</span>
                   <span className="font-semibold text-foreground text-sm">
-                    {student.department || 'Paramedical Sciences'}
+                    {student.department || '—'}
                   </span>
                 </div>
                 <div className="space-y-1">
                   <span className="text-muted-foreground block">Current Academic Term:</span>
                   <span className="font-semibold text-foreground">
-                    {student.class_name || 'Semester 1'}
+                    {student.class_name || ((student as any).current_semester ? `Semester ${(student as any).current_semester}` : '—')}
                   </span>
                 </div>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground block">Academic Year / Batch:</span>
+                  <span className="font-semibold text-foreground">
+                    {(student as any).academic_year || (student as any).batch || '—'}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground block">Admission Date:</span>
+                  <span className="font-semibold text-foreground">
+                    {(student as any).admission_date ? new Date((student as any).admission_date).toLocaleDateString() : '—'}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground block">Date of Birth / Gender:</span>
+                  <span className="font-semibold text-foreground">
+                    {(student as any).date_of_birth ? new Date((student as any).date_of_birth).toLocaleDateString() : '—'}
+                    {(student as any).gender ? ` • ${(student as any).gender}` : ''}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground block">Student Mobile & Blood Group:</span>
+                  <span className="font-semibold text-foreground">
+                    {student.phone || '—'}
+                    {(student as any).blood_group ? ` • ${(student as any).blood_group}` : ''}
+                  </span>
+                </div>
+                {(student as any).address && (
+                  <div className="space-y-1 sm:col-span-2">
+                    <span className="text-muted-foreground block">Residential Address:</span>
+                    <span className="font-medium text-foreground">{(student as any).address}</span>
+                  </div>
+                )}
                 <div className="space-y-1">
                   <span className="text-muted-foreground block">Verification Authority:</span>
                   <span className="text-emerald-600 font-semibold flex items-center gap-1">
@@ -139,13 +177,13 @@ export function ParentStudentProfileView({
                 <div className="space-y-1">
                   <span className="text-muted-foreground block">Permanent Parent ID:</span>
                   <span className="font-mono font-bold text-base text-purple-600">
-                    {parentUser?.login_id || 'PAR-2026-0001'}
+                    {parentUser?.login_id || '—'}
                   </span>
                 </div>
                 <div className="space-y-1">
                   <span className="text-muted-foreground block">Registered Mobile:</span>
                   <span className="font-medium text-foreground">
-                    {parentUser?.phone || student.parent_phone || 'Registered on file'}
+                    {parentUser?.phone || (student as any).parent_phone || (student as any).guardian_phone || '—'}
                   </span>
                 </div>
                 <div className="space-y-1">

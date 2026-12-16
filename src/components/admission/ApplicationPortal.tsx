@@ -121,7 +121,14 @@ export const ApplicationPortal = () => {
       await loadApplications();
       return true;
     } catch (err: any) {
-      toast({ title: `Could not ${action.label.toLowerCase()}`, description: err?.message || 'The server refused the change.', variant: 'destructive' });
+      const allowedHint = Array.isArray(err?.allowed) && err.allowed.length > 0
+        ? ` Allowed next statuses: ${err.allowed.join(', ')}.`
+        : '';
+      toast({
+        title: `${action.label} Failed`,
+        description: `${err?.message || 'The server refused the change.'}${allowedHint}`,
+        variant: 'destructive',
+      });
       await loadApplications();
       return false;
     } finally {

@@ -41,10 +41,12 @@ import {
   Search,
   ExternalLink,
   ArrowLeft,
-  Paperclip
+  Paperclip,
+  Users,
+  CheckCircle2,
 } from 'lucide-react';
 import { storageService } from '@/services/storageService';
-import type { Assignment } from '@/types/database.types';
+import type { Assignment, AssignmentSubmission } from '@/types/database.types';
 import { format } from 'date-fns';
 import { FileUpload } from '@/components/ui/file-upload';
 import { askConfirm, askText } from '@/lib/dialogs';
@@ -76,6 +78,10 @@ export default function CreateAssignment() {
   const [historySearch, setHistorySearch] = useState('');
   const [historyClassFilter, setHistoryClassFilter] = useState('all');
   const [historySubjectFilter, setHistorySubjectFilter] = useState('all');
+  const [submissionsByAssignment, setSubmissionsByAssignment] = useState<Record<string, AssignmentSubmission[]>>({});
+  const [studentDirectory, setStudentDirectory] = useState<
+    Record<string, { studentCode?: string; className?: string; name?: string }>
+  >({});
 
   const handleBack = () => {
     if (window.history.state?.idx > 0) {
@@ -267,9 +273,13 @@ export default function CreateAssignment() {
       const isAdminOrLeadership = ['admin', 'super_admin', 'principal', 'hod', 'coe'].includes(
         String(user.role || '').toLowerCase()
       );
-      const all = await db.getAssignments(
-        isAdminOrLeadership ? undefined : { teacherId: user.id }
-      );
+      const [all, allSubmissions, stuRes, profRes] = await Promise.all([
+        db.getAssignments(isAdminOrLeadership ? undefined : { teacherId: user.id }),
+        db.getAssignmentSubmissions(),
+        supabase.from('students').select('user_id, student_id, roll_number, name, class_name'),
+        supabase.from('profiles').select('id, student_id, roll_number, name, class_name').eq('role', 'student'),
+      ]);
+
       const filtered = isAdminOrLeadership
         ? all
         : all.filter((a) => {
@@ -282,6 +292,34 @@ export default function CreateAssignment() {
             return matchingClasses.some((cls) => isSubjectAssignedForClass(cls, a.subject));
           });
       setAssignmentHistory(filtered);
+
+      const dir: Record<string, { studentCode?: string; className?: string; name?: string }> = {};
+      (profRes?.data || []).forEach((p: any) => {
+        if (!p?.id) return;
+        dir[p.id] = {
+          studentCode: p.student_id || p.roll_number || undefined,
+          className: p.class_name || undefined,
+          name: p.name || undefined,
+        };
+      });
+      (stuRes?.data || []).forEach((s: any) => {
+        if (!s?.user_id) return;
+        dir[s.user_id] = {
+          studentCode: s.student_id || s.roll_number || dir[s.user_id]?.studentCode,
+          className: s.class_name || dir[s.user_id]?.className,
+          name: s.name || dir[s.user_id]?.name,
+        };
+      });
+      setStudentDirectory(dir);
+
+      const allowedIds = new Set(filtered.map((a) => a.id));
+      const grouped: Record<string, AssignmentSubmission[]> = {};
+      (allSubmissions || []).forEach((sub) => {
+        if (!allowedIds.has(sub.assignment_id)) return;
+        if (!grouped[sub.assignment_id]) grouped[sub.assignment_id] = [];
+        grouped[sub.assignment_id].push(sub);
+      });
+      setSubmissionsByAssignment(grouped);
     } catch (err) {
       console.warn('Assignment history load notice:', err);
     } finally {
@@ -294,6 +332,17 @@ export default function CreateAssignment() {
       void loadAssignmentHistory();
     }
   }, [showHistory, loadAssignmentHistory]);
+
+  useRealtimeSubscription({
+    table: 'assignment_submissions',
+    enabled: showHistory,
+    onChange: () => {
+      if (showHistory) void loadAssignmentHistory();
+    },
+    onReconnect: () => {
+      if (showHistory) void loadAssignmentHistory();
+    },
+  });
 
   const historySubjectOptions = useMemo(() => {
     const set = new Set<string>();
@@ -346,6 +395,18 @@ export default function CreateAssignment() {
   }, [assignmentHistory, historySearch, historyClassFilter, historySubjectFilter]);
 
   const handleOpenAttachment = async (rawUrl: string) => {
+    if (!rawUrl) return;
+    if (rawUrl.startsWith('data:')) {
+      try {
+        const res = await fetch(rawUrl);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
     const resolved = await storageService.resolveAttachmentUrl(rawUrl);
     window.open(resolved, '_blank', 'noopener,noreferrer');
   };
@@ -595,6 +656,98 @@ export default function CreateAssignment() {
                         ))}
                       </div>
                     )}
+
+                    {/* Student Submissions for this Assignment */}
+                    {(() => {
+                      const subs = submissionsByAssignment[item.id] || [];
+                      return (
+                        <div className="pt-3 border-t space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-primary" />
+                              Student Submissions
+                            </span>
+                            <Badge variant={subs.length > 0 ? 'secondary' : 'outline'} className="text-[11px]">
+                              {subs.length} {subs.length === 1 ? 'Submission' : 'Submissions'}
+                            </Badge>
+                          </div>
+
+                          {subs.length === 0 ? (
+                            <p className="text-xs text-muted-foreground italic">
+                              No student submissions received yet.
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              {subs.map((sub) => {
+                                const info = studentDirectory[sub.student_id] || {};
+                                const displayName = info.name || sub.student_name || 'Student';
+                                const statusLabel =
+                                  sub.status === 'graded'
+                                    ? `Graded${sub.score !== null && sub.score !== undefined ? ` (${sub.score}/100)` : ''}`
+                                    : sub.status === 'late'
+                                      ? 'Late'
+                                      : sub.status === 'pending'
+                                        ? 'Pending'
+                                        : 'Submitted';
+                                const statusClass =
+                                  sub.status === 'graded'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : sub.status === 'late'
+                                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                      : 'bg-blue-50 text-blue-700 border-blue-200';
+                                return (
+                                  <div
+                                    key={sub.id}
+                                    className="p-3 rounded-lg border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                  >
+                                    <div className="space-y-1 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-xs font-semibold text-foreground">{displayName}</span>
+                                        {info.studentCode && (
+                                          <Badge variant="outline" className="text-[10px] font-mono">
+                                            {info.studentCode}
+                                          </Badge>
+                                        )}
+                                        {info.className && (
+                                          <span className="text-[11px] text-muted-foreground">{info.className}</span>
+                                        )}
+                                        <Badge variant="outline" className={`text-[10px] ${statusClass}`}>
+                                          <CheckCircle2 className="w-2.5 h-2.5 mr-1" />
+                                          {statusLabel}
+                                        </Badge>
+                                      </div>
+                                      <div className="text-[11px] text-muted-foreground">
+                                        Submitted:{' '}
+                                        {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : '—'}
+                                      </div>
+                                      {sub.submission_text && (
+                                        <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                                          {sub.submission_text}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    {sub.attachment_url && (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 text-xs gap-1.5 shrink-0 self-start sm:self-center"
+                                        onClick={() => void handleOpenAttachment(sub.attachment_url!)}
+                                      >
+                                        <Paperclip className="w-3 h-3" />
+                                        <span>View File</span>
+                                        <ExternalLink className="w-3 h-3" />
+                                      </Button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>
