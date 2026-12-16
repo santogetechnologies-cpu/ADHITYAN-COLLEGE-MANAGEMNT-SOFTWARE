@@ -22,7 +22,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|lovable-uploads/|favicon\\.ico|robots\\.txt|.*\\.(?:js|mjs|css|map|png|jpg|jpeg|gif|svg|webp|ico|woff|woff2|ttf|json)$).*)",
       "destination": "/index.html"
     }
   ]

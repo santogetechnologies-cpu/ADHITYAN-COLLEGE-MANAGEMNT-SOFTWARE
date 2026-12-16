@@ -5,7 +5,7 @@ const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
 
 function isChunkLoadError(err: unknown): boolean {
   const msg = String((err as any)?.message || err || '');
-  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError|error loading dynamically imported module/i.test(
+  return /Failed to fetch dynamically imported module|Importing a module script failed|Failed to load module script|Expected a JavaScript-or-Wasm module script|MIME type of "text\/html"|Loading chunk|ChunkLoadError|error loading dynamically imported module/i.test(
     msg
   );
 }
