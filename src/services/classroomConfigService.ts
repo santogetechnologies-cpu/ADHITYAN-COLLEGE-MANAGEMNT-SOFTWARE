@@ -6,17 +6,28 @@ const CACHE_TTL_MS = 10_000;
 export interface CollegeClassroom {
   id: string;
   name: string;
+  roomNumber?: string;
   block?: string;
   active: boolean;
 }
 
+function formatClassroomDisplayName(room: Pick<CollegeClassroom, 'name' | 'roomNumber'>): string {
+  const name = room.name.trim();
+  const roomNo = (room.roomNumber || '').trim();
+  if (!roomNo) return name;
+  if (name.toLowerCase().includes(roomNo.toLowerCase())) return name;
+  return `${name} (${roomNo})`;
+}
+
 function normalizeClassroomEntries(raw: unknown): CollegeClassroom[] {
   if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
+  const seenNames = new Set<string>();
+  const seenRoomNumbers = new Set<string>();
   const result: CollegeClassroom[] = [];
 
   for (const item of raw) {
     let name = '';
+    let roomNumber: string | undefined;
     let block: string | undefined;
     let active = true;
     let id = '';
@@ -26,6 +37,8 @@ function normalizeClassroomEntries(raw: unknown): CollegeClassroom[] {
     } else if (item && typeof item === 'object') {
       const obj = item as Record<string, unknown>;
       name = String(obj.name ?? obj.room_name ?? obj.label ?? '').trim();
+      const rawRoomNo = obj.roomNumber ?? obj.room_number;
+      roomNumber = rawRoomNo ? String(rawRoomNo).trim() : undefined;
       block = obj.block ? String(obj.block).trim() : undefined;
       active = obj.active === undefined ? true : Boolean(obj.active);
       id = obj.id ? String(obj.id) : '';
@@ -33,12 +46,16 @@ function normalizeClassroomEntries(raw: unknown): CollegeClassroom[] {
 
     if (!name) continue;
     const key = name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const roomNoKey = roomNumber ? roomNumber.toLowerCase() : '';
+    if (seenNames.has(key)) continue;
+    if (roomNoKey && seenRoomNumbers.has(roomNoKey)) continue;
+    seenNames.add(key);
+    if (roomNoKey) seenRoomNumbers.add(roomNoKey);
 
     result.push({
       id: id || `room-${key.replace(/[^a-z0-9]+/g, '-')}`,
       name,
+      roomNumber: roomNumber || undefined,
       block: block || undefined,
       active,
     });
@@ -117,7 +134,7 @@ class ClassroomConfigService {
     if (configuredRes.status === 'fulfilled') {
       for (const room of configuredRes.value) {
         if (room.active !== false) {
-          addName(room.name);
+          addName(formatClassroomDisplayName(room));
         }
       }
     }

@@ -17,6 +17,21 @@ import {
   calculateCohortWorkingDayAttendance,
 } from '@/services/semesterWorkingDaysService';
 
+async function ensureBrowserAuthSession(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    await getFreshAccessToken();
+  } catch {
+    // Non-fatal: callers handle unauthenticated state cleanly
+  }
+}
+
+function isAuth401Error(err: any): boolean {
+  const status = Number(err?.status || err?.code || 0);
+  const msg = String(err?.message || '').toLowerCase();
+  return status === 401 || err?.code === 'PGRST301' || msg.includes('jwt expired') || msg.includes('invalid jwt');
+}
+
 async function callAdminBackendAction(action: string, payload: Record<string, any>): Promise<any> {
   const isNodeTest = typeof window === 'undefined' && typeof process !== 'undefined';
   const freshToken = typeof window === 'undefined'
@@ -56,7 +71,7 @@ async function callAdminBackendAction(action: string, payload: Record<string, an
 }
 
 async function getAdminClient() {
-  if (typeof process === 'undefined') return null;
+  if (typeof process === 'undefined' || process.env?.VITEST) return null;
   const adminKey = process.env?.SUPABASE_SECRET_KEY;
   const url = process.env?.VITE_SUPABASE_URL;
   if (!adminKey || !url) return null;
@@ -779,8 +794,15 @@ export const db = {
 
   async getStudentsByClass(className?: string): Promise<T.Profile[]> {
     try {
+      await ensureBrowserAuthSession();
       const query = supabase.from('profiles').select('*').eq('role', 'student');
       let { data, error } = await query.order('name');
+      if (error && isAuth401Error(error)) {
+        await forceRefreshAccessToken().catch(() => null);
+        const retry = await supabase.from('profiles').select('*').eq('role', 'student').order('name');
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -1717,7 +1739,8 @@ export const db = {
         .from('student_transport_logs')
         .select('*')
         .eq('student_id', studentId)
-        .order('created_at', { ascending: false })
+        .order('date', { ascending: false })
+        .order('checkin_time', { ascending: false, nullsFirst: false })
         .limit(1);
 
       if (logs && logs.length > 0 && logs[0].vehicle_id) {
@@ -1797,14 +1820,18 @@ export const db = {
       let query = supabase.from('student_transport_logs').select('*');
       if (vehicleId) query = query.eq('vehicle_id', vehicleId);
       if (date) query = query.eq('date', date);
-      const { data, error } = await query.order('created_at', { ascending: false });
+      const { data, error } = await query
+        .order('date', { ascending: false })
+        .order('checkin_time', { ascending: false, nullsFirst: false });
       if (!error && data && data.length > 0) return data;
       const admin = await getAdminClient();
       if (admin) {
         let adminQuery = admin.from('student_transport_logs').select('*');
         if (vehicleId) adminQuery = adminQuery.eq('vehicle_id', vehicleId);
         if (date) adminQuery = adminQuery.eq('date', date);
-        const { data: aData } = await adminQuery.order('created_at', { ascending: false });
+        const { data: aData } = await adminQuery
+          .order('date', { ascending: false })
+          .order('checkin_time', { ascending: false, nullsFirst: false });
         if (aData) return aData;
       }
       return data || [];
@@ -1812,7 +1839,11 @@ export const db = {
       console.warn('getStudentTransportLogs warning:', err);
       const admin = await getAdminClient();
       if (admin) {
-        const { data } = await admin.from('student_transport_logs').select('*').order('created_at', { ascending: false });
+        const { data } = await admin
+          .from('student_transport_logs')
+          .select('*')
+          .order('date', { ascending: false })
+          .order('checkin_time', { ascending: false, nullsFirst: false });
         if (data) return data;
       }
       return [];
@@ -4453,6 +4484,7 @@ export const db = {
 
       // Also merge from student_attendance_records + class_attendance_sessions so no teacher-marked record is ever missed
       try {
+        await ensureBrowserAuthSession();
         let recQuery = supabase
           .from('student_attendance_records')
           .select('id, student_id, status, remarks, created_at, session_id');
@@ -4461,7 +4493,13 @@ export const db = {
         } else {
           recQuery = recQuery.order('created_at', { ascending: false }).limit(500);
         }
-        const { data: recRows } = await recQuery;
+        const { data: initialRecRows, error: recQErr } = await recQuery;
+        let recRows = initialRecRows;
+        if (recQErr && isAuth401Error(recQErr)) {
+          await forceRefreshAccessToken().catch(() => null);
+          const retry = await recQuery;
+          recRows = retry.data;
+        }
         if (recRows && recRows.length > 0) {
           const sessionIds = Array.from(new Set(recRows.map((r: any) => r.session_id).filter(Boolean)));
             const { data: sessRows } = sessionIds.length > 0
@@ -5460,10 +5498,18 @@ export const db = {
   // ===========================================================================
   async getClassAttendanceSessions(params?: { teacherId?: string; className?: string; date?: string }): Promise<T.ClassAttendanceSession[]> {
     try {
+      await ensureBrowserAuthSession();
       let query = supabase.from('class_attendance_sessions').select('*').order('session_date', { ascending: false }).order('period_number', { ascending: true });
       if (params?.teacherId) query = query.eq('teacher_id', params.teacherId);
       if (params?.date) query = query.eq('session_date', params.date);
       let { data, error } = await query;
+
+      if (error && isAuth401Error(error)) {
+        await forceRefreshAccessToken().catch(() => null);
+        const retry = await query;
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
@@ -5495,12 +5541,23 @@ export const db = {
     records: any[];
   }> {
     try {
+      await ensureBrowserAuthSession();
       let client: any = supabase;
-      const { data: initialSessions, error } = await client
+      let { data: initialSessions, error } = await client
         .from('class_attendance_sessions')
         .select('*')
         .eq('session_date', sessionDate)
         .eq('period_number', periodNumber);
+      if (error && isAuth401Error(error)) {
+        await forceRefreshAccessToken().catch(() => null);
+        const retry = await client
+          .from('class_attendance_sessions')
+          .select('*')
+          .eq('session_date', sessionDate)
+          .eq('period_number', periodNumber);
+        initialSessions = retry.data;
+        error = retry.error;
+      }
       let sessions = initialSessions;
 
       if (error || !sessions || sessions.length === 0) {
@@ -5964,6 +6021,7 @@ export const db = {
     options: { mode?: 'create' | 'update' | 'upsert' } = {}
   ): Promise<{ success: boolean; session?: T.ClassAttendanceSession; error?: string; isDuplicate?: boolean }> {
     try {
+      await ensureBrowserAuthSession();
       const mode = options.mode || 'upsert';
       let client: any = supabase;
 
@@ -5993,6 +6051,50 @@ export const db = {
 
       const admin = await getAdminClient();
       const checkClient = admin || client;
+
+      // Verify enrolled students' raw profiles.class_name & profiles.status against RLS att_records_insert
+      let rlsDiagnosticHint = '';
+      if (records.length > 0 && sessionData.class_name) {
+        try {
+          const studentIds = Array.from(new Set(records.map((r) => r.student_id).filter(Boolean)));
+          const { data: profileRows } = await checkClient
+            .from('profiles')
+            .select('id, name, role, status, class_name')
+            .in('id', studentIds);
+
+          if (Array.isArray(profileRows) && profileRows.length > 0) {
+            const targetLow = sessionData.class_name.trim().toLowerCase();
+            const exactCaseMatch = profileRows.find(
+              (p: any) =>
+                p.class_name &&
+                p.class_name !== sessionData.class_name &&
+                String(p.class_name).trim().toLowerCase() === targetLow
+            );
+            if (exactCaseMatch?.class_name) {
+              sessionData.class_name = exactCaseMatch.class_name;
+            }
+
+            const mismatches = profileRows.filter(
+              (p: any) =>
+                p.role !== 'student' ||
+                p.status !== 'active' ||
+                p.class_name !== sessionData.class_name
+            );
+            if (mismatches.length > 0) {
+              const sample = mismatches
+                .slice(0, 3)
+                .map(
+                  (m: any) =>
+                    `${m.name || m.id.slice(0, 8)} (class_name="${m.class_name ?? 'null'}", status="${m.status ?? 'null'}")`
+                )
+                .join('; ');
+              rlsDiagnosticHint = ` Mismatching profile(s): ${sample}.`;
+            }
+          }
+        } catch {
+          // Non-fatal diagnostic check
+        }
+      }
 
       // Check if an attendance session already exists for (class_name, session_date, period_number, subject).
       let existingSession: any = null;
@@ -6042,15 +6144,19 @@ export const db = {
           })
           .eq('id', existingSessionId)
           .select()
-          .single();
-        session = updRes.data;
+          .maybeSingle();
+        session = updRes.data || (updRes.error ? null : existingSession);
         sessErr = updRes.error;
       } else {
-        const insRes = await client.from('class_attendance_sessions').insert(sessionData).select().single();
+        let insRes = await client.from('class_attendance_sessions').insert(sessionData).select().maybeSingle();
+        if (insRes.error && isAuth401Error(insRes.error)) {
+          await forceRefreshAccessToken().catch(() => null);
+          insRes = await client.from('class_attendance_sessions').insert(sessionData).select().maybeSingle();
+        }
         session = insRes.data;
         sessErr = insRes.error;
         if (sessErr && admin) {
-          const res = await admin.from('class_attendance_sessions').insert(sessionData).select().single();
+          const res = await admin.from('class_attendance_sessions').insert(sessionData).select().maybeSingle();
           if (!res.error && res.data) {
             session = res.data;
             sessErr = null;
@@ -6095,8 +6201,8 @@ export const db = {
                 })
                 .eq('id', existingSessionId)
                 .select()
-                .single();
-              session = updRace.data;
+                .maybeSingle();
+              session = updRace.data || (updRace.error ? null : matchedRace);
               sessErr = updRace.error;
             }
           }
@@ -6147,7 +6253,7 @@ export const db = {
               if (recInsErr.code === '42501') {
                 throw Object.assign(
                   new Error(
-                    `Student attendance record RLS rejected insert for "${session.class_name}". Verify enrolled students' profiles.class_name matches "${session.class_name}" and status is active.`
+                    `Student attendance record RLS rejected insert for "${session.class_name}". Verify enrolled students' profiles.class_name matches "${session.class_name}" and status is active.${rlsDiagnosticHint}`
                   ),
                   { code: '42501' }
                 );
@@ -6170,7 +6276,7 @@ export const db = {
             if (recErr.code === '42501') {
               throw Object.assign(
                 new Error(
-                  `Student attendance record RLS rejected insert for "${session.class_name}". Verify enrolled students' profiles.class_name matches "${session.class_name}" and status is active.`
+                  `Student attendance record RLS rejected insert for "${session.class_name}". Verify enrolled students' profiles.class_name matches "${session.class_name}" and status is active.${rlsDiagnosticHint}`
                 ),
                 { code: '42501' }
               );

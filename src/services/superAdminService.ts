@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { getFreshAccessToken } from '@/lib/sessionToken';
 import { setInstitutionName } from '@/lib/institution';
 import { 
   MasterSystemConfigState, 
@@ -22,6 +23,8 @@ import {
 
 const SETTING_KEY = 'control_center';
 const CACHE_TTL_MS = 15_000;
+const FAILURE_BACKOFF_MS = 15_000;
+const LAST_KNOWN_PUBLIC_CC_KEY = 'adhityan_last_known_public_cc_config';
 export const MANDATORY_CORE_MODULE_IDS = ['students', 'faculty', 'academics'] as const;
 type Snapshot = Partial<MasterSystemConfigState>;
 const RUNTIME_FIELDS: (keyof MasterSystemConfigState)[] = ['activeReleaseVersion', 'lastUpdated'];
@@ -104,10 +107,23 @@ class SuperAdminService {
   }
 
   /** Loads the live configuration from the database (cached for a few seconds). Falls back to the last known/default config offline. */
+  private lastLoadFailedAt = 0;
+
   private async loadPublished(force = false): Promise<void> {
     if (!force && this.published && Date.now() - this.publishedLoadedAt < CACHE_TTL_MS) return;
+    if (!force && this.lastLoadFailedAt > 0 && Date.now() - this.lastLoadFailedAt < FAILURE_BACKOFF_MS) {
+      if (!this.published) this.published = this.restoreLastKnownPublished();
+      return;
+    }
+
     const base = buildInitialMasterConfigState();
     try {
+      // Ensure any active signed-in session refreshes before calling RPC so expired JWTs don't cause 401
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.access_token) {
+        await getFreshAccessToken().catch(() => null);
+      }
+
       const { data, error } = await supabase.rpc('get_public_control_center_config' as any);
       if (error) throw error;
       if (data && (data as any).value) {
@@ -116,15 +132,49 @@ class SuperAdminService {
         this.publishedVersion = v;
         const savedInstName = this.published?.globalSettings?.institutionName;
         if (savedInstName) setInstitutionName(savedInstName);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(
+              LAST_KNOWN_PUBLIC_CC_KEY,
+              JSON.stringify({ value: (data as any).value, version: v })
+            );
+          }
+        } catch {
+          // ignore storage quota errors
+        }
       } else {
         this.published = base;        // nothing published yet: built-in defaults
         this.publishedVersion = 0;
       }
       this.publishedLoadedAt = Date.now();
+      this.lastLoadFailedAt = 0;
     } catch (err) {
+      this.lastLoadFailedAt = Date.now();
       console.warn('Could not load the published configuration; using the last known one:', err);
-      if (!this.published) this.published = base;
+      if (!this.published) {
+        this.published = this.restoreLastKnownPublished();
+      }
     }
+  }
+
+  private restoreLastKnownPublished(): MasterSystemConfigState {
+    const base = buildInitialMasterConfigState();
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        const raw = sessionStorage.getItem(LAST_KNOWN_PUBLIC_CC_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.value) {
+            const v = Number(parsed.version || 0);
+            this.publishedVersion = v;
+            return { ...this.applySnapshot(base, parsed.value), activeReleaseVersion: `v1.${v}.0` };
+          }
+        }
+      }
+    } catch {
+      // ignore malformed cache
+    }
+    return base;
   }
 
   private async loadDraft(): Promise<void> {

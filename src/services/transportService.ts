@@ -99,15 +99,45 @@ export const transportService = {
     }
   },
 
-  async logStudentBoarding(studentId: string, vehicleId: string, tripType: 'morning_pickup' | 'evening_drop', status: 'boarded' | 'dropped'): Promise<void> {
+  async logStudentBoarding(
+    studentId: string,
+    vehicleId: string,
+    _tripType: 'morning_pickup' | 'evening_drop',
+    status: 'boarded' | 'dropped' | 'checked_in' | 'waiting' | 'absent',
+    stopName?: string
+  ): Promise<void> {
     try {
+      const mappedStatus = status === 'boarded' ? 'checked_in' : status;
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('name, class_name')
+        .eq('id', studentId)
+        .maybeSingle();
+
+      let resolvedStop = stopName?.trim();
+      if (!resolvedStop && vehicleId) {
+        const { data: stopRow } = await supabase
+          .from('transport_stops')
+          .select('stop_name')
+          .eq('vehicle_id', vehicleId)
+          .order('stop_order', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        resolvedStop = stopRow?.stop_name || undefined;
+      }
+
+      const nowIso = new Date().toISOString();
       const { error } = await supabase
         .from('student_transport_logs')
         .insert({
           student_id: studentId,
           vehicle_id: vehicleId,
-          trip_type: tripType,
-          status,
+          student_name: profile?.name || 'Student',
+          class_name: profile?.class_name || null,
+          stop_name: resolvedStop || 'Main Campus Gate',
+          status: mappedStatus,
+          date: nowIso.split('T')[0],
+          checkin_time: mappedStatus === 'checked_in' || mappedStatus === 'dropped' ? nowIso : null,
         });
 
       if (error) throw error;

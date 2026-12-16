@@ -24,6 +24,8 @@ import {
   Check,
   ChevronDown,
   Building2,
+  Pencil,
+  X,
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { classroomConfigService, type CollegeClassroom } from '@/services/classroomConfigService';
@@ -202,6 +204,10 @@ export default function TimetableManagement() {
   const [isClassroomsDialogOpen, setIsClassroomsDialogOpen] = useState(false);
   const [editableClassrooms, setEditableClassrooms] = useState<CollegeClassroom[]>([]);
   const [newClassroomName, setNewClassroomName] = useState('');
+  const [newClassroomRoomNumber, setNewClassroomRoomNumber] = useState('');
+  const [editingClassroomId, setEditingClassroomId] = useState<string | null>(null);
+  const [editingClassroomName, setEditingClassroomName] = useState('');
+  const [editingClassroomRoomNumber, setEditingClassroomRoomNumber] = useState('');
   const [savingClassrooms, setSavingClassrooms] = useState(false);
 
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -504,24 +510,96 @@ export default function TimetableManagement() {
     const configured = await classroomConfigService.getConfiguredClassrooms(true);
     setEditableClassrooms(configured);
     setNewClassroomName('');
+    setNewClassroomRoomNumber('');
+    setEditingClassroomId(null);
+    setEditingClassroomName('');
+    setEditingClassroomRoomNumber('');
     setIsClassroomsDialogOpen(true);
   };
 
   const handleAddClassroomRow = () => {
-    const trimmed = newClassroomName.trim();
-    if (!trimmed) return;
-    if (editableClassrooms.some((r) => r.name.toLowerCase() === trimmed.toLowerCase())) {
-      toast({ title: 'Duplicate Classroom', description: `"${trimmed}" is already in the list.`, variant: 'destructive' });
+    const trimmedName = newClassroomName.trim();
+    const trimmedRoomNo = newClassroomRoomNumber.trim();
+    if (!trimmedName) return;
+    if (editableClassrooms.some((r) => r.name.toLowerCase() === trimmedName.toLowerCase())) {
+      toast({ title: 'Duplicate Classroom Name', description: `"${trimmedName}" already exists.`, variant: 'destructive' });
+      return;
+    }
+    if (
+      trimmedRoomNo &&
+      editableClassrooms.some((r) => (r.roomNumber || '').trim().toLowerCase() === trimmedRoomNo.toLowerCase())
+    ) {
+      toast({ title: 'Duplicate Room Number', description: `Room number "${trimmedRoomNo}" already exists.`, variant: 'destructive' });
       return;
     }
     setEditableClassrooms((prev) => [
       ...prev,
-      { id: `room-${Date.now()}`, name: trimmed, active: true },
+      {
+        id: `room-${Date.now()}`,
+        name: trimmedName,
+        roomNumber: trimmedRoomNo || undefined,
+        active: true,
+      },
     ]);
     setNewClassroomName('');
+    setNewClassroomRoomNumber('');
+  };
+
+  const handleStartEditClassroom = (room: CollegeClassroom) => {
+    setEditingClassroomId(room.id);
+    setEditingClassroomName(room.name);
+    setEditingClassroomRoomNumber(room.roomNumber || '');
+  };
+
+  const handleSaveEditClassroom = () => {
+    if (!editingClassroomId) return;
+    const trimmedName = editingClassroomName.trim();
+    const trimmedRoomNo = editingClassroomRoomNumber.trim();
+    if (!trimmedName) {
+      toast({ title: 'Classroom Name Required', description: 'Please enter a classroom name.', variant: 'destructive' });
+      return;
+    }
+    if (
+      editableClassrooms.some(
+        (r) => r.id !== editingClassroomId && r.name.toLowerCase() === trimmedName.toLowerCase()
+      )
+    ) {
+      toast({ title: 'Duplicate Classroom Name', description: `"${trimmedName}" already exists.`, variant: 'destructive' });
+      return;
+    }
+    if (
+      trimmedRoomNo &&
+      editableClassrooms.some(
+        (r) =>
+          r.id !== editingClassroomId &&
+          (r.roomNumber || '').trim().toLowerCase() === trimmedRoomNo.toLowerCase()
+      )
+    ) {
+      toast({ title: 'Duplicate Room Number', description: `Room number "${trimmedRoomNo}" already exists.`, variant: 'destructive' });
+      return;
+    }
+    setEditableClassrooms((prev) =>
+      prev.map((r) =>
+        r.id === editingClassroomId
+          ? { ...r, name: trimmedName, roomNumber: trimmedRoomNo || undefined }
+          : r
+      )
+    );
+    setEditingClassroomId(null);
+    setEditingClassroomName('');
+    setEditingClassroomRoomNumber('');
+  };
+
+  const handleCancelEditClassroom = () => {
+    setEditingClassroomId(null);
+    setEditingClassroomName('');
+    setEditingClassroomRoomNumber('');
   };
 
   const handleRemoveClassroomRow = (id: string) => {
+    if (editingClassroomId === id) {
+      handleCancelEditClassroom();
+    }
     setEditableClassrooms((prev) => prev.filter((r) => r.id !== id));
   };
 
@@ -1115,7 +1193,7 @@ export default function TimetableManagement() {
               </Button>
               <Button variant="outline" size="sm" onClick={handleOpenClassroomsDialog} className="border-blue-300 text-blue-700 hover:bg-blue-50">
                 <Building2 className="w-4 h-4 mr-2" />
-                Manage Classrooms
+                Set Classroom
               </Button>
             </>
           )}
@@ -1662,30 +1740,56 @@ export default function TimetableManagement() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-primary" />
-                Manage College Classrooms
+                Set Classroom
               </DialogTitle>
               <DialogDescription>
-                Add or remove classrooms available in this college. Saved classrooms automatically appear in Timetable Assignment dropdowns.
+                Add, edit, or remove college classrooms and room numbers. Saved classrooms immediately appear in the Timetable Classroom dropdown.
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2">
-              <div className="flex gap-2">
-                <Input
-                  value={newClassroomName}
-                  onChange={(e) => setNewClassroomName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddClassroomRow();
-                    }
-                  }}
-                  placeholder="Enter classroom / lab name (e.g. Lecture Hall 101)"
-                  className="text-xs h-9"
-                />
-                <Button type="button" size="sm" onClick={handleAddClassroomRow} disabled={!newClassroomName.trim()}>
-                  <Plus className="w-3.5 h-3.5 mr-1" /> Add
-                </Button>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-6 space-y-1">
+                  <Label htmlFor="new-classroom-name" className="text-xs font-medium">
+                    Classroom Name *
+                  </Label>
+                  <Input
+                    id="new-classroom-name"
+                    value={newClassroomName}
+                    onChange={(e) => setNewClassroomName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddClassroomRow();
+                      }
+                    }}
+                    placeholder="e.g. Lecture Hall"
+                    className="text-xs h-9"
+                  />
+                </div>
+                <div className="sm:col-span-4 space-y-1">
+                  <Label htmlFor="new-classroom-room-number" className="text-xs font-medium">
+                    Room Number
+                  </Label>
+                  <Input
+                    id="new-classroom-room-number"
+                    value={newClassroomRoomNumber}
+                    onChange={(e) => setNewClassroomRoomNumber(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddClassroomRow();
+                      }
+                    }}
+                    placeholder="e.g. 101"
+                    className="text-xs h-9"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="button" size="sm" className="w-full h-9" onClick={handleAddClassroomRow} disabled={!newClassroomName.trim()}>
+                    <Plus className="w-3.5 h-3.5 mr-1" /> Add
+                  </Button>
+                </div>
               </div>
 
               {editableClassrooms.length === 0 ? (
@@ -1694,21 +1798,88 @@ export default function TimetableManagement() {
                 </p>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {editableClassrooms.map((room) => (
-                    <div key={room.id} className="flex items-center justify-between gap-2 px-3 py-2 border rounded-lg bg-muted/20">
-                      <span className="text-xs font-medium">{room.name}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-destructive hover:text-destructive"
-                        onClick={() => handleRemoveClassroomRow(room.id)}
-                        title="Remove classroom"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  ))}
+                  {editableClassrooms.map((room) => {
+                    const isEditing = editingClassroomId === room.id;
+                    return (
+                      <div key={room.id} className="flex items-center justify-between gap-2 px-3 py-2 border rounded-lg bg-muted/20">
+                        {isEditing ? (
+                          <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <Input
+                              id={`edit-classroom-name-${room.id}`}
+                              aria-label="Edit Classroom Name"
+                              value={editingClassroomName}
+                              onChange={(e) => setEditingClassroomName(e.target.value)}
+                              placeholder="Classroom Name"
+                              className="text-xs h-8 flex-1"
+                            />
+                            <Input
+                              id={`edit-classroom-room-${room.id}`}
+                              aria-label="Edit Room Number"
+                              value={editingClassroomRoomNumber}
+                              onChange={(e) => setEditingClassroomRoomNumber(e.target.value)}
+                              placeholder="Room No."
+                              className="text-xs h-8 sm:w-28"
+                            />
+                            <div className="flex items-center gap-1 justify-end">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-emerald-600 hover:text-emerald-700"
+                                onClick={handleSaveEditClassroom}
+                                title="Save changes"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground"
+                                onClick={handleCancelEditClassroom}
+                                title="Cancel edit"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-medium truncate">{room.name}</span>
+                              {room.roomNumber && (
+                                <Badge variant="secondary" className="text-[11px] font-normal shrink-0">
+                                  Room {room.roomNumber}
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                onClick={() => handleStartEditClassroom(room)}
+                                title="Edit classroom"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-destructive hover:text-destructive"
+                                onClick={() => handleRemoveClassroomRow(room.id)}
+                                title="Remove classroom"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
