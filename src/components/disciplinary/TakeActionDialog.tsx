@@ -77,7 +77,7 @@ export const TakeActionDialog = ({ incident, open, onOpenChange, onActionTaken }
           <div className="space-y-2">
             <Label htmlFor="actionType">Action Type *</Label>
             <Select value={actionData.actionType} onValueChange={(value) => setActionData({ ...actionData, actionType: value })}>
-              <SelectTrigger>
+              <SelectTrigger id="actionType">
                 <SelectValue placeholder="Select action type" />
               </SelectTrigger>
               <SelectContent>
@@ -112,7 +112,7 @@ export const TakeActionDialog = ({ incident, open, onOpenChange, onActionTaken }
               value={actionData.followUpRequired ? 'yes' : 'no'} 
               onValueChange={(value) => setActionData({ ...actionData, followUpRequired: value === 'yes' })}
             >
-              <SelectTrigger>
+              <SelectTrigger id="followUp">
                 <SelectValue placeholder="Follow-up required?" />
               </SelectTrigger>
               <SelectContent>
@@ -128,7 +128,7 @@ export const TakeActionDialog = ({ incident, open, onOpenChange, onActionTaken }
               value={actionData.parentNotification ? 'yes' : 'no'} 
               onValueChange={(value) => setActionData({ ...actionData, parentNotification: value === 'yes' })}
             >
-              <SelectTrigger>
+              <SelectTrigger id="parentNotification">
                 <SelectValue placeholder="Notify parents?" />
               </SelectTrigger>
               <SelectContent>

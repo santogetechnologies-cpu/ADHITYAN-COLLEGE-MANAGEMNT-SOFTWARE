@@ -140,7 +140,7 @@ export const UploadResourceDialog = ({ onResourceAdded }: UploadResourceDialogPr
             <div className="space-y-2">
               <Label htmlFor="category">Category *</Label>
               <Select value={resourceData.category} onValueChange={(value) => setResourceData({ ...resourceData, category: value })}>
-                <SelectTrigger>
+                <SelectTrigger id="category">
                   <SelectValue placeholder="Select category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -158,7 +158,7 @@ export const UploadResourceDialog = ({ onResourceAdded }: UploadResourceDialogPr
             <div className="space-y-2">
               <Label htmlFor="subject">Subject</Label>
               <Select value={resourceData.subject} onValueChange={(value) => setResourceData({ ...resourceData, subject: value })}>
-                <SelectTrigger>
+                <SelectTrigger id="subject">
                   <SelectValue placeholder="Select subject" />
                 </SelectTrigger>
                 <SelectContent>
@@ -179,7 +179,7 @@ export const UploadResourceDialog = ({ onResourceAdded }: UploadResourceDialogPr
           <div className="space-y-2">
             <Label htmlFor="class">Target Semester / Program</Label>
             <Select value={resourceData.class} onValueChange={(value) => setResourceData({ ...resourceData, class: value })}>
-              <SelectTrigger>
+              <SelectTrigger id="class">
                 <SelectValue placeholder="Select semester" />
               </SelectTrigger>
               <SelectContent>
@@ -206,7 +206,7 @@ export const UploadResourceDialog = ({ onResourceAdded }: UploadResourceDialogPr
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="file">File Upload *</Label>
+            <Label htmlFor="file-upload">File Upload *</Label>
             <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 text-center">
               {selectedFile ? (
                 <div className="space-y-2">

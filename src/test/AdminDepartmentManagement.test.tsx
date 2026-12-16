@@ -124,4 +124,150 @@ describe('Admin Department Management & Duplicate Prevention', () => {
       }),
     ).toBe(false);
   });
+
+  it('renders separate semester-wise Class Teacher dropdowns and displays each semester teacher independently', async () => {
+    mockSupabaseFrom.mockImplementation((table: string) => {
+      if (table === 'departments') {
+        return {
+          select: () => ({
+            order: () =>
+              Promise.resolve({
+                data: [{ id: 'dept-1', name: 'B.VOC Cardiac Care Technology', duration: 1, code: 'CCT' }],
+                error: null,
+              }),
+          }),
+        };
+      }
+      if (table === 'sections') {
+        return {
+          select: () => ({
+            order: () =>
+              Promise.resolve({
+                data: [
+                  {
+                    id: 'sec-1',
+                    department_id: 'dept-1',
+                    name: 'Semester 1',
+                    capacity: 60,
+                    current_students: 20,
+                    assigned_teacher_id: 't-1',
+                    assigned_teacher_name: 'Dr. Anitha',
+                  },
+                  {
+                    id: 'sec-2',
+                    department_id: 'dept-1',
+                    name: 'Semester 2',
+                    capacity: 60,
+                    current_students: 18,
+                    assigned_teacher_id: 't-2',
+                    assigned_teacher_name: 'Prof. Karthik',
+                  },
+                ],
+                error: null,
+              }),
+          }),
+        };
+      }
+      if (table === 'profiles') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: () =>
+                  Promise.resolve({
+                    data: [
+                      { id: 't-1', name: 'Dr. Anitha', role: 'teacher', status: 'active', employee_id: 'FAC-101' },
+                      { id: 't-2', name: 'Prof. Karthik', role: 'teacher', status: 'active', employee_id: 'FAC-102' },
+                    ],
+                    error: null,
+                  }),
+              }),
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          order: () => Promise.resolve({ data: [], error: null }),
+        }),
+      };
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <DepartmentManagement />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('B.VOC Cardiac Care Technology')).toBeInTheDocument();
+    });
+
+    expect(screen.getByLabelText(/Assign Class Teacher for B\.VOC Cardiac Care Technology Semester 1/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Assign Class Teacher for B\.VOC Cardiac Care Technology Semester 2/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Dr\. Anitha/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Prof\. Karthik/i).length).toBeGreaterThanOrEqual(1);
+    // Fixed /50 or /60 capacity labels must not be shown
+    expect(screen.queryByText(/\/\s*(50|60)\s*Students/i)).toBeNull();
+  });
+
+  it('computes live semester student counts from enrolled students without fixed capacity', async () => {
+    mockSupabaseFrom.mockImplementation((table: string) => {
+      if (table === 'departments') {
+        return {
+          select: () => ({
+            order: () =>
+              Promise.resolve({
+                data: [{ id: 'dept-1', name: 'B.VOC Cardiac Care Technology', duration: 1, code: 'CCT' }],
+                error: null,
+              }),
+          }),
+        };
+      }
+      if (table === 'sections') {
+        return {
+          select: () => ({
+            order: () => Promise.resolve({ data: [], error: null }),
+          }),
+        };
+      }
+      if (table === 'students') {
+        return {
+          select: () => ({
+            order: () =>
+              Promise.resolve({
+                data: [
+                  { id: 's-1', student_id: 'CCT-1', department: 'B.VOC Cardiac Care Technology', current_semester: 1, status: 'active' },
+                  { id: 's-2', student_id: 'CCT-2', department: 'B.VOC Cardiac Care Technology', current_semester: 1, status: 'active' },
+                  { id: 's-3', student_id: 'CCT-3', department: 'B.VOC Cardiac Care Technology', current_semester: 2, status: 'active' },
+                  { id: 's-4', student_id: 'CCT-4', department: 'B.VOC Cardiac Care Technology', current_semester: 1, status: 'withdrawn' },
+                ],
+                error: null,
+              }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        }),
+      };
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <DepartmentManagement />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('2 Students')).toBeInTheDocument();
+    expect(screen.getByText('1 Student')).toBeInTheDocument();
+    expect(screen.queryByText(/\/\s*(50|60)\s*Students/i)).toBeNull();
+  });
 });

@@ -5,6 +5,7 @@ import { departmentSubjectsService } from '@/services/departmentSubjectsService'
 import { useToast } from '@/hooks/use-toast';
 
 interface SubjectComboboxProps {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   subjects: string[];
@@ -20,6 +21,7 @@ interface SubjectComboboxProps {
 }
 
 export const SubjectCombobox: React.FC<SubjectComboboxProps> = ({
+  id,
   value,
   onChange,
   subjects,
@@ -87,6 +89,7 @@ export const SubjectCombobox: React.FC<SubjectComboboxProps> = ({
   return (
     <div className={`relative ${className}`} ref={containerRef}>
       <button
+        id={id}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
@@ -105,6 +108,8 @@ export const SubjectCombobox: React.FC<SubjectComboboxProps> = ({
           <div className="p-2 border-b border-slate-100 flex items-center gap-2">
             <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <Input
+              id={id ? `${id}-search` : undefined}
+              name="subject-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={allowCreate ? 'Search existing or type new subject...' : 'Search subjects...'}

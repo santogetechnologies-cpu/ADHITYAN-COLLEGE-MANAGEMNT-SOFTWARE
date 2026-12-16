@@ -25,8 +25,19 @@ export const storageService = {
 
       if (error) throw error;
 
-      const { data: publicUrlData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+      if (bucket === 'avatars') {
+        const { data: publicUrlData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+        return { url: publicUrlData.publicUrl, error: null };
+      }
 
+      const { data: signedData, error: signedErr } = await supabase.storage
+        .from(bucket)
+        .createSignedUrl(data.path, 60 * 60 * 24 * 7);
+      if (!signedErr && signedData?.signedUrl) {
+        return { url: signedData.signedUrl, error: null };
+      }
+
+      const { data: publicUrlData } = supabase.storage.from(bucket).getPublicUrl(data.path);
       return { url: publicUrlData.publicUrl, error: null };
     } catch (err: any) {
       console.error(`Error uploading to ${bucket}:`, err.message);

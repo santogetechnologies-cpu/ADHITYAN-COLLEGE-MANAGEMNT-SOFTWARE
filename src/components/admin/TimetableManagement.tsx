@@ -23,8 +23,10 @@ import {
   Search,
   Check,
   ChevronDown,
+  Building2,
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { classroomConfigService, type CollegeClassroom } from '@/services/classroomConfigService';
 import { fetchEmployeeDirectory, formatEmployeeLabel, type EmployeeDirectoryEntry } from '@/services/employeeDirectoryService';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { departmentSubjectsService } from '@/services/departmentSubjectsService';
@@ -65,24 +67,6 @@ export const SESSION_TYPES = [
   { id: 'clinical', label: 'Clinical Postings / Hospital Rotation' },
   { id: 'seminar', label: 'Seminar / Case Discussion' },
 ] as const;
-
-export const DEFAULT_ROOMS = [
-  'MLT Pathology & Microbiology Lab',
-  'Dialysis Simulation Suite & Lab',
-  'Radiology & Medical Imaging Lab',
-  'Cardiac Care & ECG Diagnostic Lab',
-  'Operation Theatre (OT) Tech Lab',
-  'Hospital Administration Practical Desk',
-  'Logistics & Supply Chain Simulation Lab',
-  'Hospitality Food & Beverage Training Lab',
-  'Lecture Hall 101',
-  'Lecture Hall 102',
-  'Lecture Hall 201',
-  'Lecture Hall 202',
-  'Smart Seminar Hall',
-  'Central Computer Lab',
-  'Hospital Clinical Rotation Ward',
-];
 
 const HOURS_12 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
@@ -214,6 +198,12 @@ export default function TimetableManagement() {
   const [editableTimings, setEditableTimings] = useState<EditableTimingRow[]>([]);
   const [savingTimings, setSavingTimings] = useState(false);
 
+  const [classrooms, setClassrooms] = useState<string[]>([]);
+  const [isClassroomsDialogOpen, setIsClassroomsDialogOpen] = useState(false);
+  const [editableClassrooms, setEditableClassrooms] = useState<CollegeClassroom[]>([]);
+  const [newClassroomName, setNewClassroomName] = useState('');
+  const [savingClassrooms, setSavingClassrooms] = useState(false);
+
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
@@ -258,9 +248,25 @@ export default function TimetableManagement() {
     timingId: DEFAULT_COMMON_CLASS_TIMINGS[0].id,
     subject: '',
     teacher: '',
-    roomLab: DEFAULT_ROOMS[0],
+    roomLab: '',
     customRoom: '',
   });
+
+  const loadClassrooms = useCallback(async (force = false) => {
+    const names = await classroomConfigService.getClassroomNames(force);
+    setClassrooms(names);
+    setNewSlot((prev) => ({
+      ...prev,
+      roomLab: prev.roomLab && names.includes(prev.roomLab) ? prev.roomLab : (names[0] || ''),
+    }));
+  }, []);
+
+  useEffect(() => {
+    void loadClassrooms();
+    const handler = () => { void loadClassrooms(true); };
+    window.addEventListener('college_classrooms_updated', handler);
+    return () => window.removeEventListener('college_classrooms_updated', handler);
+  }, [loadClassrooms]);
 
   // Load institution-wide common class timings
   const loadCommonTimings = useCallback(async (force = false) => {
@@ -380,7 +386,22 @@ export default function TimetableManagement() {
   }, [loadTimetable]);
 
   useRealtimeSubscription({ table: 'timetables', onChange: loadTimetable, onReconnect: loadTimetable });
-  useRealtimeSubscription({ table: 'app_settings', onChange: () => loadCommonTimings(true), onReconnect: () => loadCommonTimings(true) });
+  useRealtimeSubscription({
+    table: 'app_settings',
+    onChange: () => {
+      void loadCommonTimings(true);
+      void loadClassrooms(true);
+    },
+    onReconnect: () => {
+      void loadCommonTimings(true);
+      void loadClassrooms(true);
+    },
+  });
+  useRealtimeSubscription({
+    table: 'exam_rooms',
+    onChange: () => { void loadClassrooms(true); },
+    onReconnect: () => { void loadClassrooms(true); },
+  });
 
   // Open Admin-only Common Class Timings Editor
   const handleOpenTimingsDialog = () => {
@@ -475,6 +496,54 @@ export default function TimetableManagement() {
     toast({
       title: 'Common Class Timings Updated',
       description: 'The updated timings now apply automatically to all classes and users.',
+    });
+  };
+
+  const handleOpenClassroomsDialog = async () => {
+    if (!isAdmin) return;
+    const configured = await classroomConfigService.getConfiguredClassrooms(true);
+    setEditableClassrooms(configured);
+    setNewClassroomName('');
+    setIsClassroomsDialogOpen(true);
+  };
+
+  const handleAddClassroomRow = () => {
+    const trimmed = newClassroomName.trim();
+    if (!trimmed) return;
+    if (editableClassrooms.some((r) => r.name.toLowerCase() === trimmed.toLowerCase())) {
+      toast({ title: 'Duplicate Classroom', description: `"${trimmed}" is already in the list.`, variant: 'destructive' });
+      return;
+    }
+    setEditableClassrooms((prev) => [
+      ...prev,
+      { id: `room-${Date.now()}`, name: trimmed, active: true },
+    ]);
+    setNewClassroomName('');
+  };
+
+  const handleRemoveClassroomRow = (id: string) => {
+    setEditableClassrooms((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const handleSaveClassrooms = async () => {
+    setSavingClassrooms(true);
+    const res = await classroomConfigService.saveClassrooms(editableClassrooms);
+    setSavingClassrooms(false);
+
+    if (!res.success) {
+      toast({
+        title: 'Could Not Save Classrooms',
+        description: res.error || 'Only Administrators can update college classrooms.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    await loadClassrooms(true);
+    setIsClassroomsDialogOpen(false);
+    toast({
+      title: 'Classrooms Updated',
+      description: 'Configured classrooms now appear in the Timetable Assignment dropdowns.',
     });
   };
 
@@ -629,7 +698,7 @@ export default function TimetableManagement() {
         timingId: commonTimings[0]?.id || '',
         subject: '',
         teacher: teachers[0] || '',
-        roomLab: DEFAULT_ROOMS[0],
+        roomLab: classrooms[0] || '',
         customRoom: '',
       });
 
@@ -872,7 +941,7 @@ export default function TimetableManagement() {
             const parts = rawCell.split('|').map((p) => p.trim());
             const subject = parts[0] || '';
             if (!subject) continue;
-            const classroom = parts[1] || DEFAULT_ROOMS[0];
+            const classroom = parts[1] || classrooms[0] || '';
             const teacher = parts[2] || teachers[0] || 'Faculty Instructor';
 
             const exists = timetableSlots.some(
@@ -913,7 +982,7 @@ export default function TimetableManagement() {
           const subject = (row[subjectIdx] || '').trim();
           if (!matchedDay || !timing || !subject) continue;
 
-          const classroom = (roomIdx >= 0 ? row[roomIdx] : '') || DEFAULT_ROOMS[0];
+          const classroom = (roomIdx >= 0 ? row[roomIdx] : '') || classrooms[0] || '';
           const teacher = (teacherIdx >= 0 ? row[teacherIdx] : '') || teachers[0] || 'Faculty Instructor';
           const exists = timetableSlots.some(
             (s) => s.day.toLowerCase() === matchedDay.toLowerCase() && s.startTime === timing.startTime
@@ -1028,10 +1097,16 @@ export default function TimetableManagement() {
 
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
-            <Button variant="outline" size="sm" onClick={handleOpenTimingsDialog} className="border-blue-300 text-blue-700 hover:bg-blue-50">
-              <Sliders className="w-4 h-4 mr-2" />
-              Manage Class Timings
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={handleOpenTimingsDialog} className="border-blue-300 text-blue-700 hover:bg-blue-50">
+                <Sliders className="w-4 h-4 mr-2" />
+                Manage Class Timings
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleOpenClassroomsDialog} className="border-blue-300 text-blue-700 hover:bg-blue-50">
+                <Building2 className="w-4 h-4 mr-2" />
+                Manage Classrooms
+              </Button>
+            </>
           )}
           <Button variant="outline" size="sm" onClick={handlePublishTimetable} disabled={publishing}>
             {publishing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Calendar className="w-4 h-4 mr-2" />}
@@ -1298,12 +1373,18 @@ export default function TimetableManagement() {
                     <Label className="text-xs font-semibold">Classroom *</Label>
                     <Select value={newSlot.roomLab} onValueChange={(v) => setNewSlot({ ...newSlot, roomLab: v })}>
                       <SelectTrigger className="mt-1 text-xs">
-                        <SelectValue placeholder="Select classroom" />
+                        <SelectValue placeholder={classrooms.length === 0 ? 'No classrooms configured' : 'Select classroom'} />
                       </SelectTrigger>
                       <SelectContent>
-                        {DEFAULT_ROOMS.map(r => (
-                          <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>
-                        ))}
+                        {classrooms.length === 0 ? (
+                          <SelectItem value="__no_classrooms__" disabled className="text-xs text-muted-foreground">
+                            No classrooms configured by Admin
+                          </SelectItem>
+                        ) : (
+                          classrooms.map(r => (
+                            <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>
+                          ))
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1563,6 +1644,77 @@ export default function TimetableManagement() {
         </Dialog>
       )}
 
+      {/* ADMIN-ONLY: MANAGE COLLEGE CLASSROOMS DIALOG */}
+      {isAdmin && (
+        <Dialog open={isClassroomsDialogOpen} onOpenChange={setIsClassroomsDialogOpen}>
+          <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Building2 className="w-5 h-5 text-primary" />
+                Manage College Classrooms
+              </DialogTitle>
+              <DialogDescription>
+                Add or remove classrooms available in this college. Saved classrooms automatically appear in Timetable Assignment dropdowns.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2">
+              <div className="flex gap-2">
+                <Input
+                  value={newClassroomName}
+                  onChange={(e) => setNewClassroomName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddClassroomRow();
+                    }
+                  }}
+                  placeholder="Enter classroom / lab name (e.g. Lecture Hall 101)"
+                  className="text-xs h-9"
+                />
+                <Button type="button" size="sm" onClick={handleAddClassroomRow} disabled={!newClassroomName.trim()}>
+                  <Plus className="w-3.5 h-3.5 mr-1" /> Add
+                </Button>
+              </div>
+
+              {editableClassrooms.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-6 border rounded-lg bg-muted/20">
+                  No classrooms configured yet. Add your college classrooms above.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {editableClassrooms.map((room) => (
+                    <div key={room.id} className="flex items-center justify-between gap-2 px-3 py-2 border rounded-lg bg-muted/20">
+                      <span className="text-xs font-medium">{room.name}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-destructive hover:text-destructive"
+                        onClick={() => handleRemoveClassroomRow(room.id)}
+                        title="Remove classroom"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button variant="outline" size="sm" onClick={() => setIsClassroomsDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button size="sm" onClick={handleSaveClassrooms} disabled={savingClassrooms}>
+                  {savingClassrooms && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                  Save Classrooms
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {/* EDIT SESSION DIALOG */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent className="sm:max-w-md">
@@ -1637,14 +1789,25 @@ export default function TimetableManagement() {
                   onValueChange={(val) => setSelectedSlot({ ...selectedSlot, roomLab: val, room: val, classroom: val })}
                 >
                   <SelectTrigger className="mt-1 text-xs">
-                    <SelectValue />
+                    <SelectValue placeholder={classrooms.length === 0 ? 'No classrooms configured' : 'Select classroom'} />
                   </SelectTrigger>
                   <SelectContent>
-                    {DEFAULT_ROOMS.map(room => (
-                      <SelectItem key={room} value={room} className="text-xs">
-                        {room}
+                    {selectedSlot.roomLab && !classrooms.includes(selectedSlot.roomLab) && (
+                      <SelectItem key={selectedSlot.roomLab} value={selectedSlot.roomLab} className="text-xs">
+                        {selectedSlot.roomLab}
                       </SelectItem>
-                    ))}
+                    )}
+                    {classrooms.length === 0 ? (
+                      <SelectItem value="__no_classrooms__" disabled className="text-xs text-muted-foreground">
+                        No classrooms configured by Admin
+                      </SelectItem>
+                    ) : (
+                      classrooms.map(room => (
+                        <SelectItem key={room} value={room} className="text-xs">
+                          {room}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>

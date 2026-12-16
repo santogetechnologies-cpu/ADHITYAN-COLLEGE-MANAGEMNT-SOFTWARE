@@ -54,7 +54,7 @@ export function StudentAdmissionSection({ onStatusChange }: StudentAdmissionSect
         <Button asChild size="sm"><Link to="/admission-management">Open Admission Management</Link></Button>
       </div>
       <div className="flex gap-2">
-        <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input className="pl-8" placeholder="Name or application number" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+        <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input id="admitted-applicants-search" name="admitted-applicants-search" aria-label="Search admitted applicants" className="pl-8" placeholder="Name or application number" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         <Select value={stage} onValueChange={setStage}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All stages</SelectItem>{STAGES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
       </div>

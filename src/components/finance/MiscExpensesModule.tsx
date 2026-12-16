@@ -335,7 +335,7 @@ export function MiscExpensesModule() {
                     value={newExpense.category}
                     onValueChange={(val) => setNewExpense({ ...newExpense, category: val })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="expense-category">
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>

@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -30,6 +31,8 @@ import { Assignment, AssignmentSubmission } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
+import { departmentSubjectsService } from '@/services/departmentSubjectsService';
+import { areClassNamesEquivalent, extractSemesterNumber } from '@/lib/promotionHelpers';
 
 export function AssignmentsHomework() {
   const { user } = useAuth();
@@ -42,6 +45,8 @@ export function AssignmentsHomework() {
   const [allSubmissionsList, setAllSubmissionsList] = useState<AssignmentSubmission[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'pending' | 'submitted' | 'graded' | 'overdue' | 'all'>('pending');
+  const [selectedSubject, setSelectedSubject] = useState<string>('all');
+  const [configuredSubjects, setConfiguredSubjects] = useState<string[]>([]);
 
   // Submit / Resubmit modal state (Student)
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
@@ -64,18 +69,79 @@ export function AssignmentsHomework() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
+      const isTeacherOnly = String(user?.role || '').toLowerCase() === 'teacher';
+      const studentSem = (user as any)?.current_semester ?? (user as any)?.semester;
+      const semNum = extractSemesterNumber(user?.class_name || String(studentSem || ''), 1);
+      const semLabel = semNum ? `Semester ${semNum}` : undefined;
+
+      let classSubjectsForStudent: string[] = [];
+      let teacherAssignedClasses: string[] = [];
+      let teacherAssignedSubjects: string[] = [];
+      let teacherPairs: Array<{ className: string; subject: string }> = [];
+
+      if (!isTeacherOrAdmin) {
+        const courseTarget = user?.class_name || user?.department || '';
+        if (courseTarget) {
+          classSubjectsForStudent = await departmentSubjectsService
+            .getSubjectsForCourse(courseTarget, semLabel)
+            .catch(() => []);
+        }
+        setConfiguredSubjects(classSubjectsForStudent);
+      } else if (isTeacherOnly && user?.id) {
+        const assignInfo = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
+        teacherAssignedClasses = assignInfo.assignedClasses || [];
+        teacherAssignedSubjects = assignInfo.assignedSubjects || [];
+        teacherPairs = (assignInfo.assignedSlots || [])
+          .filter((s: any) => s.class_name && s.subject)
+          .map((s: any) => ({ className: String(s.class_name), subject: String(s.subject) }));
+        setConfiguredSubjects(teacherAssignedSubjects);
+      }
+
+      const fetchAssignmentsPromise = !isTeacherOrAdmin
+        ? (!user?.class_name && !user?.department
+            ? Promise.resolve([])
+            : db.getAssignments({
+                className: user?.class_name,
+                department: user?.department,
+                semester: studentSem,
+                studentId: user?.id,
+                allowedSubjects: classSubjectsForStudent.length > 0 ? classSubjectsForStudent : undefined,
+              }))
+        : isTeacherOnly
+          ? db.getAssignments({ teacherId: user?.id })
+          : db.getAssignments();
+
       const [assignmentList, submissionList] = await Promise.all([
-        db.getAssignments(
-          isTeacherOrAdmin
-            ? undefined
-            : { className: user?.class_name, department: user?.department, studentId: user?.id }
-        ),
-        isTeacherOrAdmin 
-          ? db.getAssignmentSubmissions() 
+        fetchAssignmentsPromise,
+        isTeacherOrAdmin
+          ? db.getAssignmentSubmissions()
           : (user?.id ? db.getAssignmentSubmissions(user.id) : Promise.resolve([]))
       ]);
 
-      setAssignments(assignmentList || []);
+      let scopedAssignments = assignmentList || [];
+      if (isTeacherOnly) {
+        scopedAssignments = scopedAssignments.filter((a) => {
+          if (!Array.isArray(a.classes) || a.classes.length === 0) return false;
+          const matchingClasses = a.classes.filter((cls) =>
+            teacherAssignedClasses.some((ac) => areClassNamesEquivalent(cls, ac))
+          );
+          if (matchingClasses.length === 0) return false;
+          const subjLow = String(a.subject || '').trim().toLowerCase();
+          if (teacherPairs.length > 0) {
+            return matchingClasses.some((cls) =>
+              teacherPairs.some(
+                (p) => areClassNamesEquivalent(p.className, cls) && p.subject.trim().toLowerCase() === subjLow
+              )
+            );
+          }
+          if (teacherAssignedSubjects.length > 0) {
+            return teacherAssignedSubjects.some((s) => s.trim().toLowerCase() === subjLow);
+          }
+          return true;
+        });
+      }
+
+      setAssignments(scopedAssignments);
       setAllSubmissionsList(submissionList || []);
 
       const subMap: Record<string, AssignmentSubmission> = {};
@@ -90,7 +156,7 @@ export function AssignmentsHomework() {
     } finally {
       setLoading(false);
     }
-  }, [user?.class_name, user?.department, user?.id, isTeacherOrAdmin]);
+  }, [user?.class_name, user?.department, (user as any)?.current_semester, (user as any)?.semester, user?.id, user?.name, user?.role, isTeacherOrAdmin]);
 
   useEffect(() => {
     loadData();
@@ -141,7 +207,21 @@ export function AssignmentsHomework() {
     };
   });
 
-  const filteredItems = categorized.filter(item => {
+  const subjectOptions = useMemo(() => {
+    const set = new Set<string>(configuredSubjects.filter(Boolean));
+    assignments.forEach((a) => {
+      if (a.subject) set.add(a.subject);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [configuredSubjects, assignments]);
+
+  const subjectCategorized = useMemo(() => {
+    if (selectedSubject === 'all') return categorized;
+    const target = selectedSubject.trim().toLowerCase();
+    return categorized.filter((item) => String(item.assignment.subject || '').trim().toLowerCase() === target);
+  }, [categorized, selectedSubject]);
+
+  const filteredItems = subjectCategorized.filter(item => {
     if (activeTab === 'all') return true;
     return item.status === activeTab;
   });
@@ -239,23 +319,17 @@ export function AssignmentsHomework() {
     }
   };
 
-  const getPriorityBadge = (priority: string) => {
-    switch (priority) {
-      case 'high':
-        return <Badge variant="destructive" className="text-[10px] font-bold">High Priority</Badge>;
-      case 'medium':
-        return <Badge variant="secondary" className="text-[10px] font-semibold bg-amber-50 text-amber-700 border-amber-200">Medium Priority</Badge>;
-      default:
-        return <Badge variant="outline" className="text-[10px] font-semibold">Standard</Badge>;
-    }
+  const getPriorityBadge = (_priority?: string) => {
+    // Only display priority when explicitly assigned by a teacher; never show automatic/default priority labels.
+    return null;
   };
 
   const counts = {
-    pending: categorized.filter(i => i.status === 'pending').length,
-    submitted: categorized.filter(i => i.status === 'submitted').length,
-    graded: categorized.filter(i => i.status === 'graded').length,
-    overdue: categorized.filter(i => i.status === 'overdue').length,
-    all: categorized.length,
+    pending: subjectCategorized.filter(i => i.status === 'pending').length,
+    submitted: subjectCategorized.filter(i => i.status === 'submitted').length,
+    graded: subjectCategorized.filter(i => i.status === 'graded').length,
+    overdue: subjectCategorized.filter(i => i.status === 'overdue').length,
+    all: subjectCategorized.length,
   };
 
   return (
@@ -297,12 +371,12 @@ export function AssignmentsHomework() {
           </Button>
         </CardHeader>
 
-        {/* 2. Status Filter Tabs */}
-        <div className="p-4 bg-slate-50/60 border-b border-slate-100">
+        {/* 2. Status & Subject Filter Bar */}
+        <div className="p-4 bg-slate-50/60 border-b border-slate-100 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <Tabs 
             value={activeTab} 
             onValueChange={(val: any) => setActiveTab(val)}
-            className="w-full"
+            className="w-full lg:flex-1"
           >
             <TabsList className="grid grid-cols-2 sm:grid-cols-5 h-10 bg-slate-200/60 p-1 rounded-xl text-xs">
               <TabsTrigger value="pending" className="text-xs font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-2xs">
@@ -322,6 +396,20 @@ export function AssignmentsHomework() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
+
+          <div className="w-full lg:w-64 shrink-0">
+            <Select value={selectedSubject} onValueChange={setSelectedSubject}>
+              <SelectTrigger id="assignments-subject-filter" aria-label="Filter by subject" className="h-10 bg-white rounded-xl text-xs">
+                <SelectValue placeholder="All Class Subjects" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All Class Subjects</SelectItem>
+                {subjectOptions.map((subj) => (
+                  <SelectItem key={subj} value={subj} className="text-xs">{subj}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {/* 3. Assignment Cards Grid */}
@@ -381,7 +469,6 @@ export function AssignmentsHomework() {
                               Pending
                             </Badge>
                           )}
-                          {getPriorityBadge(assignment.priority)}
                         </div>
                       </div>
 

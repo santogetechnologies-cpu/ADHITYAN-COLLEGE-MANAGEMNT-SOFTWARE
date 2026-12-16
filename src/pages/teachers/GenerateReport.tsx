@@ -543,7 +543,7 @@ export default function GenerateReport() {
                   <div>
                     <Label htmlFor="format">Report Format</Label>
                     <Select value={reportFormat} onValueChange={setReportFormat}>
-                      <SelectTrigger>
+                      <SelectTrigger id="format">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

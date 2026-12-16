@@ -337,7 +337,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
                       <div>
                         <Label htmlFor="messageType">Message Type</Label>
                         <Select value={messageType} onValueChange={setMessageType}>
-                          <SelectTrigger>
+                          <SelectTrigger id="messageType">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -351,7 +351,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
                       <div>
                         <Label htmlFor="priority">Priority</Label>
                         <Select value={priority} onValueChange={(val: any) => setPriority(val)}>
-                          <SelectTrigger>
+                          <SelectTrigger id="priority">
                             <SelectValue placeholder="Select priority" />
                           </SelectTrigger>
                           <SelectContent>

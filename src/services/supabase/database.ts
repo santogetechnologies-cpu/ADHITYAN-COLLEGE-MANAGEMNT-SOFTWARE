@@ -466,11 +466,27 @@ export const db = {
   // ---------------------------------------------------------------------------
   // ASSIGNMENTS & HOMEWORK
   // ---------------------------------------------------------------------------
-  async getAssignments(classFilter?: string | { className?: string; department?: string; studentId?: string }): Promise<T.Assignment[]> {
+  async getAssignments(
+    classFilter?:
+      | string
+      | {
+          className?: string;
+          department?: string;
+          semester?: string | number;
+          studentId?: string;
+          subject?: string;
+          allowedSubjects?: string[];
+          teacherId?: string;
+        }
+  ): Promise<T.Assignment[]> {
     try {
       const targetClass = typeof classFilter === 'string' ? classFilter : classFilter?.className;
       const targetDept = typeof classFilter === 'string' ? classFilter : (classFilter?.department || classFilter?.className);
+      const targetSemester = typeof classFilter === 'object' ? classFilter?.semester : undefined;
       const studentId = typeof classFilter === 'object' ? classFilter?.studentId : undefined;
+      const targetSubject = typeof classFilter === 'object' ? classFilter?.subject : undefined;
+      const allowedSubjects = typeof classFilter === 'object' ? classFilter?.allowedSubjects : undefined;
+      const teacherId = typeof classFilter === 'object' ? classFilter?.teacherId : undefined;
 
       let { data, error } = await supabase
         .from('assignments')
@@ -498,15 +514,38 @@ export const db = {
         }
       }
 
-      const list = data || [];
-      if (!targetClass && !targetDept) return list;
-      return list.filter((a: any) => {
-        if (!a.classes || a.classes.length === 0) return true;
-        return a.classes.some((c: string) => {
-          if (targetClass && c === targetClass) return true;
-          return matchesStudentClass(c, { class_name: targetClass, department: targetDept });
+      let list = data || [];
+
+      if (teacherId) {
+        list = list.filter((a: any) => a.teacher_id === teacherId);
+      }
+
+      if (targetClass || targetDept) {
+        list = list.filter((a: any) => {
+          if (!Array.isArray(a.classes) || a.classes.length === 0) return false;
+          return a.classes.some((c: string) => {
+            if (targetClass && c.trim().toLowerCase() === targetClass.trim().toLowerCase()) return true;
+            return matchesStudentClass(c, {
+              class_name: targetClass,
+              department: targetDept,
+              semester: targetSemester,
+              current_semester: targetSemester,
+            });
+          });
         });
-      });
+      }
+
+      if (targetSubject && targetSubject.trim() && targetSubject.trim().toLowerCase() !== 'all') {
+        const wanted = targetSubject.trim().toLowerCase();
+        list = list.filter((a: any) => String(a.subject || '').trim().toLowerCase() === wanted);
+      } else if (Array.isArray(allowedSubjects) && allowedSubjects.length > 0) {
+        const allowedSet = new Set(allowedSubjects.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean));
+        if (allowedSet.size > 0) {
+          list = list.filter((a: any) => allowedSet.has(String(a.subject || '').trim().toLowerCase()));
+        }
+      }
+
+      return list;
     } catch (err) {
       console.warn('getAssignments warning:', err);
       return [];
@@ -5393,6 +5432,9 @@ export const db = {
         } else if (teacherProfile?.class_name) {
           profileClasses.push(...teacherProfile.class_name.split(',').map((s: string) => s.trim()).filter(Boolean));
         }
+        if (Array.isArray(teacherProfile?.preferences?.class_teacher_of)) {
+          profileClasses.push(...teacherProfile.preferences.class_teacher_of);
+        }
       } catch (pe) {
         console.warn('Teacher profile class lookup notice:', pe);
       }
@@ -5517,6 +5559,42 @@ export const db = {
     } catch (err) {
       console.warn('getTeacherAssignedClassRosters error:', err);
       return [];
+    }
+  },
+
+  async getSemesterClassTeacher(
+    department?: string,
+    className?: string,
+    currentSemester?: number
+  ): Promise<string | null> {
+    try {
+      const semNum = currentSemester && Number(currentSemester) > 0
+        ? Number(currentSemester)
+        : (extractSemesterNumber(className, 1) || 1);
+      const targetSem = `semester ${semNum}`;
+      const targetCourseKey = normalizeAcademicCourseKey(className || department || '');
+
+      const { data: secs, error } = await supabase
+        .from('sections')
+        .select('name, assigned_teacher_name, departments(name)')
+        .not('assigned_teacher_name', 'is', null);
+      if (error || !secs) return null;
+
+      for (const sec of secs as any[]) {
+        const secSem = String(sec.name || '').trim().toLowerCase();
+        if (secSem !== targetSem) continue;
+        const deptName = String(sec.departments?.name || '').trim();
+        const deptKey = normalizeAcademicCourseKey(deptName);
+        if (
+          (targetCourseKey && deptKey && targetCourseKey === deptKey) ||
+          (department && deptName.toLowerCase() === department.trim().toLowerCase())
+        ) {
+          return sec.assigned_teacher_name || null;
+        }
+      }
+      return null;
+    } catch {
+      return null;
     }
   },
 

@@ -169,7 +169,7 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
                   })
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="class">
                   <SelectValue placeholder={loadingOptions ? 'Loading classes...' : 'Select class'} />
                 </SelectTrigger>
                 <SelectContent>
@@ -198,7 +198,7 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
                   });
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger id="studentId">
                   <SelectValue
                     placeholder={
                       !incidentData.class
@@ -236,7 +236,7 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
             <div className="space-y-2">
               <Label htmlFor="severity">Severity *</Label>
               <Select value={incidentData.severity} onValueChange={(value) => setIncidentData({ ...incidentData, severity: value })}>
-                <SelectTrigger>
+                <SelectTrigger id="severity">
                   <SelectValue placeholder="Select severity" />
                 </SelectTrigger>
                 <SelectContent>
@@ -251,7 +251,7 @@ export const ReportIncidentDialog = ({ onIncidentReported }: ReportIncidentDialo
           <div className="space-y-2">
             <Label htmlFor="incident">Incident Type *</Label>
             <Select value={incidentData.incident} onValueChange={(value) => setIncidentData({ ...incidentData, incident: value })}>
-              <SelectTrigger>
+              <SelectTrigger id="incident">
                 <SelectValue placeholder="Select incident type" />
               </SelectTrigger>
               <SelectContent>

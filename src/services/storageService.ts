@@ -105,17 +105,62 @@ export const storageService = {
 
       if (error) throw error;
 
-      const { data: publicData } = supabase.storage
+      if (bucket === 'avatars') {
+        const { data: publicData } = supabase.storage
+          .from(bucket)
+          .getPublicUrl(data.path);
+
+        return {
+          path: data.path,
+          publicUrl: publicData.publicUrl,
+        };
+      }
+
+      // Private buckets (attachments, documents) require signed URLs to avoid HTTP 400 on /object/public/
+      const { data: signedData, error: signedErr } = await supabase.storage
         .from(bucket)
-        .getPublicUrl(data.path);
+        .createSignedUrl(data.path, 60 * 60 * 24 * 7);
+
+      if (signedErr || !signedData?.signedUrl) {
+        const { data: publicData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+        return {
+          path: data.path,
+          publicUrl: publicData.publicUrl,
+        };
+      }
 
       return {
         path: data.path,
-        publicUrl: publicData.publicUrl,
+        publicUrl: signedData.signedUrl,
+        signedUrl: signedData.signedUrl,
       };
     } catch (error) {
       throw handleSupabaseError(error, `Failed to upload file to ${bucket}`);
     }
+  },
+
+  async resolveAttachmentUrl(rawUrl: string): Promise<string> {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return clean;
+    try {
+      const publicMatch = clean.match(/\/storage\/v1\/object\/(?:public|sign)\/(attachments|documents|admission-documents|naac-evidence|staff_documents|student_documents)\/([^?]+)/i);
+      if (publicMatch) {
+        const bucket = publicMatch[1];
+        const objPath = decodeURIComponent(publicMatch[2]);
+        const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, 3600);
+        if (!error && data?.signedUrl) return data.signedUrl;
+      }
+      if (!/^https?:\/\//i.test(clean) && /^(attachments|documents)\//i.test(clean)) {
+        const slashIdx = clean.indexOf('/');
+        const bucket = clean.slice(0, slashIdx);
+        const objPath = clean.slice(slashIdx + 1);
+        const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, 3600);
+        if (!error && data?.signedUrl) return data.signedUrl;
+      }
+    } catch {
+      // fallback to original URL
+    }
+    return clean;
   },
 
   async getSignedUrl(bucket: StorageBucket, path: string, expiresIn = 3600): Promise<string> {

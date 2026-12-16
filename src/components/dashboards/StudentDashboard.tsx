@@ -108,6 +108,7 @@ export function StudentDashboard() {
   const [pendingFees, setPendingFees] = useState<number>(0);
   const [recentAnnouncements, setRecentAnnouncements] = useState<Array<{ id: string; title: string; message: string; time: string }>>([]);
   const [subjectScores, setSubjectScores] = useState<Array<{ subject: string; score: number; height: string }>>([]);
+  const [classTeacherName, setClassTeacherName] = useState<string | null>(null);
   const [busInfo, setBusInfo] = useState<{ busNumber: string; driverName: string; routeName: string; status: string }>({
     busNumber: 'Not Assigned',
     driverName: '—',
@@ -133,17 +134,19 @@ export function StudentDashboard() {
   const loadDashboardData = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const [results, attendance, assignments, submissions, schedules, checkins, feesList, notifications, transportRes] = await Promise.all([
+      const [results, attendance, assignments, submissions, schedules, checkins, feesList, notifications, transportRes, semClassTeacher] = await Promise.all([
         db.getExamResults(user.id),
         db.getStudentAttendance(user.id),
-        db.getAssignments({ className: user.class_name, department: user.department, studentId: user.id }),
+        db.getAssignments({ className: user.class_name, department: user.department, semester: (user as any).current_semester, studentId: user.id }),
         db.getAssignmentSubmissions(user.id),
         db.getExamSchedules(),
         db.getTodayWellnessCheckin(user.id),
         db.getStudentFees(user.id),
         db.getNotifications(user.id),
         db.getStudentTransportAssignment(user.id),
+        db.getSemesterClassTeacher(user.department, user.class_name, (user as any).current_semester),
       ]);
+      setClassTeacherName(semClassTeacher);
 
       if (transportRes && transportRes.vehicle) {
         setBusInfo({
@@ -279,6 +282,7 @@ export function StudentDashboard() {
   useRealtimeSubscription({ table: 'wellness_checkins', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'student_fees', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'notifications', onChange: loadDashboardData });
+  useRealtimeSubscription({ table: 'sections', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'app_settings', onChange: loadDashboardData });
 
   useEffect(() => {
@@ -438,6 +442,7 @@ export function StudentDashboard() {
               studentRoll={studentRoll}
               studentDepartment={studentDepartment}
               studentClass={studentClass}
+              classTeacherName={classTeacherName}
               avatarUrl={avatarUrl}
               overallGrade={overallGrade}
               attendanceRate={attendanceRate}

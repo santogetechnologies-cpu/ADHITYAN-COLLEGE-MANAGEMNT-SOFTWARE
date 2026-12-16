@@ -255,6 +255,9 @@ export function StudentBulkImportTab({ onSuccess }: StudentBulkImportTabProps) {
               <div className="relative w-48">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="student-import-filter"
+                  name="student-import-filter"
+                  aria-label="Filter student import rows"
                   placeholder="Filter rows..."
                   value={searchPreview}
                   onChange={e => setSearchPreview(e.target.value)}

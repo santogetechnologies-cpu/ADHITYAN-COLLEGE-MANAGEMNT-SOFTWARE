@@ -76,72 +76,91 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
     let isDisposed = false;
     let changeTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let subscribeTimer: ReturnType<typeof setTimeout> | null = null;
     let lastReconnectRun = 0;
     const channelName = `realtime-${table}-${filter ? filter.replace(/[^a-zA-Z0-9]/g, '_') : 'all'}-${Math.random().toString(36).substring(2, 7)}`;
 
-    const channel = supabase.channel(channelName);
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    channel
-      .on(
-        'postgres_changes',
-        {
-          event,
-          schema,
-          table,
-          filter,
-        },
-        (payload: RealtimePostgresChangesPayload<T>) => {
-          if (onChangeRef.current) {
-            if (changeTimer) clearTimeout(changeTimer);
-            const cb = onChangeRef.current;
-            changeTimer = setTimeout(() => {
-              cb(payload);
-            }, 150);
-          }
-          if (payload.eventType === 'INSERT' && onInsertRef.current) {
-            onInsertRef.current(payload);
-          } else if (payload.eventType === 'UPDATE' && onUpdateRef.current) {
-            onUpdateRef.current(payload);
-          } else if (payload.eventType === 'DELETE' && onDeleteRef.current) {
-            onDeleteRef.current(payload);
-          }
+    // Defer subscription slightly so React StrictMode double-mount cleanup cancels before WebSocket handshake (prevents 1006)
+    subscribeTimer = setTimeout(() => {
+      void getFreshAccessToken().then((token) => {
+        if (isDisposed || !token) return;
+        try {
+          supabase.realtime.setAuth(token);
+        } catch {
+          // ignore if realtime client setAuth is unavailable
         }
-      )
-      .subscribe((status, err) => {
-        if (err) {
-          const msg = String((err as any)?.message || err);
-          if (msg.includes('InvalidJWTToken') || msg.includes('Token has expired')) {
-            void getFreshAccessToken().then((fresh) => {
-              if (!fresh && !isDisposed) {
-                void supabase.removeChannel(channel);
+
+        channel = supabase.channel(channelName);
+        channel
+          .on(
+            'postgres_changes',
+            {
+              event,
+              schema,
+              table,
+              filter,
+            },
+            (payload: RealtimePostgresChangesPayload<T>) => {
+              if (onChangeRef.current) {
+                if (changeTimer) clearTimeout(changeTimer);
+                const cb = onChangeRef.current;
+                changeTimer = setTimeout(() => {
+                  cb(payload);
+                }, 150);
               }
-            });
-            return;
-          }
-          console.warn(`[Realtime ${table}] subscription error:`, err);
-        }
-        if (status === 'SUBSCRIBED') {
-          if (hasInitiallySubscribed && onReconnectRef.current) {
-            const now = Date.now();
-            if (now - lastReconnectRun < 5_000) return;
-            if (reconnectTimer) clearTimeout(reconnectTimer);
-            const cb = onReconnectRef.current;
-            reconnectTimer = setTimeout(() => {
-              lastReconnectRun = Date.now();
-              void getFreshAccessToken().then((token) => {
-                if (token && !isDisposed) cb();
-              });
-            }, 300);
-          }
-          hasInitiallySubscribed = true;
-        }
+              if (payload.eventType === 'INSERT' && onInsertRef.current) {
+                onInsertRef.current(payload);
+              } else if (payload.eventType === 'UPDATE' && onUpdateRef.current) {
+                onUpdateRef.current(payload);
+              } else if (payload.eventType === 'DELETE' && onDeleteRef.current) {
+                onDeleteRef.current(payload);
+              }
+            }
+          )
+          .subscribe((status, err) => {
+            if (err) {
+              const msg = String((err as any)?.message || err);
+              if (msg.includes('InvalidJWTToken') || msg.includes('Token has expired')) {
+                void getFreshAccessToken().then((fresh) => {
+                  if (!fresh && !isDisposed && channel) {
+                    void supabase.removeChannel(channel);
+                  }
+                });
+                return;
+              }
+              if (import.meta.env.DEV) {
+                console.warn(`[Realtime ${table}] subscription notice:`, msg);
+              }
+            }
+            if (status === 'SUBSCRIBED') {
+              if (hasInitiallySubscribed && onReconnectRef.current) {
+                const now = Date.now();
+                if (now - lastReconnectRun < 5_000) return;
+                if (reconnectTimer) clearTimeout(reconnectTimer);
+                const cb = onReconnectRef.current;
+                reconnectTimer = setTimeout(() => {
+                  lastReconnectRun = Date.now();
+                  void getFreshAccessToken().then((fresh) => {
+                    if (fresh && !isDisposed) cb();
+                  });
+                }, 300);
+              }
+              hasInitiallySubscribed = true;
+            }
+          });
       });
+    }, 50);
 
     return () => {
       isDisposed = true;
+      if (subscribeTimer) clearTimeout(subscribeTimer);
       if (changeTimer) clearTimeout(changeTimer);
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      supabase.removeChannel(channel);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [table, schema, filter, event, enabled]);
 }

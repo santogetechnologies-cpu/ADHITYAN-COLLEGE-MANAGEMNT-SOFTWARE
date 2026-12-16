@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { BookOpen, Plus, X, Loader2, Calendar, Trash2, Search, ShieldCheck } from 'lucide-react';
+import { BookOpen, Plus, X, Loader2, Calendar, Trash2, Search, ShieldCheck, History, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
@@ -84,6 +84,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
   const [currentTopic, setCurrentTopic] = useState('');
   const [currentImportant, setCurrentImportant] = useState('');
   const [currentPyq, setCurrentPyq] = useState('');
+  const [showFullHistory, setShowFullHistory] = useState(false);
 
   const selectedDeptObj = useMemo(
     () => departments.find((d) => d.name === adminDepartment) || null,
@@ -432,7 +433,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
       toast({
         title: 'Missing Fields',
         description: isAdminRole
-          ? 'Please select Department, Course/Class, Year, Semester, and Subject.'
+          ? 'Please select Department, Year, Semester, and Subject.'
           : 'Please select both a subject and class.',
         variant: 'destructive',
       });
@@ -514,25 +515,49 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
     <div className="space-y-6 max-w-4xl mx-auto">
       <Card className="shadow-xs border border-slate-200">
         <CardHeader>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-2">
               <BookOpen className="w-5 h-5 text-blue-600" />
-              <CardTitle>Daily Teaching Update</CardTitle>
+              <CardTitle>{showFullHistory ? 'Daily Teaching Updates History' : 'Daily Teaching Update'}</CardTitle>
             </div>
-            {isAdminRole && (
-              <Badge variant="outline" className="gap-1 text-xs">
-                <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-                Admin Broadcast Mode
-              </Badge>
-            )}
+            <div className="flex items-center gap-2">
+              {isAdminRole && (
+                <Badge variant="outline" className="gap-1 text-xs">
+                  <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+                  Admin Broadcast Mode
+                </Badge>
+              )}
+              <Button
+                type="button"
+                variant={showFullHistory ? 'outline' : 'secondary'}
+                size="sm"
+                onClick={() => setShowFullHistory((prev) => !prev)}
+                className="h-8 text-xs gap-1.5"
+              >
+                {showFullHistory ? (
+                  <>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Back to Form
+                  </>
+                ) : (
+                  <>
+                    <History className="w-3.5 h-3.5" />
+                    History
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
           <CardDescription>
-            {isAdminRole
-              ? 'Select Department, Course/Class, Year, Semester, and Subject to publish updates to relevant teachers and students in real time.'
+            {showFullHistory
+              ? 'Complete searchable archive of published daily teaching updates.'
+              : isAdminRole
+              ? 'Select Department, Year, Semester, and Subject to publish updates to relevant teachers and students in real time.'
               : 'Record curriculum topics taught today for your assigned classes and subjects — synced in real time with students.'}
           </CardDescription>
         </CardHeader>
 
+        {!showFullHistory && (
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             {isAdminRole ? (
@@ -549,9 +574,9 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Department</Label>
+                  <Label htmlFor="admin-dept">Department</Label>
                   <Select value={adminDepartment} onValueChange={setAdminDepartment}>
-                    <SelectTrigger>
+                    <SelectTrigger id="admin-dept">
                       <SelectValue placeholder="Select department" />
                     </SelectTrigger>
                     <SelectContent>
@@ -571,9 +596,9 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Year</Label>
+                  <Label htmlFor="admin-year">Year</Label>
                   <Select value={String(adminYear)} onValueChange={(v) => setAdminYear(Number(v))}>
-                    <SelectTrigger>
+                    <SelectTrigger id="admin-year">
                       <SelectValue placeholder="Select year" />
                     </SelectTrigger>
                     <SelectContent>
@@ -587,9 +612,9 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Semester</Label>
+                  <Label htmlFor="admin-semester">Semester</Label>
                   <Select value={adminSemester} onValueChange={setAdminSemester}>
-                    <SelectTrigger>
+                    <SelectTrigger id="admin-semester">
                       <SelectValue placeholder="Select semester" />
                     </SelectTrigger>
                     <SelectContent>
@@ -603,37 +628,9 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Course / Class</Label>
-                  <Select
-                    value={adminCourseClass}
-                    onValueChange={(v) => {
-                      setAdminCourseClass(v);
-                      setUpdate((prev) => ({ ...prev, class: v }));
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select course / class" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {adminCourseClassOptions.length === 0 ? (
-                        <SelectItem value="none" disabled>
-                          Select department first
-                        </SelectItem>
-                      ) : (
-                        adminCourseClassOptions.map((cls) => (
-                          <SelectItem key={cls} value={cls}>
-                            {cls}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Subject</Label>
+                  <Label htmlFor="admin-subject">Subject</Label>
                   <Select value={update.subject} onValueChange={(value) => setUpdate((prev) => ({ ...prev, subject: value }))}>
-                    <SelectTrigger>
+                    <SelectTrigger id="admin-subject">
                       <SelectValue placeholder="Select subject" />
                     </SelectTrigger>
                     <SelectContent>
@@ -850,6 +847,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
             </Button>
           </form>
         </CardContent>
+        )}
       </Card>
 
       {/* Feed of Published Teaching Updates */}
@@ -857,7 +855,9 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-lg">Recent Published Updates</CardTitle>
+              <CardTitle className="text-lg">
+                {showFullHistory ? 'All Published Teaching Updates' : 'Recent Published Updates'}
+              </CardTitle>
               <CardDescription>
                 {isAdminRole
                   ? 'All published updates across departments, synced in real time.'
@@ -869,6 +869,9 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
           <div className="relative mt-2">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
+              id="daily-update-history-search"
+              name="daily-update-history-search"
+              aria-label="Search teaching update history"
               value={feedSearch}
               onChange={(e) => setFeedSearch(e.target.value)}
               placeholder="Filter updates by subject, class, teacher, or topic..."
@@ -887,7 +890,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
             </p>
           ) : (
             <div className="space-y-4">
-              {visibleUpdates.slice(0, 15).map((u) => {
+              {(showFullHistory ? visibleUpdates : visibleUpdates.slice(0, 15)).map((u) => {
                 const isOwnUpdate = Boolean(user?.id && u.teacher_id === user.id);
                 return (
                   <div key={u.id} className="p-4 border rounded-lg space-y-2 bg-card">

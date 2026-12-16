@@ -41,6 +41,7 @@ export interface DashboardViewProps {
   studentRoll: string;
   studentDepartment: string;
   studentClass: string;
+  classTeacherName?: string | null;
   avatarUrl?: string | null;
   overallGrade: number | null;
   attendanceRate: number | null;
@@ -97,6 +98,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
   studentRoll,
   studentDepartment,
   studentClass,
+  classTeacherName,
   avatarUrl,
   overallGrade,
   attendanceRate,
@@ -236,6 +238,12 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                 <span className="text-slate-600 font-medium">Course:</span>
                 <span className="font-bold text-slate-900">{studentClass || 'Current Batch'}</span>
               </div>
+              {classTeacherName && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[12px] sm:text-[12.5px] font-semibold text-emerald-900">
+                  <span className="text-emerald-700 font-medium">Class Teacher:</span>
+                  <span className="font-bold">{classTeacherName}</span>
+                </div>
+              )}
             </div>
           </div>
 

@@ -401,7 +401,7 @@ export function EventsManagement() {
                 <div>
                   <Label htmlFor="category">Category</Label>
                   <Select value={formData.category} onValueChange={(value: Event['category']) => setFormData({...formData, category: value})}>
-                    <SelectTrigger>
+                    <SelectTrigger id="category">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -418,7 +418,7 @@ export function EventsManagement() {
                 <div>
                   <Label htmlFor="priority">Priority</Label>
                   <Select value={formData.priority} onValueChange={(value: Event['priority']) => setFormData({...formData, priority: value})}>
-                    <SelectTrigger>
+                    <SelectTrigger id="priority">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -432,7 +432,7 @@ export function EventsManagement() {
                 <div>
                   <Label htmlFor="targetAudience">Target Audience</Label>
                   <Select value={formData.targetAudience} onValueChange={(value: Event['targetAudience']) => setFormData({...formData, targetAudience: value})}>
-                    <SelectTrigger>
+                    <SelectTrigger id="targetAudience">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

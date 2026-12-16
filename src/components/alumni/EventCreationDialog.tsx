@@ -306,7 +306,7 @@ export const EventCreationDialog = ({
                   <div className="space-y-2">
                     <Label htmlFor="eventType">Event Type</Label>
                     <Select value={eventData.eventType} onValueChange={(value) => setEventData({...eventData, eventType: value})}>
-                      <SelectTrigger>
+                      <SelectTrigger id="eventType">
                         <SelectValue placeholder="Select event type" />
                       </SelectTrigger>
                       <SelectContent>
@@ -322,7 +322,7 @@ export const EventCreationDialog = ({
                   <div className="space-y-2">
                     <Label htmlFor="category">Category</Label>
                     <Select value={eventData.category} onValueChange={(value) => setEventData({...eventData, category: value})}>
-                      <SelectTrigger>
+                      <SelectTrigger id="category">
                         <SelectValue placeholder="Select category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -908,7 +908,7 @@ export const EventCreationDialog = ({
                     <div className="space-y-2">
                       <Label htmlFor="cateringType">Catering Type</Label>
                       <Select value={eventData.cateringType} onValueChange={(value) => setEventData({...eventData, cateringType: value})}>
-                        <SelectTrigger>
+                        <SelectTrigger id="cateringType">
                           <SelectValue placeholder="Select catering type" />
                         </SelectTrigger>
                         <SelectContent>

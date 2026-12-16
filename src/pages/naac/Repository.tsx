@@ -280,7 +280,7 @@ export default function Repository() {
                   value={uploadForm.criterionNumber.toString()}
                   onValueChange={(value) => setUploadForm(prev => ({ ...prev, criterionNumber: parseInt(value) }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="criterion">
                     <SelectValue placeholder="Select criterion" />
                   </SelectTrigger>
                   <SelectContent>
@@ -299,7 +299,7 @@ export default function Repository() {
                   value={uploadForm.metricCode}
                   onValueChange={(value) => setUploadForm(prev => ({ ...prev, metricCode: value }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="metric">
                     <SelectValue placeholder="Select metric code" />
                   </SelectTrigger>
                   <SelectContent>
@@ -318,7 +318,7 @@ export default function Repository() {
                   value={uploadForm.evidenceType}
                   onValueChange={(value) => setUploadForm(prev => ({ ...prev, evidenceType: value }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="evidence-type">
                     <SelectValue placeholder="Select evidence type" />
                   </SelectTrigger>
                   <SelectContent>

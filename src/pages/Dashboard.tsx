@@ -1,4 +1,5 @@
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, Suspense } from 'react';
+import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { PageLoader } from '@/components/PageLoader';
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -8,20 +9,20 @@ import { Button } from '@/components/ui/button';
 import { AlertTriangle, LogOut, ArrowLeft } from 'lucide-react';
 import { ROLE_CONFIGS } from '@/config/roles';
 
-const StudentDashboard = lazy(() => import('@/components/dashboards/StudentDashboard').then(m => ({ default: m.StudentDashboard })));
-const ParentDashboard = lazy(() => import('@/components/dashboards/ParentDashboard').then(m => ({ default: m.ParentDashboard })));
-const TeacherDashboard = lazy(() => import('@/components/dashboards/TeacherDashboard').then(m => ({ default: m.TeacherDashboard })));
-const AdminDashboard = lazy(() => import('@/components/dashboards/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const PrincipalDashboard = lazy(() => import('@/components/dashboards/PrincipalDashboard'));
-const ReceptionistDashboard = lazy(() => import('@/components/dashboards/ReceptionistDashboard'));
-const StoreManagerDashboard = lazy(() => import('@/components/dashboards/StoreManagerDashboard'));
-const FinanceManagerDashboard = lazy(() => import('@/components/dashboards/FinanceManagerDashboard'));
-const TransportDriverDashboard = lazy(() => import('@/components/dashboards/TransportDriverDashboard'));
-const HRManagerDashboard = lazy(() => import('@/components/dashboards/HRManagerDashboard'));
-const LibrarianDashboard = lazy(() => import('@/components/dashboards/LibrarianDashboard'));
-const HostelWardenDashboard = lazy(() => import('@/components/dashboards/HostelWardenDashboard'));
-const PlacementOfficerDashboard = lazy(() => import('@/components/dashboards/PlacementOfficerDashboard'));
-const DynamicRoleDashboard = lazy(() => import('@/components/dashboards/DynamicRoleDashboard').then(m => ({ default: m.DynamicRoleDashboard })));
+const StudentDashboard = lazyWithRetry(() => import('@/components/dashboards/StudentDashboard').then(m => ({ default: m.StudentDashboard })));
+const ParentDashboard = lazyWithRetry(() => import('@/components/dashboards/ParentDashboard').then(m => ({ default: m.ParentDashboard })));
+const TeacherDashboard = lazyWithRetry(() => import('@/components/dashboards/TeacherDashboard').then(m => ({ default: m.TeacherDashboard })));
+const AdminDashboard = lazyWithRetry(() => import('@/components/dashboards/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const PrincipalDashboard = lazyWithRetry(() => import('@/components/dashboards/PrincipalDashboard'));
+const ReceptionistDashboard = lazyWithRetry(() => import('@/components/dashboards/ReceptionistDashboard'));
+const StoreManagerDashboard = lazyWithRetry(() => import('@/components/dashboards/StoreManagerDashboard'));
+const FinanceManagerDashboard = lazyWithRetry(() => import('@/components/dashboards/FinanceManagerDashboard'));
+const TransportDriverDashboard = lazyWithRetry(() => import('@/components/dashboards/TransportDriverDashboard'));
+const HRManagerDashboard = lazyWithRetry(() => import('@/components/dashboards/HRManagerDashboard'));
+const LibrarianDashboard = lazyWithRetry(() => import('@/components/dashboards/LibrarianDashboard'));
+const HostelWardenDashboard = lazyWithRetry(() => import('@/components/dashboards/HostelWardenDashboard'));
+const PlacementOfficerDashboard = lazyWithRetry(() => import('@/components/dashboards/PlacementOfficerDashboard'));
+const DynamicRoleDashboard = lazyWithRetry(() => import('@/components/dashboards/DynamicRoleDashboard').then(m => ({ default: m.DynamicRoleDashboard })));
 
 function RoleErrorDashboard({ role, onLogout }: { role: string; onLogout: () => void }) {
   const navigate = useNavigate();

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/hooks/queries/queryKeys';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +47,7 @@ type EditDepartmentFormData = z.infer<typeof editDepartmentSchema>;
 
 export default function DepartmentManagement() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [durationFilter, setDurationFilter] = useState<string>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -73,6 +76,7 @@ export default function DepartmentManagement() {
   } = useDepartments(searchTerm);
 
   const { data: teachers = [] } = useTeachers();
+  const activeTeachers = teachers.filter((t) => (t.status || 'active') === 'active');
   const { contacts: instContacts } = useInstitutionContacts();
 
   // TanStack Mutations with standardized toast feedback
@@ -180,41 +184,84 @@ export default function DepartmentManagement() {
     return current && sems.includes(current) ? current : sems[0];
   };
 
-  // Semester-wise Class Teacher assignment handler
+  // Semester-wise Class Teacher assignment handler (isolated per course + semester)
   const assignCourseClassTeacher = async (
-    dept: { id: string; name: string; sections: Array<{ id: string; name: string; assignedTeacher?: string }> },
+    dept: {
+      id: string;
+      name: string;
+      sections: Array<{ id: string; name: string; assignedTeacher?: string; assignedTeacherId?: string }>;
+    },
     semesterName: string,
-    teacherName: string
+    selectedTeacherId: string
   ) => {
-    setAssigningTeacherKey(`${dept.id}:${semesterName}`);
-    try {
-      const matchedTeacher = teachers.find((t) => t.name === teacherName);
-      const existingSection = dept.sections.find((s) => s.name === semesterName);
+    const cleanSem = semesterName.trim();
+    const isUnassign = !selectedTeacherId || selectedTeacherId === '__unassign__';
+    const matchedTeacher = isUnassign
+      ? undefined
+      : activeTeachers.find((t) => t.id === selectedTeacherId || t.name === selectedTeacherId);
 
-      if (existingSection) {
+    if (!isUnassign && !matchedTeacher) {
+      toast({
+        title: 'Teacher Not Eligible',
+        description: 'Only active faculty members can be assigned as a semester Class Teacher.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const existingSection = dept.sections.find(
+      (s) => s.name.trim().toLowerCase() === cleanSem.toLowerCase()
+    );
+    const currentAssignedId =
+      existingSection?.assignedTeacherId ||
+      activeTeachers.find((t) => t.name === existingSection?.assignedTeacher)?.id ||
+      '';
+
+    // Prevent redundant/duplicate assignment updates for the same semester
+    if ((isUnassign && !existingSection?.assignedTeacher) || (!isUnassign && matchedTeacher && currentAssignedId === matchedTeacher.id)) {
+      return;
+    }
+
+    setAssigningTeacherKey(`${dept.id}:${cleanSem}`);
+    try {
+      const nextTeacherName = matchedTeacher ? matchedTeacher.name : null;
+      const nextTeacherId = matchedTeacher ? matchedTeacher.id : null;
+
+      // Check existing section row directly in DB to prevent duplicate rows per semester
+      const { data: dbSections } = await supabase
+        .from('sections')
+        .select('id, name')
+        .eq('department_id', dept.id);
+
+      const matchingDbSections = (dbSections || []).filter(
+        (s: any) => String(s.name || '').trim().toLowerCase() === cleanSem.toLowerCase()
+      );
+      const targetSectionId = existingSection?.id || matchingDbSections[0]?.id;
+
+      if (targetSectionId) {
         const { error: assignError } = await supabase
           .from('sections')
           .update({
-            assigned_teacher_name: teacherName,
-            assigned_teacher_id: matchedTeacher?.id || null,
+            assigned_teacher_name: nextTeacherName,
+            assigned_teacher_id: nextTeacherId,
           })
-          .eq('id', existingSection.id);
+          .eq('id', targetSectionId);
         if (assignError) throw assignError;
-      } else {
+      } else if (matchedTeacher) {
         const { error: insertError } = await supabase
           .from('sections')
           .insert({
             department_id: dept.id,
-            name: semesterName,
-            assigned_teacher_name: teacherName,
-            assigned_teacher_id: matchedTeacher?.id || null,
+            name: cleanSem,
+            assigned_teacher_name: nextTeacherName,
+            assigned_teacher_id: nextTeacherId,
             capacity: 60,
           });
         if (insertError) throw insertError;
       }
 
       // Update class_teacher_of ONLY for this specific course + semester
-      const targetLabel = `${dept.name} (${semesterName})`;
+      const targetLabel = `${dept.name} (${cleanSem})`;
       const targetLow = targetLabel.trim().toLowerCase();
 
       await Promise.all(
@@ -248,11 +295,18 @@ export default function DepartmentManagement() {
         })
       );
 
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.departments.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.teachers.all }),
+      ]);
+      await refetch();
+
       toast({
-        title: 'Course Class Teacher Assigned',
-        description: `${teacherName} designated as the Class Teacher for ${dept.name} (all semesters).`,
+        title: matchedTeacher ? 'Semester Class Teacher Assigned' : 'Semester Class Teacher Cleared',
+        description: matchedTeacher
+          ? `${matchedTeacher.name} assigned as Class Teacher for ${dept.name} (${cleanSem}).`
+          : `Class Teacher assignment cleared for ${dept.name} (${cleanSem}).`,
       });
-      refetch();
     } catch (err: any) {
       toast({
         title: 'Assignment Failed',
@@ -648,24 +702,32 @@ export default function DepartmentManagement() {
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="text-[11px] font-medium text-muted-foreground">
+                      <Label htmlFor={`toolbar-teacher-${department.id}`} className="text-[11px] font-medium text-muted-foreground">
                         3. Class Teacher ({selectedSemester})
                       </Label>
                       <Select
                         disabled={assigningTeacherKey === `${department.id}:${selectedSemester}`}
-                        value={
-                          department.sections.find((s) => s.name === selectedSemester)?.assignedTeacher || ''
-                        }
-                        onValueChange={(teacherName) =>
-                          assignCourseClassTeacher(department, selectedSemester, teacherName)
+                        value={(() => {
+                          const sec = department.sections.find(
+                            (s) => s.name.trim().toLowerCase() === selectedSemester.toLowerCase()
+                          );
+                          return (
+                            sec?.assignedTeacherId ||
+                            activeTeachers.find((t) => t.name === sec?.assignedTeacher)?.id ||
+                            ''
+                          );
+                        })()}
+                        onValueChange={(teacherId) =>
+                          assignCourseClassTeacher(department, selectedSemester, teacherId)
                         }
                       >
-                        <SelectTrigger className="h-8 text-xs bg-background">
+                        <SelectTrigger id={`toolbar-teacher-${department.id}`} className="h-8 text-xs bg-background">
                           <SelectValue placeholder={`Assign ${selectedSemester} Class Teacher...`} />
                         </SelectTrigger>
                         <SelectContent>
-                          {teachers.map((teacher) => (
-                            <SelectItem key={teacher.id} value={teacher.name}>
+                          <SelectItem value="__unassign__">Unassigned</SelectItem>
+                          {activeTeachers.map((teacher) => (
+                            <SelectItem key={teacher.id} value={teacher.id}>
                               {formatEmployeeLabel(resolveEmployeeId(teacher), teacher.name)}
                             </SelectItem>
                           ))}
@@ -726,14 +788,16 @@ export default function DepartmentManagement() {
                               const sec = department.sections.find(
                                 (s) => s.name.trim().toLowerCase() === semLabel.toLowerCase()
                               );
-                              const courseClassTeacherName =
-                                department.sections.find((s) => Boolean(s.assignedTeacher))?.assignedTeacher ||
-                                sec?.assignedTeacher;
+                              const semClassTeacherName = sec?.assignedTeacher;
                               const semSubjs = semesterSubjects[department.id]?.[semLabel] || [];
                               const isSelected = selectedSemester === semLabel;
-                              const matchedTeacher = courseClassTeacherName
-                                ? teachers.find((t) => t.name === courseClassTeacherName)
+                              const matchedTeacher = sec?.assignedTeacherId
+                                ? activeTeachers.find((t) => t.id === sec.assignedTeacherId)
+                                : semClassTeacherName
+                                ? activeTeachers.find((t) => t.name === semClassTeacherName)
                                 : undefined;
+                              const semTeacherValue = matchedTeacher?.id || sec?.assignedTeacherId || '';
+                              const semSelectId = `sem-teacher-${department.id}-${semLabel.replace(/\s+/g, '-').toLowerCase()}`;
 
                               return (
                                 <div
@@ -750,25 +814,55 @@ export default function DepartmentManagement() {
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="font-semibold text-xs">{semLabel}</span>
-                                    <Badge variant="secondary" className="text-[10px]">
-                                      {sec ? `${sec.currentStudents}/${sec.capacity}` : '0/60'} Students
-                                    </Badge>
+                                    {(() => {
+                                      const semCount = department.semesterCounts?.[semLabel] ?? sec?.currentStudents ?? 0;
+                                      return (
+                                        <Badge variant="secondary" className="text-[10px]">
+                                          {semCount} {semCount === 1 ? 'Student' : 'Students'}
+                                        </Badge>
+                                      );
+                                    })()}
                                   </div>
 
-                                  <div className="text-[11px]">
-                                    {courseClassTeacherName ? (
-                                      <Badge
-                                        variant="outline"
-                                        className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 max-w-full truncate"
+                                  <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                                    <div className="text-[11px]">
+                                      {semClassTeacherName ? (
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 max-w-full truncate"
+                                        >
+                                          Class Teacher:{' '}
+                                          {matchedTeacher
+                                            ? formatEmployeeLabel(resolveEmployeeId(matchedTeacher), matchedTeacher.name)
+                                            : semClassTeacherName}
+                                        </Badge>
+                                      ) : (
+                                        <span className="text-muted-foreground italic">No Class Teacher assigned</span>
+                                      )}
+                                    </div>
+                                    <Select
+                                      disabled={assigningTeacherKey === `${department.id}:${semLabel}`}
+                                      value={semTeacherValue}
+                                      onValueChange={(teacherId) =>
+                                        assignCourseClassTeacher(department, semLabel, teacherId)
+                                      }
+                                    >
+                                      <SelectTrigger
+                                        id={semSelectId}
+                                        aria-label={`Assign Class Teacher for ${department.name} ${semLabel}`}
+                                        className="h-7 text-[11px] bg-background"
                                       >
-                                        Class Teacher:{' '}
-                                        {matchedTeacher
-                                          ? formatEmployeeLabel(resolveEmployeeId(matchedTeacher), matchedTeacher.name)
-                                          : courseClassTeacherName}
-                                      </Badge>
-                                    ) : (
-                                      <span className="text-muted-foreground italic">No Class Teacher assigned</span>
-                                    )}
+                                        <SelectValue placeholder={`Assign ${semLabel} Class Teacher...`} />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="__unassign__">Unassigned</SelectItem>
+                                        {activeTeachers.map((teacher) => (
+                                          <SelectItem key={teacher.id} value={teacher.id}>
+                                            {formatEmployeeLabel(resolveEmployeeId(teacher), teacher.name)}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
                                   </div>
 
                                   <div className="pt-1 border-t">

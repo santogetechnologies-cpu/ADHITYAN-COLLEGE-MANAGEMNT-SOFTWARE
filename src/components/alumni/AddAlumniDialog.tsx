@@ -195,7 +195,7 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
               <div className="space-y-2">
                 <Label htmlFor="course">Course</Label>
                 <Select onValueChange={(value) => handleInputChange('course', value)}>
-                  <SelectTrigger>
+                  <SelectTrigger id="course">
                     <SelectValue placeholder="Select course" />
                   </SelectTrigger>
                   <SelectContent>
@@ -215,7 +215,7 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
               <div className="space-y-2">
                 <Label htmlFor="department">Department</Label>
                 <Select onValueChange={(value) => handleInputChange('department', value)}>
-                  <SelectTrigger>
+                  <SelectTrigger id="department">
                     <SelectValue placeholder="Select department" />
                   </SelectTrigger>
                   <SelectContent>

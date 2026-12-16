@@ -313,11 +313,20 @@ export function TeacherDashboard() {
   // ── Class Specific Assignments & Submissions ──
   const activeClassAssignments = useMemo(() => {
     if (!selectedClass) return [];
+    const allowedSubjectsSet = new Set(classSubjects.map((s) => s.trim().toLowerCase()).filter(Boolean));
     return classAssignments.filter((a: any) => {
-      if (!a.classes || a.classes.length === 0) return true;
-      return a.classes.some((c: string) => c === selectedClass || matchesStudentClass(c, { class_name: selectedClass, department: selectedClass }));
+      if (user?.id && a.teacher_id !== user.id) return false;
+      if (!Array.isArray(a.classes) || a.classes.length === 0) return false;
+      const classMatch = a.classes.some(
+        (c: string) => c === selectedClass || matchesStudentClass(c, { class_name: selectedClass, department: selectedClass })
+      );
+      if (!classMatch) return false;
+      if (allowedSubjectsSet.size > 0) {
+        return allowedSubjectsSet.has(String(a.subject || '').trim().toLowerCase());
+      }
+      return true;
     });
-  }, [classAssignments, selectedClass]);
+  }, [classAssignments, selectedClass, classSubjects, user?.id]);
 
   const classStudentIds = useMemo(() => {
     if (!currentRoster) return new Set<string>();
@@ -380,7 +389,6 @@ export function TeacherDashboard() {
         subject,
         description: newAssignmentDescription.trim(),
         type: newAssignmentType,
-        priority: 'high',
         due_date: due.toISOString(),
         classes: [selectedClass],
         teacher_id: user?.id,
@@ -390,7 +398,7 @@ export function TeacherDashboard() {
 
       // Dispatch notifications to students of this class
       if (currentRoster && currentRoster.students.length > 0) {
-        await db.notifyMany(currentRoster.students.map((st: any) => st.id), `New Assignment: ${newAssignmentTitle.trim()}`, `${subject} coursework due on ${due.toLocaleDateString()}.`, 'info', 'high');
+        await db.notifyMany(currentRoster.students.map((st: any) => st.id), `New Assignment: ${newAssignmentTitle.trim()}`, `${subject} coursework due on ${due.toLocaleDateString()}.`, 'info', 'medium');
       }
 
       toast({
@@ -516,13 +524,25 @@ export function TeacherDashboard() {
                     <h3 className="font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2">
                       {roster.courseName}
                     </h3>
-                    <div className="flex items-center gap-2 mt-2">
+                    <div className="flex flex-wrap items-center gap-2 mt-2">
                       <Badge variant="secondary" className="text-[10px] font-semibold bg-slate-100 text-slate-700">
                         {roster.year}
                       </Badge>
                       <Badge variant="secondary" className="text-[10px] font-semibold bg-slate-100 text-slate-700">
                         {roster.semester}
                       </Badge>
+                      {Array.isArray((user as any)?.preferences?.class_teacher_of) &&
+                        (user as any).preferences.class_teacher_of.some((ct: string) => {
+                          const low = String(ct || '').trim().toLowerCase();
+                          return (
+                            low === roster.className.trim().toLowerCase() ||
+                            low === `${roster.courseName} (${roster.semester})`.trim().toLowerCase()
+                          );
+                        }) && (
+                          <Badge className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Class Teacher
+                          </Badge>
+                        )}
                     </div>
                   </div>
 
@@ -1094,6 +1114,7 @@ export function TeacherDashboard() {
               <div className="space-y-2">
                 <Label htmlFor="asg-subject" className="text-xs">Subject / Module</Label>
                 <SubjectCombobox
+                  id="asg-subject"
                   value={newAssignmentSubject}
                   onChange={setNewAssignmentSubject}
                   subjects={classSubjects}
@@ -1121,7 +1142,7 @@ export function TeacherDashboard() {
                 value={newAssignmentType}
                 onValueChange={(val: any) => setNewAssignmentType(val)}
               >
-                <SelectTrigger className="h-9 text-xs">
+                <SelectTrigger id="asg-type" className="h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

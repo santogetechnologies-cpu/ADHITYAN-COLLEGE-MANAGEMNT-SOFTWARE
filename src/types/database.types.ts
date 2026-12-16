@@ -118,7 +118,7 @@ export interface Assignment {
   subject: string;
   description?: string;
   type: 'assignment' | 'homework' | 'project';
-  priority: 'low' | 'medium' | 'high';
+  priority?: 'low' | 'medium' | 'high';
   due_date: string;
   classes: string[];
   teacher_id?: string;
