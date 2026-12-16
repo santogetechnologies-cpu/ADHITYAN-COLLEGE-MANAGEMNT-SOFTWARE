@@ -1029,8 +1029,11 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
 
         const resolveConfiguredFee = (courseName: string, academicYear?: string | null) => {
           const norm = String(courseName || '').trim().toLowerCase();
+          const baseNorm = norm.replace(/\s*\(?\s*(?:semester|sem|year)\s*\d+\s*\)?$/i, '').trim();
           const rule = feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === norm && (!r.academicYear || !academicYear || r.academicYear === academicYear))
-            || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === norm);
+            || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === norm)
+            || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === baseNorm && (!r.academicYear || !academicYear || r.academicYear === academicYear))
+            || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === baseNorm);
           if (!rule) return 0;
           const admPart = Number(rule.admissionFee || 0);
           if (admPart > 0) return admPart;
@@ -1249,8 +1252,12 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
 
         const { data: cfgRow } = await supabaseAdmin.from('app_settings').select('value').eq('key', 'admission_config').maybeSingle();
         const feeRules: any[] = cfgRow?.value?.feeRules || [];
-        const rule = feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === courseName.toLowerCase() && (!r.academicYear || !academicYear || r.academicYear === academicYear))
-          || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === courseName.toLowerCase());
+        const courseLower = courseName.toLowerCase();
+        const baseCourseLower = courseLower.replace(/\s*\(?\s*(?:semester|sem|year)\s*\d+\s*\)?$/i, '').trim();
+        const rule = feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === courseLower && (!r.academicYear || !academicYear || r.academicYear === academicYear))
+          || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === courseLower)
+          || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === baseCourseLower && (!r.academicYear || !academicYear || r.academicYear === academicYear))
+          || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === baseCourseLower);
         const configuredFee = rule
           ? (Number(rule.admissionFee || 0) > 0
               ? Number(rule.admissionFee)
@@ -1281,10 +1288,10 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         const alreadyPaid = admPaid + sfPaid;
         const remainingBalance = totalConfigured > 0 ? Math.max(0, totalConfigured - alreadyPaid) : 0;
 
-        if (totalConfigured > 0 && remainingBalance <= 0) {
-          return { status: 400, body: { error: 'Admission fee is already fully paid for this student.', code: 'ALREADY_PAID' } };
+        if (remainingBalance <= 0) {
+          return { status: 400, body: { error: 'Admission fee is already fully paid or no pending balance exists for this student.', code: 'ALREADY_PAID' } };
         }
-        if (totalConfigured > 0 && amount > remainingBalance) {
+        if (amount > remainingBalance) {
           return { status: 400, body: { error: `Amount exceeds remaining admission fee balance (₹${remainingBalance.toLocaleString('en-IN')}).`, code: 'OVERPAYMENT_NOT_ALLOWED' } };
         }
 

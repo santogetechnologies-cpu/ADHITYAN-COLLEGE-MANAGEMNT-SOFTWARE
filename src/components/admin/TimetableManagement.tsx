@@ -1728,11 +1728,32 @@ export default function TimetableManagement() {
             <div className="space-y-4 py-2">
               <div>
                 <Label className="text-xs font-semibold">Subject</Label>
-                <Input
+                <Select
                   value={selectedSlot.subject}
-                  onChange={(e) => setSelectedSlot({ ...selectedSlot, subject: e.target.value })}
-                  className="mt-1 text-xs"
-                />
+                  onValueChange={(val) => setSelectedSlot({ ...selectedSlot, subject: val })}
+                >
+                  <SelectTrigger className="mt-1 text-xs">
+                    <SelectValue placeholder={courseSubjects.length === 0 ? 'No subjects configured' : 'Select subject'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectedSlot.subject && !courseSubjects.includes(selectedSlot.subject) && (
+                      <SelectItem key={selectedSlot.subject} value={selectedSlot.subject} className="text-xs">
+                        {selectedSlot.subject}
+                      </SelectItem>
+                    )}
+                    {courseSubjects.length === 0 ? (
+                      <SelectItem value="__no_subjects__" disabled className="text-xs text-muted-foreground">
+                        No subjects configured for {selectedCourse} ({selectedYear})
+                      </SelectItem>
+                    ) : (
+                      courseSubjects.map((subj) => (
+                        <SelectItem key={subj} value={subj} className="text-xs">
+                          {subj}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>

@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { apiUrl } from '@/lib/apiBase';
-import { getFreshAccessToken } from '@/lib/sessionToken';
+import { getFreshAccessToken, forceRefreshAccessToken } from '@/lib/sessionToken';
 
 export interface StudentBulkImportRow {
   studentId: string;
@@ -83,7 +83,7 @@ class BulkAccountProvisioningService {
       const isNodeTest = typeof window === 'undefined';
       const freshToken = isNodeTest
         ? (await supabase.auth.getSession()).data.session?.access_token
-        : await getFreshAccessToken();
+        : ((await getFreshAccessToken()) || (await forceRefreshAccessToken()));
       if (isNodeTest && !freshToken) (globalThis as any).process.env.ALLOW_MOCK_TEST_TOKENS = '1';
       const token = freshToken || (isNodeTest ? 'mock-test-role:admin:admin-id:11111111-1111-1111-1111-111111111111:admin@adithyan.edu.in' : '');
 
@@ -414,12 +414,12 @@ class BulkAccountProvisioningService {
       return res.body;
     }
 
-    const token = await getFreshAccessToken();
+    let token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
     if (!token) {
       throw new Error('Your session has expired or is missing. Please sign in again.');
     }
 
-    const response = await fetch(apiUrl('/api/admin/users'), {
+    let response = await fetch(apiUrl('/api/admin/users'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -427,6 +427,21 @@ class BulkAccountProvisioningService {
       },
       body: JSON.stringify({ action, rows })
     });
+
+    if (response.status === 401) {
+      const refreshed = await forceRefreshAccessToken();
+      if (refreshed && refreshed !== token) {
+        token = refreshed;
+        response = await fetch(apiUrl('/api/admin/users'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ action, rows })
+        });
+      }
+    }
 
     const json = await response.json().catch(() => ({} as any));
     if (!response.ok || !json.success) {

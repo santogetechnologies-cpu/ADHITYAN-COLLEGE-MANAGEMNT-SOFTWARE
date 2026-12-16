@@ -4,13 +4,67 @@ let inFlightRefresh: Promise<string | null> | null = null;
 let lastRefreshFailedAt = 0;
 const FAILURE_COOLDOWN_MS = 10_000;
 
+let authInitPromise: Promise<void> | null = null;
+let resolveAuthInit: (() => void) | null = null;
+
+/** Marks that AuthContext has begun restoring the initial session on page load/refresh. */
+export function beginAuthInit(): void {
+  if (!authInitPromise) {
+    authInitPromise = new Promise<void>((resolve) => {
+      resolveAuthInit = resolve;
+    });
+  }
+}
+
+/** Marks that initial session restoration has completed (restored or confirmed signed out). */
+export function finishAuthInit(): void {
+  if (resolveAuthInit) {
+    resolveAuthInit();
+    resolveAuthInit = null;
+  }
+  authInitPromise = null;
+}
+
+/** Waits briefly for initial session restoration when AuthContext is actively booting. */
+export async function waitForAuthReady(timeoutMs = 4_000): Promise<void> {
+  if (!authInitPromise) return;
+  await Promise.race([
+    authInitPromise,
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+function isTerminalRefreshError(error: any): boolean {
+  const msg = String(error?.message || error?.error_description || '').toLowerCase();
+  const status = Number(error?.status || 0);
+  if (status === 400 || status === 401 || status === 403) {
+    return (
+      msg.includes('invalid_grant') ||
+      msg.includes('invalid refresh token') ||
+      msg.includes('refresh_token_not_found') ||
+      msg.includes('token has expired') ||
+      msg.includes('revoked') ||
+      msg.includes('session not found')
+    );
+  }
+  return (
+    msg.includes('invalid_grant') ||
+    msg.includes('refresh_token_not_found') ||
+    msg.includes('token has expired or been revoked')
+  );
+}
+
 /**
  * Forces a single-flight Supabase session refresh, deduplicating concurrent refresh calls.
  * Re-reads storage if another tab already rotated the refresh token, and only clears
  * local auth state when the session is genuinely expired and unrecoverable.
  */
-async function refreshAccessTokenSingleFlight(fallbackToken?: string | null, fallbackExpiresAtMs = 0): Promise<string | null> {
-  if (Date.now() - lastRefreshFailedAt < FAILURE_COOLDOWN_MS) {
+async function refreshAccessTokenSingleFlight(
+  fallbackToken?: string | null,
+  fallbackExpiresAtMs = 0,
+  bypassCooldown = false
+): Promise<string | null> {
+  if (!bypassCooldown && Date.now() - lastRefreshFailedAt < FAILURE_COOLDOWN_MS) {
     return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
   }
 
@@ -19,13 +73,15 @@ async function refreshAccessTokenSingleFlight(fallbackToken?: string | null, fal
       try {
         const { data, error } = await supabase.auth.refreshSession();
         if (!error && data.session?.access_token) {
+          lastRefreshFailedAt = 0;
           return data.session.access_token;
         }
 
         // Another tab or auto-refresh listener may have already rotated the refresh token
         const { data: { session: latest } } = await supabase.auth.getSession();
-        const latestExpMs = (latest?.expires_at ?? 0) * 1000;
+        const latestExpMs = resolveExpiresAtMs(latest?.access_token || '', latest?.expires_at);
         if (latest?.access_token && (latestExpMs <= 0 || latestExpMs > Date.now() + 5_000)) {
+          lastRefreshFailedAt = 0;
           return latest.access_token;
         }
 
@@ -34,7 +90,7 @@ async function refreshAccessTokenSingleFlight(fallbackToken?: string | null, fal
           return fallbackToken;
         }
 
-        if (fallbackExpiresAtMs > 0 && fallbackExpiresAtMs <= Date.now()) {
+        if (isTerminalRefreshError(error) && fallbackExpiresAtMs > 0 && fallbackExpiresAtMs <= Date.now()) {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
         return null;
@@ -54,6 +110,7 @@ function resolveExpiresAtMs(accessToken: string, sessionExpiresAt?: number | nul
   if (typeof sessionExpiresAt === 'number' && sessionExpiresAt > 0) {
     return sessionExpiresAt * 1000;
   }
+  if (!accessToken) return 0;
   try {
     const parts = accessToken.split('.');
     if (parts.length === 3) {
@@ -71,10 +128,11 @@ function resolveExpiresAtMs(accessToken: string, sessionExpiresAt?: number | nul
 
 /**
  * Returns a valid, non-expired Supabase access token using a single-flight
- * refresh lock. Prevents simultaneous token?grant_type=refresh_token storms and
- * preserves valid sessions during concurrent tab refreshes.
+ * refresh lock. Waits for initial AuthContext restoration on page refresh and
+ * prevents simultaneous token?grant_type=refresh_token storms.
  */
 export async function getFreshAccessToken(): Promise<string | null> {
+  await waitForAuthReady();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return null;
 
@@ -83,15 +141,16 @@ export async function getFreshAccessToken(): Promise<string | null> {
     return session.access_token;
   }
 
-  return refreshAccessTokenSingleFlight(session.access_token, expiresAtMs);
+  return refreshAccessTokenSingleFlight(session.access_token, expiresAtMs, false);
 }
 
 /** Forces a session refresh (for example after an unexpected 401 response). */
 export async function forceRefreshAccessToken(): Promise<string | null> {
+  await waitForAuthReady();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) {
-    return refreshAccessTokenSingleFlight(null, 0);
+    return refreshAccessTokenSingleFlight(null, 0, true);
   }
   const expiresAtMs = resolveExpiresAtMs(session.access_token, session.expires_at);
-  return refreshAccessTokenSingleFlight(null, expiresAtMs);
+  return refreshAccessTokenSingleFlight(null, expiresAtMs, true);
 }

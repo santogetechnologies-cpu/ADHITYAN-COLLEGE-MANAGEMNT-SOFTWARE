@@ -53,4 +53,28 @@ describe('sessionToken & callAdminApi resilience', () => {
     expect(token).toBe('rotated-jwt-by-other-tab');
     expect(mockSignOut).not.toHaveBeenCalled();
   });
+
+  it('does not sign out locally on transient network error during refresh and recovers via forceRefreshAccessToken', async () => {
+    const expiredSec = Math.floor(Date.now() / 1000) - 5;
+    const futureSec = Math.floor(Date.now() / 1000) + 3600;
+    mockGetSession
+      .mockResolvedValueOnce({ data: { session: { access_token: 'expired-jwt', expires_at: expiredSec } } })
+      .mockResolvedValueOnce({ data: { session: { access_token: 'expired-jwt', expires_at: expiredSec } } })
+      .mockResolvedValueOnce({ data: { session: { access_token: 'expired-jwt', expires_at: expiredSec } } });
+    mockRefreshSession
+      .mockRejectedValueOnce(new Error('Network request failed'))
+      .mockResolvedValueOnce({
+        data: { session: { access_token: 'recovered-jwt', expires_at: futureSec } },
+        error: null,
+      });
+
+    const { getFreshAccessToken, forceRefreshAccessToken } = await import('@/lib/sessionToken');
+    const first = await getFreshAccessToken();
+    expect(first).toBeNull();
+    expect(mockSignOut).not.toHaveBeenCalled();
+
+    const recovered = await forceRefreshAccessToken();
+    expect(recovered).toBe('recovered-jwt');
+    expect(mockSignOut).not.toHaveBeenCalled();
+  });
 });

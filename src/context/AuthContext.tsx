@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { Session, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { queryClient } from '@/lib/queryClient';
-import { getFreshAccessToken } from '@/lib/sessionToken';
+import { beginAuthInit, finishAuthInit, getFreshAccessToken } from '@/lib/sessionToken';
 
 export type UserRole =
   | 'admin'
@@ -214,6 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let isMounted = true;
+    beginAuthInit();
 
     async function initAuth() {
       try {
@@ -224,21 +225,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (initialSession?.user && isMounted) {
           const expiresAtMs = (initialSession.expires_at ?? 0) * 1000;
-          if (expiresAtMs > 0 && expiresAtMs <= Date.now() + 5_000) {
+          if (expiresAtMs > 0 && expiresAtMs <= Date.now() + 30_000) {
+            finishAuthInit();
             const refreshedToken = await getFreshAccessToken();
-            if (!refreshedToken) {
+            const { data: { session: latestSession } } = await supabase.auth.getSession();
+            if (latestSession?.user && isMounted) {
+              setSession(latestSession);
+              await fetchProfileAndSetUser(latestSession.user);
+              return;
+            }
+            if (!refreshedToken && expiresAtMs <= Date.now()) {
               if (isMounted) {
                 setSession(null);
                 setUser(null);
               }
               return;
             }
-            const { data: { session: latestSession } } = await supabase.auth.getSession();
-            if (latestSession?.user && isMounted) {
-              setSession(latestSession);
-              await fetchProfileAndSetUser(latestSession.user);
-            }
-            return;
           }
           setSession(initialSession);
           await fetchProfileAndSetUser(initialSession.user);
@@ -246,6 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.error('[Auth] Failed to restore session:', err);
       } finally {
+        finishAuthInit();
         if (isMounted) {
           setIsLoading(false);
         }
@@ -258,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async (event, currentSession) => {
         if (!isMounted) return;
 
-        if (event === 'SIGNED_OUT' || !currentSession?.user) {
+        if (event === 'SIGNED_OUT') {
           queryClient.clear();
           sessionStorage.clear();
           lastLoadedProfileUidRef.current = null;
@@ -266,6 +269,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSession(null);
           setUser(null);
           setIsLoading(false);
+          return;
+        }
+
+        if (!currentSession?.user) {
+          if (event === 'INITIAL_SESSION') {
+            return;
+          }
           return;
         }
 

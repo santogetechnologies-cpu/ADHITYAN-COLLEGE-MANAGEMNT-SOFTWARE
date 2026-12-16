@@ -56,20 +56,32 @@ function findMatchedDepartment(
   if (!raw) return undefined;
   const baseCourse = stripCohortSuffix(raw);
   const target = raw.toLowerCase();
+  const baseLow = baseCourse.toLowerCase();
   const normTarget = normalizeText(baseCourse || raw);
 
+  // 1. Exact ID / Name / Code match
+  const exact = depts.find((d) => {
+    const dName = (d.name || '').trim().toLowerCase();
+    const dCode = (d.code || '').trim().toLowerCase();
+    return d.id === raw || dName === target || dName === baseLow || (Boolean(dCode) && (dCode === target || dCode === baseLow));
+  });
+  if (exact) return exact;
+
+  // 2. Exact normalized match
+  const exactNorm = depts.find((d) => {
+    const normDName = normalizeText(d.name);
+    const normDCode = normalizeText(d.code);
+    return (Boolean(normDName) && normTarget === normDName) || (Boolean(normDCode) && normTarget === normDCode);
+  });
+  if (exactNorm) return exactNorm;
+
+  // 3. Longest/best normalized containment match
   return depts.find((d) => {
-    const dName = (d.name || '').trim();
-    const dCode = (d.code || '').trim();
-    const normDName = normalizeText(dName);
-    const normDCode = normalizeText(dCode);
+    const normDName = normalizeText(d.name);
+    const normDCode = normalizeText(d.code);
     return (
-      d.id === raw ||
-      dName.toLowerCase() === target ||
-      dName.toLowerCase() === baseCourse.toLowerCase() ||
-      (dCode && dCode.toLowerCase() === target) ||
-      (normDName && normTarget && (normTarget === normDName || normTarget.includes(normDName) || normDName.includes(normTarget))) ||
-      (normDCode && normTarget && (normTarget === normDCode || normTarget.includes(normDCode)))
+      (Boolean(normDName) && Boolean(normTarget) && (normTarget.includes(normDName) || normDName.includes(normTarget))) ||
+      (Boolean(normDCode) && Boolean(normTarget) && normTarget.includes(normDCode))
     );
   });
 }
@@ -179,24 +191,51 @@ export const departmentSubjectsService = {
     const rawCourse = (courseOrDeptName || '').trim();
     const normSem = normalizeSem(semester) || extractSemFromClassString(rawCourse);
 
-    const [semMap, map, deptsRes] = await Promise.all([
+    const [semMap, map, deptsRes, coursesRes] = await Promise.all([
       this.getAllSemesterSubjects(),
       this.getAll(),
       sb.from('departments').select('id, name, code'),
+      sb.from('courses').select('id, name, code, department'),
     ]);
     const depts: Array<{ id: string; name: string; code?: string }> =
       !deptsRes?.error && Array.isArray(deptsRes?.data) ? deptsRes.data : [];
+    const coursesList: Array<{ id: string; name: string; code?: string; department?: string }> =
+      !coursesRes?.error && Array.isArray(coursesRes?.data) ? coursesRes.data : [];
 
     if (!rawCourse) {
       return dedupeCaseInsensitive(Object.values(map).flat());
     }
 
-    const matched = findMatchedDepartment(depts, rawCourse);
+    const baseCourse = stripCohortSuffix(rawCourse);
+    const baseLow = baseCourse.toLowerCase();
+    const rawLow = rawCourse.toLowerCase();
+    const normBase = normalizeText(baseCourse || rawCourse);
+
+    const matchedCourse = coursesList.find((c) => {
+      const cName = (c.name || '').trim().toLowerCase();
+      const cCode = (c.code || '').trim().toLowerCase();
+      return (
+        c.id === rawCourse ||
+        cName === rawLow ||
+        cName === baseLow ||
+        (Boolean(cCode) && (cCode === rawLow || cCode === baseLow)) ||
+        normalizeText(c.name) === normBase
+      );
+    });
+
+    const matchedDept =
+      findMatchedDepartment(depts, rawCourse) ||
+      (matchedCourse?.department ? findMatchedDepartment(depts, matchedCourse.department) : undefined);
+
     const collected: string[] = [];
+    const checkedKeys = new Set<string>();
 
     const collectFromKey = (key?: string) => {
-      if (!key) return;
-      const deptSemMap = semMap[key];
+      const k = (key || '').trim();
+      if (!k || checkedKeys.has(k)) return;
+      checkedKeys.add(k);
+
+      const deptSemMap = semMap[k];
       const hasAnySemesterSpecific =
         deptSemMap && Object.values(deptSemMap).some((arr) => Array.isArray(arr) && arr.length > 0);
 
@@ -207,21 +246,18 @@ export const departmentSubjectsService = {
       if (hasAnySemesterSpecific && !normSem) {
         collected.push(...Object.values(deptSemMap).flat());
       }
-      if (Array.isArray(map[key])) {
-        collected.push(...map[key]);
+      if (Array.isArray(map[k])) {
+        collected.push(...map[k]);
       }
     };
 
-    if (matched) {
-      collectFromKey(matched.id);
-    }
-    const baseCourse = stripCohortSuffix(rawCourse);
-    if (baseCourse && baseCourse !== matched?.id) {
-      collectFromKey(baseCourse);
-    }
-    if (rawCourse !== matched?.id && rawCourse !== baseCourse) {
-      collectFromKey(rawCourse);
-    }
+    collectFromKey(matchedDept?.id);
+    collectFromKey(matchedDept?.name);
+    collectFromKey(matchedCourse?.id);
+    collectFromKey(matchedCourse?.name);
+    collectFromKey(matchedCourse?.department);
+    collectFromKey(baseCourse);
+    collectFromKey(rawCourse);
 
     return dedupeCaseInsensitive(collected);
   },

@@ -3,7 +3,7 @@ import { UserRole } from '@/context/AuthContext';
 import { handleSupabaseError } from './api/errors';
 import { parentLinkingService } from './parentLinkingService';
 import { apiUrl } from '@/lib/apiBase';
-import { getFreshAccessToken } from '@/lib/sessionToken';
+import { getFreshAccessToken, forceRefreshAccessToken } from '@/lib/sessionToken';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 
 export interface AdminManagedUser {
@@ -487,7 +487,7 @@ export const adminUserService = {
    */
   async listUnprovisionedApprovedStudents(): Promise<any[]> {
     try {
-      const token = await getFreshAccessToken();
+      const token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
       if (token) {
         const res = await fetch(apiUrl('/api/admin/users'), {
           method: 'POST',
@@ -647,7 +647,7 @@ export const adminUserService = {
    */
   async listStudentsForParentLinking(): Promise<any[]> {
     try {
-      const token = await getFreshAccessToken();
+      const token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
       if (token) {
         const res = await fetch(apiUrl('/api/admin/users'), {
           method: 'POST',

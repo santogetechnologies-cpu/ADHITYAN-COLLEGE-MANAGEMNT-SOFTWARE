@@ -66,7 +66,7 @@ async function getAdminClient() {
 
 /** POST to the admin API with the signed-in user's token; retries once on 401 after refreshing session. */
 async function callAdminApi(action: string, payload: Record<string, unknown> = {}): Promise<any> {
-  let token = await getFreshAccessToken();
+  let token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
   if (!token) {
     throw Object.assign(new Error('Your session has expired or is missing. Please sign in again.'), { code: 'SESSION_EXPIRED' });
   }
@@ -4689,8 +4689,8 @@ export const db = {
     idempotencyKey?: string;
   }): Promise<{ success: boolean; receipt?: any; duplicate?: boolean; error?: string; code?: string }> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return { success: false, error: 'Your session has expired. Please sign in again.', code: 'SESSION_EXPIRED' };
+      let token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
+      if (!token) return { success: false, error: 'Your session has expired or is missing. Please sign in again.', code: 'SESSION_EXPIRED' };
 
       let feeId = params.studentFeeId;
       if (!feeId) {
@@ -4700,21 +4700,31 @@ export const db = {
         feeId = open[0].id;
       }
 
-      const response = await fetch(apiUrl('/api/admin/users'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({
-          action: 'collect_fee_payment',
-          payment: {
-            student_fee_id: feeId,
-            amount: params.amount,
-            payment_mode: params.paymentMethod,
-            transaction_reference: params.reference || null,
-            idempotency_key: params.idempotencyKey || crypto.randomUUID(),
-            remarks: params.notes || null,
-          },
-        }),
-      });
+      const sendFeeReq = (bearer: string) =>
+        fetch(apiUrl('/api/admin/users'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
+          body: JSON.stringify({
+            action: 'collect_fee_payment',
+            payment: {
+              student_fee_id: feeId,
+              amount: params.amount,
+              payment_mode: params.paymentMethod,
+              transaction_reference: params.reference || null,
+              idempotency_key: params.idempotencyKey || crypto.randomUUID(),
+              remarks: params.notes || null,
+            },
+          }),
+        });
+
+      let response = await sendFeeReq(token);
+      if (response.status === 401) {
+        const refreshed = await forceRefreshAccessToken();
+        if (refreshed && refreshed !== token) {
+          token = refreshed;
+          response = await sendFeeReq(token);
+        }
+      }
       const json = await response.json().catch(() => ({} as any));
       if (!response.ok || !json.success) {
         return { success: false, error: json.error || 'Payment could not be recorded.', code: json.code };
