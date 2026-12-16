@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   reconcilePayrollRun,
   validateDisbursementReference,
@@ -352,37 +352,55 @@ describe('payrollValidation', () => {
       countMonthWorkingDays('2026-04', [0], [{ date: '2026-04-14', name: 'Holiday' }])
     ).toBe(25);
 
-    localStorage.clear();
-    await hrPayrollNotificationService.sendSalaryCreditedNotification({
-      userId: 'staff-u1',
-      employeeCode: 'EMP-1',
-      amount: 30000,
-      monthYear: 'April 2026',
-      reference: 'FAIL-1',
-      bankStatus: 'Failed',
+    const notifStore: Record<string, any> = {};
+    const { supabase } = await import('@/lib/supabase');
+    const appSettingsClient = await import('@/lib/appSettingsClient');
+    const fromSpy = vi.spyOn(supabase as any, 'from').mockImplementation(() => ({
+      select: () => ({
+        eq: (_col: string, key: string) => ({
+          maybeSingle: async () => ({ data: notifStore[key] ? { value: notifStore[key] } : null, error: null }),
+        }),
+      }),
+    }));
+    const saveSpy = vi.spyOn(appSettingsClient, 'saveHrAppSetting').mockImplementation(async (key, val) => {
+      notifStore[key] = val;
     });
-    await hrPayrollNotificationService.sendSalaryCreditedNotification({
-      userId: 'staff-u1',
-      employeeCode: 'EMP-1',
-      amount: 30000,
-      monthYear: 'April 2026',
-      reference: 'PEND-1',
-      bankStatus: 'Processing',
-    });
-    expect(await hrPayrollNotificationService.getNotificationsForUser('staff-u1')).toHaveLength(0);
 
-    await hrPayrollNotificationService.sendSalaryCreditedNotification({
-      userId: 'staff-u1',
-      employeeCode: 'EMP-1',
-      amount: 30000,
-      monthYear: 'April 2026',
-      reference: 'UTR-123',
-      bankStatus: 'Verified',
-    });
-    const list = await hrPayrollNotificationService.getNotificationsForUser('staff-u1');
-    expect(list).toHaveLength(1);
-    expect(list[0].type).toBe('salary_credited');
-    expect(list[0].reference).toBe('UTR-123');
+    try {
+      await hrPayrollNotificationService.sendSalaryCreditedNotification({
+        userId: 'staff-u1',
+        employeeCode: 'EMP-1',
+        amount: 30000,
+        monthYear: 'April 2026',
+        reference: 'FAIL-1',
+        bankStatus: 'Failed',
+      });
+      await hrPayrollNotificationService.sendSalaryCreditedNotification({
+        userId: 'staff-u1',
+        employeeCode: 'EMP-1',
+        amount: 30000,
+        monthYear: 'April 2026',
+        reference: 'PEND-1',
+        bankStatus: 'Processing',
+      });
+      expect(await hrPayrollNotificationService.getNotificationsForUser('staff-u1')).toHaveLength(0);
+
+      await hrPayrollNotificationService.sendSalaryCreditedNotification({
+        userId: 'staff-u1',
+        employeeCode: 'EMP-1',
+        amount: 30000,
+        monthYear: 'April 2026',
+        reference: 'UTR-123',
+        bankStatus: 'Verified',
+      });
+      const list = await hrPayrollNotificationService.getNotificationsForUser('staff-u1');
+      expect(list).toHaveLength(1);
+      expect(list[0].type).toBe('salary_credited');
+      expect(list[0].reference).toBe('UTR-123');
+    } finally {
+      fromSpy.mockRestore();
+      saveSpy.mockRestore();
+    }
   });
 
   it('handles On Duty, Half Day, approved paid leaves, duplicate date prevention, and unverified drafts in payroll', () => {

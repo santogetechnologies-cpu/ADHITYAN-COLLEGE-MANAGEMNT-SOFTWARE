@@ -68,7 +68,7 @@ export function PrintableFeeReceipt({ receipt, onClose }: PrintableReceiptProps)
       {/* Official Printable Receipt Document */}
       <div 
         id="printable-fee-receipt" 
-        className="bg-white p-6 sm:p-8 border border-slate-200 rounded-2xl shadow-sm text-slate-800 print:border-none print:shadow-none print:p-0 max-w-2xl mx-auto font-sans"
+        className="w-full max-w-2xl mx-auto overflow-hidden bg-white p-4 sm:p-8 border border-slate-200 rounded-2xl shadow-sm text-slate-800 print:border-none print:shadow-none print:p-0 font-sans"
       >
         {/* Institutional Letterhead */}
         <div className="border-b-2 border-slate-800 pb-4 text-center space-y-1.5">
@@ -96,65 +96,65 @@ export function PrintableFeeReceipt({ receipt, onClose }: PrintableReceiptProps)
         </div>
 
         {/* Receipt Metadata Header */}
-        <div className="grid grid-cols-2 gap-4 py-4 text-xs border-b border-slate-200">
-          <div className="space-y-1">
-            <div><strong className="text-slate-500 font-semibold">Receipt No:</strong> <span className="font-bold text-slate-900">{receiptNumber}</span></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4 text-xs border-b border-slate-200">
+          <div className="space-y-1 min-w-0 break-words">
+            <div><strong className="text-slate-500 font-semibold">Receipt No:</strong> <span className="font-bold text-slate-900 break-all">{receiptNumber}</span></div>
             <div><strong className="text-slate-500 font-semibold">Payment Date:</strong> <span className="font-bold text-slate-900">{formattedDate}</span></div>
             <div><strong className="text-slate-500 font-semibold">Payment Mode:</strong> <span className="font-bold text-slate-900 uppercase">{paymentMode}</span></div>
-            <div><strong className="text-slate-500 font-semibold">Transaction Ref:</strong> <span className="font-mono text-[11px] font-bold text-slate-800">{txnRef}</span></div>
+            <div><strong className="text-slate-500 font-semibold">Transaction Ref:</strong> <span className="font-mono text-[11px] font-bold text-slate-800 break-all">{txnRef}</span></div>
           </div>
-          <div className="space-y-1 text-right">
+          <div className="space-y-1 min-w-0 break-words sm:text-right">
             <div><strong className="text-slate-500 font-semibold">Student Name:</strong> <span className="font-bold text-slate-900">{studentName}</span></div>
-            <div><strong className="text-slate-500 font-semibold">Roll Number:</strong> <span className="font-bold text-[#1D61E7]">{rollNumber}</span></div>
+            <div><strong className="text-slate-500 font-semibold">Roll Number:</strong> <span className="font-bold text-[#1D61E7] break-all">{rollNumber}</span></div>
             <div><strong className="text-slate-500 font-semibold">Department:</strong> <span className="font-bold text-slate-900">{department}</span></div>
             <div><strong className="text-slate-500 font-semibold">Academic Term:</strong> <span className="font-bold text-slate-900">{academicYear} • {semester}</span></div>
           </div>
         </div>
 
         {/* Itemized Fee Breakdown Table */}
-        <div className="py-4">
-          <table className="w-full text-xs text-left">
+        <div className="py-4 w-full overflow-x-auto">
+          <table className="w-full table-fixed text-xs text-left">
             <thead>
               <tr className="border-b-2 border-slate-300 text-slate-600 uppercase text-[10px] font-bold">
-                <th className="py-2">S.No</th>
-                <th className="py-2">Fee Description & Component</th>
-                <th className="py-2 text-right">Amount (INR)</th>
+                <th className="py-2 pr-2 w-12">S.No</th>
+                <th className="py-2 pr-2">Fee Description &amp; Component</th>
+                <th className="py-2 text-right w-32 sm:w-40 whitespace-nowrap">Amount (INR)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               <tr>
-                <td className="py-2 font-medium">1</td>
-                <td className="py-2 font-semibold text-slate-800">{feeType}</td>
-                <td className="py-2 text-right font-bold text-slate-900">₹{grossAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                <td className="py-2 pr-2 font-medium align-top">1</td>
+                <td className="py-2 pr-2 font-semibold text-slate-800 break-words">{feeType}</td>
+                <td className="py-2 text-right font-bold text-slate-900 whitespace-nowrap align-top">₹{grossAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
               </tr>
               {discountApplied > 0 && (
                 <tr className="text-emerald-700 bg-emerald-50/50">
-                  <td className="py-2 font-medium">2</td>
-                  <td className="py-2 font-semibold">
+                  <td className="py-2 pr-2 font-medium align-top">2</td>
+                  <td className="py-2 pr-2 font-semibold break-words">
                     Concession / Scholarship Applied: {receipt?.discount_reason || 'Verified Institutional Concession'}
                   </td>
-                  <td className="py-2 text-right font-bold">- ₹{discountApplied.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td className="py-2 text-right font-bold whitespace-nowrap align-top">- ₹{discountApplied.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                 </tr>
               )}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-800 text-sm">
-                <th colSpan={2} className="py-3 font-bold text-slate-900 text-right pr-4">
+              <tr className="border-t-2 border-slate-800 text-xs sm:text-sm">
+                <th colSpan={2} className="py-3 font-bold text-slate-900 text-right pr-3">
                   Net Amount Paid:
                 </th>
-                <th className="py-3 font-black text-slate-900 text-right">
+                <th className="py-3 font-black text-slate-900 text-right whitespace-nowrap">
                   ₹{amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </th>
               </tr>
               {balanceRemaining > 0 ? (
                 <tr className="text-rose-600 text-xs">
-                  <td colSpan={2} className="py-1 text-right pr-4 font-bold">Outstanding Balance Remaining:</td>
-                  <td className="py-1 text-right font-bold">₹{balanceRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td colSpan={2} className="py-1 text-right pr-3 font-bold">Outstanding Balance Remaining:</td>
+                  <td className="py-1 text-right font-bold whitespace-nowrap">₹{balanceRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                 </tr>
               ) : (
                 <tr className="text-emerald-600 text-xs">
-                  <td colSpan={2} className="py-1 text-right pr-4 font-bold">Outstanding Dues Status:</td>
-                  <td className="py-1 text-right font-bold">NIL (Full Payment Settled)</td>
+                  <td colSpan={2} className="py-1 text-right pr-3 font-bold">Outstanding Dues Status:</td>
+                  <td className="py-1 text-right font-bold whitespace-nowrap">NIL (Full Paid)</td>
                 </tr>
               )}
             </tfoot>

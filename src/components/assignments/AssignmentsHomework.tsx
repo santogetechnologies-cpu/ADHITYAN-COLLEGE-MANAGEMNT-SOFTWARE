@@ -27,6 +27,7 @@ import {
   Check
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
+import { supabase } from '@/lib/supabase';
 import { Assignment, AssignmentSubmission } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
@@ -70,8 +71,32 @@ export function AssignmentsHomework() {
     try {
       setLoading(true);
       const isTeacherOnly = String(user?.role || '').toLowerCase() === 'teacher';
-      const studentSem = (user as any)?.current_semester ?? (user as any)?.semester;
-      const semNum = extractSemesterNumber(user?.class_name || String(studentSem || ''), 1);
+      let studentClass = user?.class_name || '';
+      let studentDept = user?.department || '';
+      let studentSem: any = (user as any)?.current_semester ?? (user as any)?.semester;
+
+      if (!isTeacherOrAdmin && user?.id) {
+        try {
+          const { data: stuRow } = await supabase
+            .from('students')
+            .select('department, class_name, current_semester')
+            .eq('user_id', user.id)
+            .maybeSingle();
+          if (stuRow) {
+            studentDept = stuRow.department || studentDept;
+            studentClass = stuRow.class_name || studentClass;
+            if (stuRow.current_semester) studentSem = stuRow.current_semester;
+          }
+        } catch {
+          // Fallback to profile fields
+        }
+      }
+
+      const semNum =
+        (Number(studentSem) > 0 ? Number(studentSem) : 0) ||
+        extractSemesterNumber(String(studentSem || ''), 0) ||
+        extractSemesterNumber(studentClass, 0) ||
+        1;
       const semLabel = semNum ? `Semester ${semNum}` : undefined;
 
       let classSubjectsForStudent: string[] = [];
@@ -80,11 +105,27 @@ export function AssignmentsHomework() {
       let teacherPairs: Array<{ className: string; subject: string }> = [];
 
       if (!isTeacherOrAdmin) {
-        const courseTarget = user?.class_name || user?.department || '';
+        const courseTarget = studentClass || studentDept || '';
         if (courseTarget) {
-          classSubjectsForStudent = await departmentSubjectsService
-            .getSubjectsForCourse(courseTarget, semLabel)
-            .catch(() => []);
+          const [deptSubjs, ttSlots] = await Promise.all([
+            departmentSubjectsService.getSubjectsForCourse(courseTarget, semLabel).catch(() => []),
+            db
+              .getTimetables({
+                courseName: studentDept || studentClass,
+                className: studentClass,
+                yearSemester: semLabel,
+                semester: semNum,
+              })
+              .catch(() => []),
+          ]);
+          const mergedSet = new Set<string>();
+          for (const s of deptSubjs || []) {
+            if (String(s || '').trim()) mergedSet.add(String(s).trim());
+          }
+          for (const slot of ttSlots || []) {
+            if (String(slot?.subject || '').trim()) mergedSet.add(String(slot.subject).trim());
+          }
+          classSubjectsForStudent = Array.from(mergedSet);
         }
         setConfiguredSubjects(classSubjectsForStudent);
       } else if (isTeacherOnly && user?.id) {
@@ -98,12 +139,12 @@ export function AssignmentsHomework() {
       }
 
       const fetchAssignmentsPromise = !isTeacherOrAdmin
-        ? (!user?.class_name && !user?.department
+        ? (!studentClass && !studentDept
             ? Promise.resolve([])
             : db.getAssignments({
-                className: user?.class_name,
-                department: user?.department,
-                semester: studentSem,
+                className: studentClass,
+                department: studentDept,
+                semester: semNum,
                 studentId: user?.id,
                 allowedSubjects: classSubjectsForStudent.length > 0 ? classSubjectsForStudent : undefined,
               }))

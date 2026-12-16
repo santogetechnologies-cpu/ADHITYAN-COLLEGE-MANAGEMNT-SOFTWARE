@@ -195,31 +195,84 @@ export default function FinanceManagerDashboard() {
   const totalInvoiced = totalCollected + totalOutstanding;
   const collectionPercentage = totalInvoiced > 0 ? Number(((totalCollected / totalInvoiced) * 100).toFixed(1)) : 100;
 
-  const paidStudentsCount = activeFees.filter(f => f.status === 'paid').length;
-  const pendingStudentsCount = activeFees.filter(f => f.status === 'pending' || f.status === 'partially_paid').length;
-  const overdueStudentsCount = activeFees.filter(f => f.status === 'overdue').length;
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const isFeeOverdue = (f: any) => {
+    const due = Number(f.total_due || 0);
+    if (due <= 0) return false;
+    if (f.status === 'overdue') return true;
+    if ((f.status === 'pending' || f.status === 'partially_paid') && f.due_date) {
+      return String(f.due_date).slice(0, 10) < todayStr;
+    }
+    return false;
+  };
 
-  const payrollTransactions = transactions.filter(t => t.type?.toLowerCase().includes('payroll'));
+  const getFeeStudentKey = (f: any) =>
+    String(f.student_record_id || f.student_id || f.student_code || f.student_name || f.id);
+
+  const overdueStudentSet = new Set<string>();
+  const pendingStudentSet = new Set<string>();
+  const allActiveStudentSet = new Set<string>();
+
+  for (const f of activeFees) {
+    const key = getFeeStudentKey(f);
+    allActiveStudentSet.add(key);
+    if (isFeeOverdue(f)) {
+      overdueStudentSet.add(key);
+    } else if (Number(f.total_due || 0) > 0) {
+      pendingStudentSet.add(key);
+    }
+  }
+  for (const key of overdueStudentSet) {
+    pendingStudentSet.delete(key);
+  }
+
+  const overdueStudentsCount = overdueStudentSet.size;
+  const pendingStudentsCount = pendingStudentSet.size;
+  const paidStudentsCount = Array.from(allActiveStudentSet).filter(
+    (k) => !overdueStudentSet.has(k) && !pendingStudentSet.has(k)
+  ).length;
+
+  const activeTxs = transactions.filter(t => String(t.status || '').toLowerCase() !== 'rejected');
+  const isIncomeTx = (t: any) => {
+    const ty = String(t.type || '').toLowerCase();
+    return (
+      ty.includes('income') ||
+      ty.includes('revenue') ||
+      ty.includes('grant') ||
+      ty.includes('donation') ||
+      ty.includes('fee_payment') ||
+      ty.includes('tuition') ||
+      ty.includes('admission')
+    );
+  };
+  const isNonFeeIncomeTx = (t: any) => {
+    const ty = String(t.type || '').toLowerCase();
+    return (
+      ty.includes('income') ||
+      ty.includes('revenue') ||
+      ty.includes('grant') ||
+      ty.includes('donation')
+    );
+  };
+
+  const payrollTransactions = activeTxs.filter(t => t.type?.toLowerCase().includes('payroll') || t.type?.toLowerCase().includes('salary'));
   const monthlyPayrollTotal = payrollTransactions.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
 
-  const totalExpenses = transactions
-    .filter(t =>
-      t.type?.toLowerCase().includes('procurement') ||
-      t.type?.toLowerCase().includes('maintenance') ||
-      t.type?.toLowerCase().includes('payroll') ||
-      t.type?.toLowerCase().includes('utilities') ||
-      t.type?.toLowerCase().includes('supplies') ||
-      t.type?.toLowerCase().includes('office') ||
-      t.type?.toLowerCase().includes('expense') ||
-      t.type?.toLowerCase().includes('refund')
-    )
+  const otherLedgerIncome = activeTxs
+    .filter(isNonFeeIncomeTx)
     .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
 
-  const totalRefunds = transactions
+  const totalRevenue = totalCollected + otherLedgerIncome;
+
+  const totalExpenses = activeTxs
+    .filter(t => !isIncomeTx(t))
+    .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+
+  const totalRefunds = activeTxs
     .filter(t => t.type?.toLowerCase().includes('refund'))
     .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
 
-  const netBalance = Math.max(0, totalCollected - totalExpenses);
+  const netBalance = totalRevenue - totalExpenses;
 
   const financialStats = [
     {
@@ -233,22 +286,22 @@ export default function FinanceManagerDashboard() {
       title: 'Outstanding Dues',
       value: `₹${totalOutstanding.toLocaleString('en-IN')}`,
       icon: AlertCircle,
-      trend: `${pendingStudentsCount + overdueStudentsCount} pending collections`,
+      trend: `${pendingStudentsCount + overdueStudentsCount} pending • ${overdueStudentsCount} overdue`,
       positive: overdueStudentsCount === 0
     },
     {
       title: 'Operating Expenses',
       value: `₹${totalExpenses.toLocaleString('en-IN')}`,
       icon: TrendingDown,
-      trend: `${transactions.length} ledger vouchers recorded`,
+      trend: `${activeTxs.filter(t => !isIncomeTx(t)).length} expense vouchers recorded`,
       positive: false
     },
     {
       title: 'Net Cash Reserve',
       value: `₹${netBalance.toLocaleString('en-IN')}`,
       icon: PiggyBank,
-      trend: 'Fiscal net surplus',
-      positive: netBalance > 0
+      trend: netBalance >= 0 ? 'Available cash surplus' : 'Net cash deficit',
+      positive: netBalance >= 0
     }
   ];
 
@@ -753,7 +806,7 @@ export default function FinanceManagerDashboard() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
                     <span className="text-[10px] uppercase font-bold text-emerald-700">Total Realized Revenue</span>
-                    <div className="text-xl font-black text-emerald-800 mt-0.5">₹{totalCollected.toLocaleString('en-IN')}</div>
+                    <div className="text-xl font-black text-emerald-800 mt-0.5">₹{totalRevenue.toLocaleString('en-IN')}</div>
                   </div>
                   <div className="p-3 bg-rose-50 rounded-xl border border-rose-200">
                     <span className="text-[10px] uppercase font-bold text-rose-700">Total Expenses & Vouchers</span>
@@ -771,8 +824,8 @@ export default function FinanceManagerDashboard() {
                     <span className="font-bold text-slate-900">₹{totalRefunds.toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-1 text-slate-600">
-                    <span>Operating Cash Reserve</span>
-                    <span className="font-black text-emerald-600">₹{netBalance.toLocaleString('en-IN')}</span>
+                    <span>Net Cash Reserve</span>
+                    <span className={`font-black ${netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>₹{netBalance.toLocaleString('en-IN')}</span>
                   </div>
                 </div>
 
@@ -939,19 +992,19 @@ export default function FinanceManagerDashboard() {
               </div>
 
               {/* Student Fees Table */}
-              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
+              <div className="w-full max-w-full bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full table-auto text-xs text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
                       <tr>
-                        <th className="p-3">Student & ID</th>
-                        <th className="p-3">Program / Semester</th>
-                        <th className="p-3">Total Invoiced</th>
-                        <th className="p-3">Paid Amount</th>
-                        <th className="p-3">Balance Due</th>
-                        <th className="p-3">Due Date</th>
-                        <th className="p-3">Status</th>
-                        <th className="p-3 text-right">Actions</th>
+                        <th className="p-3 min-w-[140px]">Student &amp; ID</th>
+                        <th className="p-3 min-w-[160px]">Program / Semester</th>
+                        <th className="p-3 whitespace-nowrap text-right">Total Invoiced</th>
+                        <th className="p-3 whitespace-nowrap text-right">Paid Amount</th>
+                        <th className="p-3 whitespace-nowrap text-right">Balance Due</th>
+                        <th className="p-3 whitespace-nowrap">Due Date</th>
+                        <th className="p-3 whitespace-nowrap">Status</th>
+                        <th className="p-3 text-right whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -971,27 +1024,27 @@ export default function FinanceManagerDashboard() {
 
                           return (
                             <tr key={fee.id} className="hover:bg-slate-50/50">
-                              <td className="p-3">
-                                <div className="font-bold text-slate-900">{fee.student_name}</div>
-                                <div className="text-[10px] text-slate-400 font-mono">{displayId}</div>
+                              <td className="p-3 min-w-0 max-w-[200px]">
+                                <div className="font-bold text-slate-900 break-words">{fee.student_name}</div>
+                                <div className="text-[10px] text-slate-400 font-mono break-all">{displayId}</div>
                               </td>
-                              <td className="p-3 text-slate-700 font-medium">
+                              <td className="p-3 min-w-0 max-w-[240px] text-slate-700 font-medium break-words">
                                 {fee.class_name}
-                                {fee.description && <div className="text-[10px] text-slate-500 font-normal">{fee.description}{fee.term_label ? ` · ${fee.term_label}` : ''}</div>}
+                                {fee.description && <div className="text-[10px] text-slate-500 font-normal break-words">{fee.description}{fee.term_label ? ` · ${fee.term_label}` : ''}</div>}
                               </td>
-                              <td className="p-3 font-semibold text-slate-800">
+                              <td className="p-3 font-semibold text-slate-800 text-right whitespace-nowrap font-mono">
                                 ₹{(Number(fee.total_due) + Number(fee.paid_amount)).toLocaleString('en-IN')}
                               </td>
-                              <td className="p-3 font-bold text-emerald-600">
+                              <td className="p-3 font-bold text-emerald-600 text-right whitespace-nowrap font-mono">
                                 ₹{Number(fee.paid_amount).toLocaleString('en-IN')}
                               </td>
-                              <td className="p-3 font-bold text-rose-600">
+                              <td className="p-3 font-bold text-rose-600 text-right whitespace-nowrap font-mono">
                                 ₹{Number(fee.total_due).toLocaleString('en-IN')}
                               </td>
-                              <td className="p-3 text-slate-500 font-mono text-[11px]">
+                              <td className="p-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                                 {fee.due_date}
                               </td>
-                              <td className="p-3">
+                              <td className="p-3 whitespace-nowrap">
                                 <Badge
                                   variant={
                                     fee.status === 'paid' ? 'default' :
@@ -1006,7 +1059,8 @@ export default function FinanceManagerDashboard() {
                                   {fee.status?.replace('_', ' ')}
                                 </Badge>
                               </td>
-                              <td className="p-3 text-right space-x-1">
+                              <td className="p-3 text-right">
+                                <div className="flex flex-wrap items-center justify-end gap-1.5">
                                 {fee.status !== 'paid' && fee.status !== 'cancelled' && fee.status !== 'waived' && Number(fee.total_due) > 0 && (
                                   <>
                                     <Button
@@ -1080,6 +1134,7 @@ export default function FinanceManagerDashboard() {
                                 >
                                   <Receipt className="w-3.5 h-3.5" />
                                 </Button>
+                                </div>
                               </td>
                             </tr>
                           );

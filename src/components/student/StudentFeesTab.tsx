@@ -487,7 +487,7 @@ export function StudentFeesTab() {
                   </div>
 
                   <div className="space-y-3 pt-2 border-t">
-                    <div className="grid grid-cols-4 gap-2 text-xs text-center bg-slate-50 p-2.5 rounded-xl">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-center bg-slate-50 p-2.5 rounded-xl">
                       <div>
                         <div className="text-slate-400 text-[10px]">Original</div>
                         <div className="font-bold font-mono">{inr(grp.original)}</div>

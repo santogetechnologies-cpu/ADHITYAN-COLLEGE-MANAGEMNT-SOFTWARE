@@ -675,8 +675,12 @@ export default function TimetableManagement() {
         room: finalRoom,
       });
 
+      if (!created?.id) {
+        throw new Error('Could not save timetable session to Supabase.');
+      }
+
       const slotObj: TimeSlot = {
-        id: created?.id || Date.now().toString(),
+        id: created.id,
         courseName: selectedCourse,
         yearSemester: selectedYear,
         roomLab: finalRoom,
@@ -690,7 +694,14 @@ export default function TimetableManagement() {
         day: newSlot.day,
       };
 
-      setTimetableSlots(prev => [...prev, slotObj]);
+      setTimetableSlots(prev => [
+        ...prev.filter(
+          (s) =>
+            s.id !== slotObj.id &&
+            !(s.day.toLowerCase() === slotObj.day.toLowerCase() && s.startTime === slotObj.startTime)
+        ),
+        slotObj,
+      ]);
       setIsAddDialogOpen(false);
       setNewSlot({
         day: 'Monday',

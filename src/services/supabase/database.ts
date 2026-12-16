@@ -291,13 +291,32 @@ export const db = {
           if (aData) all = aData;
         }
       }
-      if (!filter) return all;
+      const dedupeTimetables = (rows: any[]): T.TimetableSlot[] => {
+        const seen = new Set<string>();
+        const out: T.TimetableSlot[] = [];
+        for (const s of rows) {
+          const courseKey = normalizeAcademicCourseKey(s.course_name || s.class_name || '') || String(s.class_name || '').trim().toLowerCase();
+          const semNum = extractSemesterNumber(s.year_semester, 0) || extractSemesterNumber(s.class_name, 0);
+          const semKey = semNum > 0 ? `sem-${semNum}` : String(s.year_semester || '').trim().toLowerCase();
+          const dayKey = String(s.day_of_week || '').trim().toLowerCase();
+          const startKey = String(s.start_time || '').slice(0, 5);
+          const key = `${courseKey}::${semKey}::${dayKey}::${startKey}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(s);
+        }
+        return out;
+      };
+
+      if (!filter) return dedupeTimetables(all);
 
       if (typeof filter === 'string') {
         const lower = filter.toLowerCase();
-        return all.filter(s =>
-          (s.class_name && s.class_name.toLowerCase().includes(lower)) ||
-          (s.course_name && s.course_name.toLowerCase().includes(lower))
+        return dedupeTimetables(
+          all.filter(s =>
+            (s.class_name && s.class_name.toLowerCase().includes(lower)) ||
+            (s.course_name && s.course_name.toLowerCase().includes(lower))
+          )
         );
       }
 
@@ -307,7 +326,7 @@ export const db = {
           ? String(filter.semester)
           : (filter.yearSemester || filter.className || '');
 
-      return all.filter(s => {
+      return dedupeTimetables(all.filter(s => {
         let match = true;
         if (courseOrClass) {
           const targetCourseKey = normalizeAcademicCourseKey(courseOrClass);
@@ -336,7 +355,7 @@ export const db = {
           match = String(s.academic_year).trim().toLowerCase() === String(filter.academicYear).trim().toLowerCase();
         }
         return match;
-      });
+      }));
     } catch (err) {
       console.warn('getTimetables warning:', err);
       const admin = await getAdminClient();
@@ -423,6 +442,37 @@ export const db = {
           if (prof?.id) payload.teacher_id = prof.id;
         } catch { /* ignored */ }
       }
+      // Prevent duplicate timetable entries for the same class, semester, day, and start_time
+      try {
+        const { data: existingCandidates } = await supabase
+          .from('timetables')
+          .select('*')
+          .eq('day_of_week', payload.day_of_week)
+          .ilike('start_time', `${String(payload.start_time || '').slice(0, 5)}%`);
+
+        const targetCourseKey = normalizeAcademicCourseKey(payload.course_name || payload.class_name || '');
+        const targetSem = extractSemesterNumber(payload.year_semester, 0) || extractSemesterNumber(payload.class_name, 0);
+        const dup = (existingCandidates || []).find((row: any) => {
+          const rowCourseKey = normalizeAcademicCourseKey(row.course_name || row.class_name || '');
+          const rowSem = extractSemesterNumber(row.year_semester, 0) || extractSemesterNumber(row.class_name, 0);
+          const sameCourse = targetCourseKey && rowCourseKey
+            ? targetCourseKey === rowCourseKey
+            : String(row.class_name || '').trim().toLowerCase() === String(payload.class_name || '').trim().toLowerCase();
+          const sameSem = targetSem > 0 && rowSem > 0 ? targetSem === rowSem : true;
+          return sameCourse && sameSem;
+        });
+
+        if (dup?.id) {
+          const { data: updatedRow, error: updErr } = await supabase
+            .from('timetables')
+            .update(payload)
+            .eq('id', dup.id)
+            .select()
+            .single();
+          if (!updErr && updatedRow) return updatedRow;
+        }
+      } catch { /* ignored */ }
+
       let { data, error } = await supabase.from('timetables').insert(payload).select().single();
       if (error) {
         const admin = await getAdminClient();
@@ -510,11 +560,18 @@ export const db = {
         .select('*')
         .order('due_date', { ascending: true });
 
-      if ((error || !data || data.length === 0) && studentId) {
+      if (studentId) {
         try {
           const tele = await callAdminBackendAction('get_child_telemetry', { studentId });
           if (tele?.success && Array.isArray(tele.assignments)) {
-            data = tele.assignments;
+            const byId = new Map<string, any>();
+            for (const row of (data || [])) {
+              if (row?.id) byId.set(row.id, row);
+            }
+            for (const row of tele.assignments) {
+              if (row?.id && !byId.has(row.id)) byId.set(row.id, row);
+            }
+            data = Array.from(byId.values());
             error = null;
           }
         } catch { /* ignored */ }

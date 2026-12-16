@@ -57,6 +57,18 @@ const mockTimetables = [
     room: 'Lecture Hall 101',
   },
   {
+    id: 'tt-1-dup',
+    class_name: 'B.VOC Cardiac Care Technology (Semester 1)',
+    course_name: 'B.VOC Cardiac Care Technology',
+    year_semester: 'Semester 1',
+    day_of_week: 'Monday',
+    start_time: '09:00:00',
+    end_time: '09:50:00',
+    subject: 'Electrocardiography',
+    teacher_name: 'Dr. Priya',
+    room: 'Lecture Hall 101',
+  },
+  {
     id: 'tt-2',
     class_name: 'B.VOC Cardiac Care Technology (Semester 2)',
     course_name: 'B.VOC Cardiac Care Technology',

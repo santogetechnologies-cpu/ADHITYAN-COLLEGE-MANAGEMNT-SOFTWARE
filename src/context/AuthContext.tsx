@@ -264,6 +264,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (event === 'SIGNED_OUT') {
           queryClient.clear();
           sessionStorage.clear();
+          const { clearUserLocalStorage } = await import('@/lib/sessionCleanup');
+          clearUserLocalStorage();
           lastLoadedProfileUidRef.current = null;
           inFlightProfileRef.current = null;
           setSession(null);
@@ -368,6 +370,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       queryClient.clear();
       sessionStorage.clear();
+      const { clearUserLocalStorage } = await import('@/lib/sessionCleanup');
+      clearUserLocalStorage();
       setUser(null);
       setSession(null);
       setIsLoading(false);

@@ -1,11 +1,9 @@
-import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
+import { saveHrAppSetting } from '@/lib/appSettingsClient';
 import { supabase } from '@/lib/supabase';
 
 const sb = supabase as any;
 const NOTIF_KEY = 'hr_staff_portal_notifications';
-const LOCAL_NOTIF_KEY = 'adhityan_hr_staff_portal_notifications_v1';
 const HISTORY_KEY = 'hr_payroll_audit_events';
-const LOCAL_HISTORY_KEY = 'adhityan_hr_payroll_audit_events_v1';
 
 export type StaffPortalNotificationType = 'salary_credited' | 'leave_decision' | 'bank_verified';
 
@@ -33,46 +31,42 @@ export interface HRPayrollHistoryEvent {
   createdAt: string;
 }
 
-function readLocal<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+async function readRemoteNotifs(): Promise<StaffPortalNotification[]> {
+  const { data, error } = await sb
+    .from('app_settings')
+    .select('value')
+    .eq('key', NOTIF_KEY)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Could not load staff notifications from Supabase: ${error.message}`);
   }
+  if (data?.value) {
+    const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+    if (Array.isArray(parsed?.items)) return parsed.items;
+  }
+  return [];
 }
 
-function writeLocal<T>(key: string, items: T[]): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(items.slice(0, 400)));
-  } catch {
-    // ignore storage errors
+async function readRemoteHistory(): Promise<HRPayrollHistoryEvent[]> {
+  const { data, error } = await sb
+    .from('app_settings')
+    .select('value')
+    .eq('key', HISTORY_KEY)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Could not load HR payroll history from Supabase: ${error.message}`);
   }
+  if (data?.value) {
+    const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+    if (Array.isArray(parsed?.events)) return parsed.events;
+  }
+  return [];
 }
 
 export const hrPayrollNotificationService = {
   async getNotificationsForUser(userId: string): Promise<StaffPortalNotification[]> {
-    const local = readLocal<StaffPortalNotification>(LOCAL_NOTIF_KEY);
-    let remote: StaffPortalNotification[] = [];
-    try {
-      const { data, error } = await sb
-        .from('app_settings')
-        .select('value')
-        .eq('key', NOTIF_KEY)
-        .maybeSingle();
-      if (!error && data?.value) {
-        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-        if (Array.isArray(parsed?.items)) remote = parsed.items;
-      }
-    } catch {
-      // ignore
-    }
-
-    const merged = new Map<string, StaffPortalNotification>();
-    for (const n of [...remote, ...local]) merged.set(n.id, n);
-    return Array.from(merged.values())
+    const remote = await readRemoteNotifs();
+    return remote
       .filter((n) => n.userId === userId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
@@ -106,49 +100,30 @@ export const hrPayrollNotificationService = {
   },
 
   async pushNotification(notif: StaffPortalNotification): Promise<void> {
-    const local = readLocal<StaffPortalNotification>(LOCAL_NOTIF_KEY);
-    const next = [notif, ...local.filter((n) => n.id !== notif.id)];
-    writeLocal(LOCAL_NOTIF_KEY, next);
-    await publishAppSettingIfAdmin(NOTIF_KEY, { items: next }, 'Staff Portal Payroll & Leave Notifications');
+    const existing = await readRemoteNotifs();
+    const next = [notif, ...existing.filter((n) => n.id !== notif.id)].slice(0, 400);
+    await saveHrAppSetting(NOTIF_KEY, { items: next }, 'Staff Portal Payroll & Leave Notifications');
   },
 
-  async markAllRead(userId: string): Promise<void> {
-    const local = readLocal<StaffPortalNotification>(LOCAL_NOTIF_KEY);
-    const next = local.map((n) => (n.userId === userId ? { ...n, read: true } : n));
-    writeLocal(LOCAL_NOTIF_KEY, next);
-    await publishAppSettingIfAdmin(NOTIF_KEY, { items: next }, 'Staff Portal Payroll & Leave Notifications');
+  async markAllRead(_userId: string): Promise<void> {
+    await saveHrAppSetting(NOTIF_KEY, {}, 'Staff Portal Payroll & Leave Notifications', {
+      markReadForSelf: true,
+    });
   },
 
   async recordHistoryEvent(event: Omit<HRPayrollHistoryEvent, 'id' | 'createdAt'>): Promise<void> {
-    const local = readLocal<HRPayrollHistoryEvent>(LOCAL_HISTORY_KEY);
+    const existing = await readRemoteHistory();
     const entry: HRPayrollHistoryEvent = {
       ...event,
       id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       createdAt: new Date().toISOString(),
     };
-    const next = [entry, ...local];
-    writeLocal(LOCAL_HISTORY_KEY, next);
-    await publishAppSettingIfAdmin(HISTORY_KEY, { events: next }, 'HR Payroll Setup & Bank Verification History');
+    const next = [entry, ...existing].slice(0, 400);
+    await saveHrAppSetting(HISTORY_KEY, { events: next }, 'HR Payroll Setup & Bank Verification History');
   },
 
   async getHistoryEvents(): Promise<HRPayrollHistoryEvent[]> {
-    const local = readLocal<HRPayrollHistoryEvent>(LOCAL_HISTORY_KEY);
-    let remote: HRPayrollHistoryEvent[] = [];
-    try {
-      const { data, error } = await sb
-        .from('app_settings')
-        .select('value')
-        .eq('key', HISTORY_KEY)
-        .maybeSingle();
-      if (!error && data?.value) {
-        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-        if (Array.isArray(parsed?.events)) remote = parsed.events;
-      }
-    } catch {
-      // ignore
-    }
-    const merged = new Map<string, HRPayrollHistoryEvent>();
-    for (const e of [...remote, ...local]) merged.set(e.id, e);
-    return Array.from(merged.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const remote = await readRemoteHistory();
+    return [...remote].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 };

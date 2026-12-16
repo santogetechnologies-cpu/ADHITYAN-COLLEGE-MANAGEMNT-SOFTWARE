@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
+import { saveHrAppSetting } from '@/lib/appSettingsClient';
 import type { StaffPayrollItem, StaffPayrollRun } from '@/types/database.types';
 import { hrPayrollFundService, hasSufficientHRFunds } from './hrPayrollFundService';
 import { hrPayrollNotificationService } from './hrPayrollNotificationService';
@@ -7,7 +7,6 @@ import type { BankRow } from './payrollService';
 
 const sb = supabase as any;
 const TRANSFERS_SETTING_KEY = 'corporate_payroll_transfers';
-const LOCAL_TRANSFERS_KEY = 'adhityan_corporate_payroll_transfers_v1';
 const PAYOUT_BACKEND_ENABLED = import.meta.env.VITE_ENABLE_CORPORATE_PAYOUT_BACKEND === 'true';
 const BACKEND_DISABLED_MSG =
   'Bank API Edge Function is not connected yet. Use Simulation Mode for testing, or deploy corporate-payout and set VITE_ENABLE_CORPORATE_PAYOUT_BACKEND=true.';
@@ -88,60 +87,32 @@ export function mapBankStatus(rawStatus: string): BankTransferStatus {
   return 'Queued';
 }
 
-function readLocalTransfers(): CorporateTransferRecord[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_TRANSFERS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalTransfers(records: CorporateTransferRecord[]): void {
-  try {
-    localStorage.setItem(LOCAL_TRANSFERS_KEY, JSON.stringify(records.slice(0, 500)));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
 async function readTransferRecords(): Promise<CorporateTransferRecord[]> {
-  const local = readLocalTransfers();
-  let remote: CorporateTransferRecord[] = [];
   const { data, error } = await sb
     .from('app_settings')
     .select('value')
     .eq('key', TRANSFERS_SETTING_KEY)
     .maybeSingle();
 
-  if (!error && data?.value) {
+  if (error) {
+    throw new Error(`Could not load corporate payout records from Supabase: ${error.message}`);
+  }
+
+  let remote: CorporateTransferRecord[] = [];
+  if (data?.value) {
     try {
-      const parsed = typeof data.value === 'string'
-        ? JSON.parse(data.value)
-        : data.value;
+      const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
       remote = Array.isArray(parsed?.records) ? parsed.records : [];
     } catch {
       remote = [];
     }
   }
 
-  const merged = new Map<string, CorporateTransferRecord>();
-  for (const r of remote) merged.set(`${r.runId}:${r.itemId}`, r);
-  for (const r of local) {
-    const k = `${r.runId}:${r.itemId}`;
-    const existing = merged.get(k);
-    if (!existing || (r.updatedAt || '') >= (existing.updatedAt || '')) {
-      merged.set(k, r);
-    }
-  }
-  return Array.from(merged.values()).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  return [...remote].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
 async function persistTransferRecords(records: CorporateTransferRecord[]): Promise<void> {
-  writeLocalTransfers(records);
-  await publishAppSettingIfAdmin(
+  await saveHrAppSetting(
     TRANSFERS_SETTING_KEY,
     { records: records.slice(0, 500) },
     'Corporate Banking Payout Transfer & Verification Ledger'

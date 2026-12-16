@@ -8,7 +8,6 @@ import type { PayrollSettings } from './payrollService';
 const sb = supabase as any;
 const RULE_PREFIX = '__RULE__:';
 const ATTENDANCE_KEY_PREFIX = 'hr_staff_attendance_';
-const LOCAL_ATTENDANCE_KEY = 'adhityan_hr_staff_attendance_v1';
 
 export type StaffAttendanceStatus =
   | 'Present'
@@ -159,25 +158,6 @@ export function serializeLeaveDeductionRules(rules: LeaveDeductionRules): string
     ...(cleanTypes.length > 0 ? cleanTypes : DEFAULT_LEAVE_DEDUCTION_RULES.lopLeaveTypes),
     `${RULE_PREFIX}${JSON.stringify(payload)}`,
   ];
-}
-
-function readLocalAttendanceStore(): Record<string, StaffAttendanceRecord[]> {
-  try {
-    const raw = localStorage.getItem(LOCAL_ATTENDANCE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeLocalAttendanceStore(store: Record<string, StaffAttendanceRecord[]>): void {
-  try {
-    localStorage.setItem(LOCAL_ATTENDANCE_KEY, JSON.stringify(store));
-  } catch {
-    // ignore storage quota errors
-  }
 }
 
 export function getMonthDaysCount(monthIso: string): number {
@@ -522,8 +502,8 @@ async function persistAttendanceToBackend(params: {
       if (!apiErrorMessage) apiErrorMessage = err?.message || 'Failed to publish attendance.';
       return false;
     });
-    if (!published && apiErrorMessage) {
-      throw new Error(`Could not persist attendance to Supabase (${apiErrorMessage}).`);
+    if (!published) {
+      throw new Error(`Could not persist attendance to Supabase (${apiErrorMessage || 'Authorization or network failure'}).`);
     }
   }
 }
@@ -560,24 +540,23 @@ export const hrAttendanceLeaveService = {
   },
 
   async getMonthlyAttendance(monthIso: string): Promise<StaffAttendanceRecord[]> {
-    const local = readLocalAttendanceStore();
-    let remoteRecords: StaffAttendanceRecord[] = [];
-    try {
-      const { data, error } = await sb
-        .from('app_settings')
-        .select('value')
-        .eq('key', toAttendanceSettingKey(monthIso))
-        .maybeSingle();
-      if (!error && data?.value) {
-        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-        if (Array.isArray(parsed?.records)) remoteRecords = parsed.records;
-      }
-    } catch {
-      // ignore read errors
+    const { data, error } = await sb
+      .from('app_settings')
+      .select('value')
+      .eq('key', toAttendanceSettingKey(monthIso))
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Could not load attendance for ${monthIso} from Supabase: ${error.message}`);
     }
 
-    const localRecords = Array.isArray(local[monthIso]) ? local[monthIso] : [];
-    return deduplicateAttendanceRecords([...remoteRecords, ...localRecords]);
+    let remoteRecords: StaffAttendanceRecord[] = [];
+    if (data?.value) {
+      const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+      if (Array.isArray(parsed?.records)) remoteRecords = parsed.records;
+    }
+
+    return deduplicateAttendanceRecords(remoteRecords);
   },
 
   async getAttendanceRange(monthIsos: string[]): Promise<StaffAttendanceRecord[]> {
@@ -595,10 +574,6 @@ export const hrAttendanceLeaveService = {
     const existing = await this.getMonthlyAttendance(monthIso);
     const otherDays = existing.filter((r) => r.date !== dateIso);
     const next = deduplicateAttendanceRecords([...dedupedDay, ...otherDays]);
-
-    const local = readLocalAttendanceStore();
-    local[monthIso] = next;
-    writeLocalAttendanceStore(local);
 
     await persistAttendanceToBackend({
       monthIso,
@@ -623,10 +598,6 @@ export const hrAttendanceLeaveService = {
       (r) => !(r.date === cleanRecord.date && (r.userId || r.employeeCode) === empKey)
     );
     const next = deduplicateAttendanceRecords([cleanRecord, ...filtered]);
-
-    const local = readLocalAttendanceStore();
-    local[cleanRecord.monthIso] = next;
-    writeLocalAttendanceStore(local);
 
     await persistAttendanceToBackend({
       monthIso: cleanRecord.monthIso,

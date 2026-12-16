@@ -100,20 +100,31 @@ export function from12HourParts(hour12: string, minute: string, period: 'AM' | '
  */
 function normalizeTimings(raw: any[]): CommonClassTiming[] {
   const seenIds = new Set<string>();
-  const normalized: CommonClassTiming[] = raw.map((item, idx) => {
+  const seenSlots = new Set<string>();
+  const normalized: CommonClassTiming[] = [];
+
+  for (let idx = 0; idx < raw.length; idx++) {
+    const item = raw[idx];
+    const kind = (item.kind === 'break' || item.kind === 'lunch' ? item.kind : 'period') as TimingRowKind;
+    const startTime = String(item.startTime || '08:30').slice(0, 5);
+    const endTime = String(item.endTime || '09:30').slice(0, 5);
+    const slotKey = `${kind}::${startTime}::${endTime}`;
+    if (seenSlots.has(slotKey)) continue;
+    seenSlots.add(slotKey);
+
     let id = String(item.id || `slot-${idx + 1}`);
     if (seenIds.has(id)) {
       id = `${id}-${idx + 1}`;
     }
     seenIds.add(id);
-    return {
+    normalized.push({
       id,
       label: item.label || `Period ${idx + 1}`,
-      kind: (item.kind === 'break' || item.kind === 'lunch' ? item.kind : 'period') as TimingRowKind,
-      startTime: String(item.startTime || '08:30').slice(0, 5),
-      endTime: String(item.endTime || '09:30').slice(0, 5),
-    };
-  });
+      kind,
+      startTime,
+      endTime,
+    });
+  }
 
   const periods = normalized.filter(t => t.kind === 'period');
   const hasBreak = normalized.some(t => t.kind === 'break');

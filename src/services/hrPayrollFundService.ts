@@ -1,12 +1,10 @@
 import { supabase } from '@/lib/supabase';
-import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
+import { saveHrAppSetting } from '@/lib/appSettingsClient';
 import type { StaffPayrollItem, StaffPayrollRun } from '@/types/database.types';
 
 const sb = supabase as any;
 const LEDGER_SETTING_KEY = 'hr_payroll_fund_ledger';
-const LOCAL_LEDGER_KEY = 'adhityan_hr_payroll_fund_ledger_v1';
 const REQ_SETTING_KEY = 'hr_payroll_fund_requirements';
-const LOCAL_REQ_KEY = 'adhityan_hr_payroll_fund_requirements_v1';
 
 export interface HRPayrollRequirement {
   id: string;
@@ -193,25 +191,6 @@ export function buildMonthlyBreakdown(entries: HRFundEntry[]): MonthlyFundSummar
   return Array.from(map.values()).sort((a, b) => b.monthYear.localeCompare(a.monthYear));
 }
 
-function readLocalLedger(): HRFundEntry[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_LEDGER_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalLedger(entries: HRFundEntry[]): void {
-  try {
-    localStorage.setItem(LOCAL_LEDGER_KEY, JSON.stringify(entries.slice(0, 500)));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
 async function readStoredLedger(): Promise<{ accountName: string; accountNumber: string; entries: HRFundEntry[] }> {
   const { data, error } = await sb
     .from('app_settings')
@@ -219,10 +198,14 @@ async function readStoredLedger(): Promise<{ accountName: string; accountNumber:
     .eq('key', LEDGER_SETTING_KEY)
     .maybeSingle();
 
+  if (error) {
+    throw new Error(`Could not load HR payroll fund ledger from Supabase: ${error.message}`);
+  }
+
   let baseMeta = { ...DEFAULT_LEDGER_META };
   let baseEntries: HRFundEntry[] = [];
 
-  if (!error && data?.value) {
+  if (data?.value) {
     try {
       const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
       baseEntries = Array.isArray(parsed?.entries) ? parsed.entries : [];
@@ -232,17 +215,6 @@ async function readStoredLedger(): Promise<{ accountName: string; accountNumber:
       };
     } catch {
       // ignore malformed json
-    }
-  }
-
-  const localEntries = readLocalLedger();
-  if (localEntries.length > 0) {
-    const seenIds = new Set(baseEntries.map((e) => e.id));
-    for (const le of localEntries) {
-      if (!seenIds.has(le.id)) {
-        seenIds.add(le.id);
-        baseEntries.push(le);
-      }
     }
   }
 
@@ -286,8 +258,7 @@ async function readStoredLedger(): Promise<{ accountName: string; accountNumber:
 }
 
 async function persistLedger(payload: { accountName: string; accountNumber: string; entries: HRFundEntry[] }): Promise<void> {
-  writeLocalLedger(payload.entries);
-  await publishAppSettingIfAdmin(
+  await saveHrAppSetting(
     LEDGER_SETTING_KEY,
     payload,
     'HR Payroll Operations Bank Account Fund Allocation & Disbursement Ledger'
@@ -525,35 +496,23 @@ export const hrPayrollFundService = {
   },
 
   async getPayrollRequirements(): Promise<HRPayrollRequirement[]> {
-    let local: HRPayrollRequirement[] = [];
-    try {
-      const raw = localStorage.getItem(LOCAL_REQ_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) local = parsed;
-      }
-    } catch {
-      local = [];
+    const { data, error } = await sb
+      .from('app_settings')
+      .select('value')
+      .eq('key', REQ_SETTING_KEY)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Could not load payroll requirements from Supabase: ${error.message}`);
     }
 
     let remote: HRPayrollRequirement[] = [];
-    try {
-      const { data, error } = await sb
-        .from('app_settings')
-        .select('value')
-        .eq('key', REQ_SETTING_KEY)
-        .maybeSingle();
-      if (!error && data?.value) {
-        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-        if (Array.isArray(parsed?.requirements)) remote = parsed.requirements;
-      }
-    } catch {
-      remote = [];
+    if (data?.value) {
+      const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+      if (Array.isArray(parsed?.requirements)) remote = parsed.requirements;
     }
 
-    const merged = new Map<string, HRPayrollRequirement>();
-    for (const r of [...remote, ...local]) merged.set(r.monthIso, r);
-    return Array.from(merged.values()).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+    return [...remote].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   },
 
   async submitPayrollRequirement(params: {
@@ -579,12 +538,7 @@ export const hrPayrollFundService = {
       submittedAt: new Date().toISOString(),
     };
     const next = [entry, ...existing.filter((r) => r.monthIso !== params.monthIso)];
-    try {
-      localStorage.setItem(LOCAL_REQ_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    await publishAppSettingIfAdmin(REQ_SETTING_KEY, { requirements: next }, 'HR Monthly Payroll Fund Requirements');
+    await saveHrAppSetting(REQ_SETTING_KEY, { requirements: next }, 'HR Monthly Payroll Fund Requirements');
     return next;
   },
 
@@ -595,11 +549,6 @@ export const hrPayrollFundService = {
         ? { ...r, status: 'Funded' as const, fundedReference: reference, fundedAt: new Date().toISOString() }
         : r
     );
-    try {
-      localStorage.setItem(LOCAL_REQ_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    await publishAppSettingIfAdmin(REQ_SETTING_KEY, { requirements: next }, 'HR Monthly Payroll Fund Requirements');
+    await saveHrAppSetting(REQ_SETTING_KEY, { requirements: next }, 'HR Monthly Payroll Fund Requirements');
   },
 };

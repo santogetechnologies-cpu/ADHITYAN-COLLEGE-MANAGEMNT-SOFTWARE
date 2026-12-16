@@ -89,18 +89,54 @@ export function WeeklyTimetableBoxTable({
   const defaultDay = DAYS_OF_WEEK.includes(todayName) ? todayName : 'Monday';
   const [selectedDay, setSelectedDay] = useState<string>(defaultDay);
 
-  const findMatchingSlots = (day: string, row: CommonClassTiming): BoxTimetableSlot[] => {
-    const rowStart = toMinutes(row.startTime);
-    const rowEnd = toMinutes(row.endTime);
+  const dedupedSlots = React.useMemo(() => {
+    const seen = new Set<string>();
+    const out: BoxTimetableSlot[] = [];
+    for (const s of slots || []) {
+      const startKey = (s.startTime || '').slice(0, 5);
+      const clsKey = (s.className || '').trim().toLowerCase();
+      const key = `${(s.day || '').trim().toLowerCase()}::${startKey}::${clsKey}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(s);
+    }
+    return out;
+  }, [slots]);
 
-    return slots.filter((s) => {
-      if ((s.day || '').toLowerCase() !== day.toLowerCase()) return false;
-      const sStart = toMinutes(s.startTime);
-      const sEnd = toMinutes(s.endTime);
-      if (sStart < 0 || sEnd < 0 || rowStart < 0 || rowEnd < 0) return false;
-      return sStart === rowStart || (sStart < rowEnd && sEnd > rowStart);
-    });
-  };
+  // Map each slot to at most ONE period row (exact startTime match first, otherwise best overlap)
+  const slotsByRowIndex = React.useMemo(() => {
+    const map = new Map<number, BoxTimetableSlot[]>();
+    const daySlots = dedupedSlots.filter(
+      (s) => (s.day || '').trim().toLowerCase() === selectedDay.toLowerCase()
+    );
+    const periodRows = activeTimings
+      .map((row, idx) => ({ row, idx, start: toMinutes(row.startTime), end: toMinutes(row.endTime) }))
+      .filter((r) => r.row.kind === 'period' && r.start >= 0 && r.end >= 0);
+
+    for (const slot of daySlots) {
+      const sStart = toMinutes(slot.startTime);
+      const sEnd = toMinutes(slot.endTime);
+      if (sStart < 0 || sEnd < 0) continue;
+
+      let matchedRow = periodRows.find((r) => r.start === sStart);
+      if (!matchedRow) {
+        let bestOverlap = 0;
+        for (const r of periodRows) {
+          const overlap = Math.min(sEnd, r.end) - Math.max(sStart, r.start);
+          if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            matchedRow = r;
+          }
+        }
+      }
+      if (matchedRow) {
+        const list = map.get(matchedRow.idx) || [];
+        list.push(slot);
+        map.set(matchedRow.idx, list);
+      }
+    }
+    return map;
+  }, [dedupedSlots, selectedDay, activeTimings]);
 
   const colCount = editable ? 6 : 5;
 
@@ -219,7 +255,7 @@ export function WeeklyTimetableBoxTable({
                 );
               }
 
-              const rowSlots = findMatchingSlots(selectedDay, row);
+              const rowSlots = slotsByRowIndex.get(rowIdx) || [];
 
               if (rowSlots.length === 0) {
                 return (

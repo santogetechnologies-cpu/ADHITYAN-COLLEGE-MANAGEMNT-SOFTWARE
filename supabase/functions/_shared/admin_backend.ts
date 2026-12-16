@@ -46,6 +46,7 @@ const ACTION_ROLES: Record<string, string[]> = {
   get_sports_store: [...KNOWN_ROLES],
   save_sports_store: TEACHER_ROLES,
   save_hr_attendance: HR_ATTENDANCE_ROLES,
+  save_hr_setting: [...KNOWN_ROLES],
   update_sports_registration_status: TEACHER_ROLES,
   list_teachers: [...KNOWN_ROLES],
   // teaching
@@ -601,6 +602,58 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           );
         if (upErr) return { status: 500, body: { error: upErr.message } };
         return { status: 200, body: { success: true, records: merged } };
+      }
+
+      case 'save_hr_setting': {
+        const key = String(body.key || '').trim();
+        const HR_SETTING_ROLES: Record<string, string[]> = {
+          corporate_payroll_transfers: ['admin', 'principal', 'hr_manager', 'finance_manager', 'financier'],
+          hr_staff_bank_verifications: ['admin', 'principal', 'hr_manager', 'finance_manager'],
+          hr_payroll_fund_ledger: ['admin', 'principal', 'hr_manager', 'finance_manager', 'financier'],
+          hr_payroll_fund_requirements: ['admin', 'principal', 'hr_manager', 'finance_manager', 'financier'],
+          hr_payroll_rule_versions: ['admin', 'principal', 'hr_manager', 'finance_manager'],
+          hr_payroll_audit_events: ['admin', 'principal', 'hr_manager', 'finance_manager', 'financier'],
+          hr_staff_portal_notifications: ['admin', 'principal', 'hr_manager', 'finance_manager', 'financier'],
+        };
+        const allowed = HR_SETTING_ROLES[key];
+        if (!allowed) {
+          return { status: 400, body: { error: `Invalid HR/Payroll setting key: ${key}` } };
+        }
+        if (key === 'hr_staff_portal_notifications' && body.markReadForSelf === true) {
+          const { data: row } = await supabaseAdmin.from('app_settings').select('value').eq('key', key).maybeSingle();
+          const parsed = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value;
+          const items: any[] = Array.isArray(parsed?.items) ? parsed.items : [];
+          const next = items.map((n: any) => (n?.userId === callerUser.id ? { ...n, read: true } : n));
+          const { error: upErr } = await supabaseAdmin
+            .from('app_settings')
+            .upsert(
+              {
+                key,
+                value: { items: next },
+                updated_by: callerUser.id,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'key' }
+            );
+          if (upErr) return { status: 500, body: { error: upErr.message } };
+          return { status: 200, body: { success: true } };
+        }
+        if (!allowed.includes(callerRole || '')) {
+          return { status: 403, body: { error: `Access denied for updating ${key}.` } };
+        }
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert(
+            {
+              key,
+              value: body.value ?? {},
+              updated_by: callerUser.id,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' }
+          );
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { success: true } };
       }
 
       case 'list_sports_registrations': {

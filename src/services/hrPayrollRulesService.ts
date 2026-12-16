@@ -1,11 +1,10 @@
-import { publishAppSettingIfAdmin } from '@/lib/appSettingsClient';
+import { saveHrAppSetting } from '@/lib/appSettingsClient';
 import { supabase } from '@/lib/supabase';
 import { hrAttendanceLeaveService } from './hrAttendanceLeaveService';
 import type { PayrollSettings } from './payrollService';
 
 const sb = supabase as any;
 const RULES_SETTING_KEY = 'hr_payroll_rule_versions';
-const LOCAL_RULES_KEY = 'adhityan_hr_payroll_rule_versions_v1';
 
 export type WorkingDaysBasis = 'calendar' | 'fixed_30' | 'fixed_26';
 
@@ -115,53 +114,25 @@ export function countMonthWorkingDays(
   return working;
 }
 
-function readLocalVersions(): PayrollRuleVersion[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_RULES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalVersions(versions: PayrollRuleVersion[]): void {
-  try {
-    localStorage.setItem(LOCAL_RULES_KEY, JSON.stringify(versions));
-  } catch {
-    // ignore quota errors
-  }
-}
-
 export const hrPayrollRulesService = {
   async getRuleVersions(fallbackSettings?: PayrollSettings | null): Promise<PayrollRuleVersion[]> {
-    const local = readLocalVersions();
+    const { data, error } = await sb
+      .from('app_settings')
+      .select('value')
+      .eq('key', RULES_SETTING_KEY)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Could not load payroll rule versions from Supabase: ${error.message}`);
+    }
+
     let remote: PayrollRuleVersion[] = [];
-    try {
-      const { data, error } = await sb
-        .from('app_settings')
-        .select('value')
-        .eq('key', RULES_SETTING_KEY)
-        .maybeSingle();
-      if (!error && data?.value) {
-        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-        if (Array.isArray(parsed?.versions)) remote = parsed.versions;
-      }
-    } catch {
-      // ignore read errors
+    if (data?.value) {
+      const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+      if (Array.isArray(parsed?.versions)) remote = parsed.versions;
     }
 
-    const merged = new Map<string, PayrollRuleVersion>();
-    for (const v of remote) merged.set(v.id, v);
-    for (const v of local) {
-      const existing = merged.get(v.id);
-      if (!existing || (v.updatedAt || '') >= (existing.updatedAt || '')) {
-        merged.set(v.id, v);
-      }
-    }
-
-    const list = Array.from(merged.values()).sort((a, b) =>
+    const list = [...remote].sort((a, b) =>
       (b.effectiveFrom || '').localeCompare(a.effectiveFrom || '')
     );
 
@@ -208,8 +179,7 @@ export const hrPayrollRulesService = {
       (b.effectiveFrom || '').localeCompare(a.effectiveFrom || '')
     );
 
-    writeLocalVersions(next);
-    await publishAppSettingIfAdmin(
+    await saveHrAppSetting(
       RULES_SETTING_KEY,
       { versions: next },
       'HR Effective-Dated Payroll Rules & Configuration'
@@ -249,8 +219,7 @@ export const hrPayrollRulesService = {
       throw new Error('At least one payroll rule configuration must remain.');
     }
     const next = existing.filter((v) => v.id !== id);
-    writeLocalVersions(next);
-    await publishAppSettingIfAdmin(
+    await saveHrAppSetting(
       RULES_SETTING_KEY,
       { versions: next },
       'HR Effective-Dated Payroll Rules & Configuration'
