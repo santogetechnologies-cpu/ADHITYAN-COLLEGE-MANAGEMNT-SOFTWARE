@@ -45,13 +45,14 @@ export const ApplicationPortal = () => {
     try {
       const data = await db.getAdmissionApplications();
       setApplications((data || []).map((d: any) => ({
+        ...d,
         id: d.id,
-        name: d.name,
+        name: d.name || d.applicant_name,
         email: d.email,
         class: d.class_applied || d.class_name,
         status: d.status,
         date: d.submission_date || (d.created_at ? new Date(d.created_at).toISOString().split('T')[0] : '—'),
-        applicationId: d.application_no,
+        applicationId: d.application_no || d.application_number,
         phone: d.phone,
         parentName: d.parent_name,
         parentPhone: d.parent_phone,

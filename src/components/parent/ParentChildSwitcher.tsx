@@ -37,7 +37,7 @@ export function ParentChildSwitcher({
   // Single child display: Show child card directly without forcing a switch dropdown
   if (childrenList.length === 1) {
     return (
-      <div className="flex items-center gap-3 bg-white/10 dark:bg-slate-900/40 backdrop-blur-md border border-white/20 dark:border-slate-800 rounded-2xl px-4 py-2.5 shadow-xs">
+      <div className="flex items-center gap-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-2xl px-4 py-2.5 shadow-xs">
         <Avatar className="h-10 w-10 border-2 border-white/60 shadow-sm shrink-0">
           <AvatarImage src={activeChild.avatar_url} alt={activeChild.name} className="object-cover" />
           <AvatarFallback className="bg-primary/20 text-primary font-bold">
@@ -51,7 +51,7 @@ export function ParentChildSwitcher({
               {activeChild.student_id || activeChild.roll_number || 'ID Pending'}
             </Badge>
           </div>
-          <p className="text-xs text-muted-foreground truncate flex items-center gap-1.5 pt-0.5">
+          <p className="text-xs text-slate-800 dark:text-slate-200 font-medium truncate flex items-center gap-1.5 pt-0.5">
             <span>{activeChild.department || 'Paramedical Sciences'}</span>
             <span>•</span>
             <span>{activeChild.class_name || 'Semester 1'}</span>
@@ -67,7 +67,7 @@ export function ParentChildSwitcher({
       <DropdownMenuTrigger asChild>
         <Button 
           variant="outline" 
-          className="h-auto py-2 px-3.5 bg-white/15 dark:bg-slate-900/50 hover:bg-white/25 border-white/30 dark:border-slate-700 rounded-2xl shadow-xs transition-smooth text-left flex items-center gap-3 min-w-[240px] max-w-sm"
+          className="h-auto py-2 px-3.5 bg-white/95 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-900 border-slate-200/80 dark:border-slate-700 rounded-2xl shadow-xs transition-smooth text-left flex items-center gap-3 min-w-[240px] max-w-sm"
         >
           <Avatar className="h-10 w-10 border-2 border-primary/40 shadow-sm shrink-0">
             <AvatarImage src={activeChild.avatar_url} alt={activeChild.name} className="object-cover" />
@@ -83,7 +83,7 @@ export function ParentChildSwitcher({
                 {activeChild.student_id || activeChild.roll_number || 'STU-ID'}
               </Badge>
             </div>
-            <p className="text-[11px] text-muted-foreground truncate pt-0.5">
+            <p className="text-[11px] text-slate-800 dark:text-slate-200 font-medium truncate pt-0.5">
               {activeChild.department || 'Paramedical Sciences'} • {activeChild.class_name || 'Semester 1'}
             </p>
           </div>

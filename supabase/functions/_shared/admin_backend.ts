@@ -355,35 +355,51 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           if (!feeRow) {
             return { status: 404, body: { error: 'Fee record not found.', code: 'NOT_FOUND' } };
           }
+
+          const collectStudentOwnedIds = async (profileId: string): Promise<Set<string>> => {
+            const ids = new Set<string>([profileId]);
+            const [{ data: prof }, { data: byUser }] = await Promise.all([
+              supabaseAdmin.from('profiles').select('id, student_id, roll_number, email').eq('id', profileId).maybeSingle(),
+              supabaseAdmin.from('students').select('id, user_id').eq('user_id', profileId),
+            ]);
+            for (const s of byUser || []) {
+              if (s.id) ids.add(s.id);
+              if (s.user_id) ids.add(s.user_id);
+            }
+            const codes = [prof?.student_id, prof?.roll_number].filter((v: any) => typeof v === 'string' && v.trim().length > 0);
+            if (codes.length > 0) {
+              const { data: byCode } = await supabaseAdmin
+                .from('students')
+                .select('id, user_id')
+                .in('student_id', codes);
+              for (const s of byCode || []) {
+                if (s.id) ids.add(s.id);
+                if (s.user_id) ids.add(s.user_id);
+              }
+            }
+            return ids;
+          };
+
           let authorized = false;
           if (callerRole === 'student') {
-            if (feeRow.student_id === callerUser.id) {
-              authorized = true;
-            } else if (feeRow.student_record_id) {
-              const { data: stu } = await supabaseAdmin
-                .from('students')
-                .select('id')
-                .eq('id', feeRow.student_record_id)
-                .eq('user_id', callerUser.id)
-                .maybeSingle();
-              if (stu) authorized = true;
-            }
+            const ownedIds = await collectStudentOwnedIds(callerUser.id);
+            authorized =
+              (!!feeRow.student_id && ownedIds.has(feeRow.student_id)) ||
+              (!!feeRow.student_record_id && ownedIds.has(feeRow.student_record_id));
           } else if (callerRole === 'parent') {
             const { data: links } = await supabaseAdmin
               .from('parent_student_links')
               .select('student_id')
               .eq('parent_id', callerUser.id);
-            const childProfileIds = new Set((links || []).map((l: any) => l.student_id).filter(Boolean));
-            if (feeRow.student_id && childProfileIds.has(feeRow.student_id)) {
-              authorized = true;
-            } else if (feeRow.student_record_id && childProfileIds.size > 0) {
-              const { data: stu } = await supabaseAdmin
-                .from('students')
-                .select('id, user_id')
-                .eq('id', feeRow.student_record_id)
-                .maybeSingle();
-              if (stu?.user_id && childProfileIds.has(stu.user_id)) {
+            const childProfileIds = (links || []).map((l: any) => l.student_id).filter(Boolean);
+            for (const childId of childProfileIds) {
+              const ownedIds = await collectStudentOwnedIds(childId);
+              if (
+                (feeRow.student_id && ownedIds.has(feeRow.student_id)) ||
+                (feeRow.student_record_id && ownedIds.has(feeRow.student_record_id))
+              ) {
                 authorized = true;
+                break;
               }
             }
           }

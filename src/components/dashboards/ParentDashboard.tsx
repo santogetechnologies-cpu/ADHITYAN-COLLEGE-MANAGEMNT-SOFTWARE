@@ -563,7 +563,7 @@ export function ParentDashboard() {
                           {activeChild?.student_id || activeChild?.roll_number || 'STU-ID'}
                         </Badge>
                       </div>
-                      <p className="text-xs text-slate-500 mt-1">
+                      <p className="text-xs text-slate-800 dark:text-slate-200 font-medium mt-1">
                         {activeChild?.department || 'Department'} • Year {Math.ceil((Number((activeChild as any)?.current_semester) || 1) / 2)} • Semester {Number((activeChild as any)?.current_semester) || 1} ({activeChild?.class_name || 'Semester 1'}) • {activeRelationship}
                       </p>
                     </div>

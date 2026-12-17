@@ -67,7 +67,7 @@ export function ParentMyChildrenView({
                 <div className="space-y-3">
                   <div>
                     <h3 className="text-lg font-bold text-foreground">{s.name}</h3>
-                    <p className="text-xs text-muted-foreground font-medium pt-0.5">
+                    <p className="text-xs text-slate-800 dark:text-slate-200 font-medium pt-0.5">
                       {s.department || 'Department Not Assigned'}
                     </p>
                   </div>
