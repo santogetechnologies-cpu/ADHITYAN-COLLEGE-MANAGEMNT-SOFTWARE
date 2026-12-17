@@ -77,6 +77,7 @@ export const ALL_13_ROLES: { id: UserRole; title: string; category: 'student' | 
   { id: 'student', title: 'Student', category: 'student', icon: GraduationCap },
   { id: 'parent', title: 'Parent', category: 'parent', icon: Users },
   { id: 'teacher', title: 'Faculty / Teacher', category: 'staff', icon: User },
+  { id: 'hod', title: 'Head of Department (HOD)', category: 'staff', icon: Building2 },
   { id: 'principal', title: 'Principal / Dean', category: 'staff', icon: Building2 },
   { id: 'admin', title: 'Executive Administrator', category: 'staff', icon: Shield },
   { id: 'finance_manager', title: 'Finance Manager', category: 'staff', icon: CreditCard },
@@ -194,6 +195,7 @@ export default function UserManagement() {
     role: 'teacher' as UserRole,
     login_id: '',
     phone: '',
+    department: OFFICIAL_COURSES[0]?.name || 'Cardiac Technology',
     assigned_classes: [] as string[],
   });
 
@@ -710,6 +712,10 @@ export default function UserManagement() {
       toast({ title: "Validation Error", description: "Password must be at least 6 characters.", variant: "destructive" });
       return;
     }
+    if (staffFormData.role === 'hod' && !staffFormData.department?.trim()) {
+      toast({ title: "Department Required", description: "Please assign a department for the Head of Department (HOD) account.", variant: "destructive" });
+      return;
+    }
 
     setActionLoading(true);
     try {
@@ -723,6 +729,7 @@ export default function UserManagement() {
         login_id: cleanTeacherId || undefined,
         employee_id: cleanTeacherId || undefined,
         phone: staffFormData.phone.trim() || undefined,
+        department: staffFormData.role === 'hod' ? staffFormData.department.trim() : undefined,
         assigned_classes: assignedClasses,
         class_name: assignedClasses[0] || undefined,
       });
@@ -740,6 +747,7 @@ export default function UserManagement() {
         role: 'teacher',
         login_id: '',
         phone: '',
+        department: availableCourses[0]?.name || OFFICIAL_COURSES[0]?.name || '',
         assigned_classes: [],
       });
       window.dispatchEvent(new CustomEvent('teacher-assignments-changed'));
@@ -896,6 +904,8 @@ export default function UserManagement() {
         return <Badge className="bg-red-600 text-white font-medium text-[11px]"><Shield className="w-3 h-3 mr-1" /> {title}</Badge>;
       case 'principal':
         return <Badge className="bg-purple-600 text-white font-medium text-[11px]"><Building2 className="w-3 h-3 mr-1" /> {title}</Badge>;
+      case 'hod':
+        return <Badge className="bg-teal-700 text-white font-medium text-[11px]"><Building2 className="w-3 h-3 mr-1" /> {title}</Badge>;
       case 'teacher':
         return <Badge className="bg-blue-600 text-white font-medium text-[11px]"><User className="w-3 h-3 mr-1" /> {title}</Badge>;
       case 'student':
@@ -2067,6 +2077,30 @@ export default function UserManagement() {
                 </SelectContent>
               </Select>
             </div>
+
+            {staffFormData.role === 'hod' && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Assigned Department *</Label>
+                <Select
+                  value={staffFormData.department}
+                  onValueChange={(val) => setStaffFormData({ ...staffFormData, department: val })}
+                >
+                  <SelectTrigger className="text-xs font-semibold">
+                    <SelectValue placeholder="Select Department" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableCourses.map((c) => (
+                      <SelectItem key={c.code || c.name} value={c.name} className="text-xs">
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  HOD will only see students, teachers, attendance, leaves, and disciplinary records for this department.
+                </p>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">

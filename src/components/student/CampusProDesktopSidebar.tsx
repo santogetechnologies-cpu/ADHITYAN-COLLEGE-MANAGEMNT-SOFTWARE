@@ -54,6 +54,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
     { id: 'timetable', label: 'Timetable', icon: NavTimetableSvg },
     { id: 'assignments', label: 'Assignments', icon: NavAssignmentsSvg, badge: pendingAssignmentsCount },
     { id: 'fees', label: 'Fees & Payments', icon: NavFeesSvg },
+    { id: 'announcements', label: 'Announcements', icon: NavDailyUpdatesSvg },
   ];
 
   const academicItems: SidebarNavItem[] = [

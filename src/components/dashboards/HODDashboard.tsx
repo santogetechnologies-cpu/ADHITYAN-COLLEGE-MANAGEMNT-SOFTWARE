@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/context/AuthContext';
+import { db } from '@/services/supabase/database';
+import { useToast } from '@/hooks/use-toast';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  LayoutDashboard, Users, CalendarClock, GraduationCap, CalendarCheck,
+  ShieldAlert, ClipboardCheck, FileBarChart2, Bell, Settings,
+  LogOut, Menu, X, RefreshCw, Loader2, Building2
+} from 'lucide-react';
+import { HodOverviewTab } from './hod/HodOverviewTab';
+import { HodTeachersTab } from './hod/HodTeachersTab';
+import { HodTeacherLeavesTab } from './hod/HodTeacherLeavesTab';
+import { HodStudentsTab } from './hod/HodStudentsTab';
+import { HodStudentLeavesTab } from './hod/HodStudentLeavesTab';
+import { HodDisciplinaryTab } from './hod/HodDisciplinaryTab';
+import { HodAttendanceTab } from './hod/HodAttendanceTab';
+import { HodReportsTab } from './hod/HodReportsTab';
+import { HodNotificationsTab } from './hod/HodNotificationsTab';
+import { HodSettingsTab } from './hod/HodSettingsTab';
+
+const HOD_NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'teachers', label: 'Teachers', icon: Users },
+  { id: 'teacher_leaves', label: 'Teacher Leave Requests', icon: CalendarClock },
+  { id: 'students', label: 'Students', icon: GraduationCap },
+  { id: 'student_leaves', label: 'Student Leave Requests', icon: CalendarCheck },
+  { id: 'disciplinary', label: 'Disciplinary Management', icon: ShieldAlert },
+  { id: 'attendance', label: 'Department Attendance', icon: ClipboardCheck },
+  { id: 'reports', label: 'Reports', icon: FileBarChart2 },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'settings', label: 'Settings', icon: Settings },
+] as const;
+
+type HodTabId = (typeof HOD_NAV_ITEMS)[number]['id'];
+
+export default function HODDashboard() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<HodTabId>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [department, setDepartment] = useState(user?.department || 'Department');
+  const [overview, setOverview] = useState<any>(null);
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [teacherLeaves, setTeacherLeaves] = useState<any[]>([]);
+  const [students, setStudents] = useState<any[]>([]);
+  const [studentLeaves, setStudentLeaves] = useState<any[]>([]);
+  const [disciplinary, setDisciplinary] = useState<any[]>([]);
+  const [attendanceData, setAttendanceData] = useState<{ students: any[]; sessions: any[]; records: any[] }>({
+    students: [],
+    sessions: [],
+    records: [],
+  });
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [ov, tRes, tlRes, stRes, slRes, discRes, attRes, notifRes] = await Promise.all([
+        db.getHodDashboardOverview(),
+        db.getHodTeachers(),
+        db.getHodTeacherLeaves(),
+        db.getHodStudents(),
+        db.getHodStudentLeaves(),
+        db.getHodDisciplinaryRecords(),
+        db.getHodDepartmentAttendance(),
+        db.getHodNotifications(),
+      ]);
+
+      setDepartment(ov?.department || tRes?.department || user?.department || 'Department');
+      setOverview(ov);
+      setTeachers(tRes?.teachers || []);
+      setTeacherLeaves(tlRes?.leaves || []);
+      setStudents(stRes?.students || []);
+      setStudentLeaves(slRes?.requests || []);
+      setDisciplinary(discRes?.records || []);
+      setAttendanceData({
+        students: attRes?.students || [],
+        sessions: attRes?.sessions || [],
+        records: attRes?.records || [],
+      });
+      setNotifications(notifRes?.notifications || []);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load HOD portal data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.department]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/hod-login', { replace: true });
+  };
+
+  const handleDecideTeacherLeave = async (leaveId: string, decision: 'Approve' | 'Reject', reason?: string) => {
+    try {
+      await db.decideHodTeacherLeave(leaveId, decision, reason);
+      toast({
+        title: decision === 'Approve' ? 'Forwarded to Principal' : 'Leave Rejected',
+        description:
+          decision === 'Approve'
+            ? 'Teacher leave approved by HOD and forwarded to Principal for final approval.'
+            : 'Teacher leave request rejected and applicant notified.',
+      });
+      await loadAll();
+    } catch (err: any) {
+      toast({ title: 'Action Failed', description: err?.message || 'Could not update leave.', variant: 'destructive' });
+    }
+  };
+
+  const handleDecideStudentLeave = async (requestId: string, decision: 'Approve' | 'Reject', note?: string) => {
+    try {
+      await db.decideHodStudentLeave(requestId, decision, note);
+      toast({
+        title: `Student Leave ${decision === 'Approve' ? 'Approved' : 'Rejected'}`,
+        description: 'Student has been notified.',
+      });
+      await loadAll();
+    } catch (err: any) {
+      toast({ title: 'Action Failed', description: err?.message || 'Could not update leave.', variant: 'destructive' });
+    }
+  };
+
+  const handleCreateDisciplinary = async (payload: any) => {
+    try {
+      await db.createHodDisciplinaryRecord(payload);
+      toast({ title: 'Incident Recorded', description: 'Disciplinary record saved for department student.' });
+      await loadAll();
+    } catch (err: any) {
+      toast({ title: 'Save Failed', description: err?.message || 'Could not record incident.', variant: 'destructive' });
+      throw err;
+    }
+  };
+
+  const handleUpdateDisciplinary = async (payload: any) => {
+    try {
+      await db.updateHodDisciplinaryRecord(payload);
+      toast({ title: 'Record Updated', description: 'Disciplinary status updated.' });
+      await loadAll();
+    } catch (err: any) {
+      toast({ title: 'Update Failed', description: err?.message || 'Could not update record.', variant: 'destructive' });
+      throw err;
+    }
+  };
+
+  const handleMarkNotificationRead = async (id?: string, markAll = false) => {
+    try {
+      await db.markHodNotificationRead(id, markAll);
+      setNotifications((prev) =>
+        prev.map((n) => (markAll || n.id === id ? { ...n, read: true } : n))
+      );
+    } catch (err: any) {
+      toast({ title: 'Error', description: err?.message || 'Failed to update notification.', variant: 'destructive' });
+    }
+  };
+
+  const unreadNotifs = notifications.filter((n) => !n.read).length;
+  const pendingTeacherCount = teacherLeaves.filter((l) => l.status === 'Pending_HOD' || l.status === 'Pending').length;
+  const pendingStudentCount = studentLeaves.filter((l) => l.status === 'Pending').length;
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-slate-900 text-slate-100">
+      <div className="p-4 border-b border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5 text-white" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold truncate">HOD Portal</p>
+            <p className="text-[11px] text-teal-300 truncate">{department}</p>
+          </div>
+        </div>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        {HOD_NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          const badgeCount =
+            item.id === 'teacher_leaves'
+              ? pendingTeacherCount
+              : item.id === 'student_leaves'
+                ? pendingStudentCount
+                : item.id === 'notifications'
+                  ? unreadNotifs
+                  : 0;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(item.id);
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors ${
+                active
+                  ? 'bg-teal-600 text-white'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 truncate">
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {badgeCount > 0 && (
+                <Badge className="bg-amber-500 text-slate-950 text-[10px] px-1.5 py-0 h-4">
+                  {badgeCount}
+                </Badge>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="p-3 border-t border-slate-800">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start text-rose-300 hover:text-rose-200 hover:bg-slate-800 text-xs"
+          onClick={handleLogout}
+        >
+          <LogOut className="w-4 h-4 mr-2" /> Sign Out
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-slate-50">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="w-64 h-full shadow-xl">{sidebarContent}</div>
+          <div className="flex-1 bg-black/40" onClick={() => setMobileMenuOpen(false)} />
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </Button>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                {HOD_NAV_ITEMS.find((i) => i.id === activeTab)?.label || 'HOD Portal'}
+              </h1>
+              <p className="text-[11px] text-slate-500 truncate">
+                {user?.name || 'Head of Department'} • {department}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={loadAll} disabled={loading}>
+              <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs relative"
+              onClick={() => setActiveTab('notifications')}
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {unreadNotifs > 0 && (
+                <span className="ml-1 text-[10px] font-bold text-teal-700">{unreadNotifs}</span>
+              )}
+            </Button>
+            <Button variant="outline" size="sm" className="h-8 text-xs text-rose-600 border-rose-200" onClick={handleLogout}>
+              <LogOut className="w-3.5 h-3.5 sm:mr-1" />
+              <span className="hidden sm:inline">Logout</span>
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          {loading && !overview ? (
+            <div className="flex items-center justify-center py-20 gap-2 text-sm text-slate-500">
+              <Loader2 className="w-5 h-5 animate-spin text-teal-700" />
+              Loading {department} HOD workspace...
+            </div>
+          ) : error ? (
+            <div className="p-6 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-sm space-y-2">
+              <p className="font-bold">Unable to load HOD Portal</p>
+              <p className="text-xs">{error}</p>
+              <Button size="sm" variant="outline" onClick={loadAll}>Retry</Button>
+            </div>
+          ) : (
+            <>
+              {activeTab === 'dashboard' && (
+                <HodOverviewTab
+                  department={department}
+                  overview={overview}
+                  onNavigate={(tab) => setActiveTab(tab as HodTabId)}
+                />
+              )}
+              {activeTab === 'teachers' && (
+                <HodTeachersTab department={department} teachers={teachers} />
+              )}
+              {activeTab === 'teacher_leaves' && (
+                <HodTeacherLeavesTab
+                  department={department}
+                  leaves={teacherLeaves}
+                  onDecide={handleDecideTeacherLeave}
+                />
+              )}
+              {activeTab === 'students' && (
+                <HodStudentsTab department={department} students={students} />
+              )}
+              {activeTab === 'student_leaves' && (
+                <HodStudentLeavesTab
+                  department={department}
+                  requests={studentLeaves}
+                  onDecide={handleDecideStudentLeave}
+                />
+              )}
+              {activeTab === 'disciplinary' && (
+                <HodDisciplinaryTab
+                  department={department}
+                  students={students}
+                  records={disciplinary}
+                  onCreate={handleCreateDisciplinary}
+                  onUpdate={handleUpdateDisciplinary}
+                />
+              )}
+              {activeTab === 'attendance' && (
+                <HodAttendanceTab
+                  department={department}
+                  students={attendanceData.students}
+                  sessions={attendanceData.sessions}
+                  records={attendanceData.records}
+                />
+              )}
+              {activeTab === 'reports' && (
+                <HodReportsTab
+                  department={department}
+                  students={students}
+                  teachers={teachers}
+                  teacherLeaves={teacherLeaves}
+                  studentLeaves={studentLeaves}
+                  disciplinary={disciplinary}
+                />
+              )}
+              {activeTab === 'notifications' && (
+                <HodNotificationsTab
+                  notifications={notifications}
+                  onMarkRead={handleMarkNotificationRead}
+                />
+              )}
+              {activeTab === 'settings' && user && (
+                <HodSettingsTab user={user} department={department} onLogout={handleLogout} />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

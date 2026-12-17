@@ -279,10 +279,15 @@ export function ApprovalsModule({
                                   className={`text-[10px] ${
                                     l.status === 'Approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                                     l.status === 'Rejected' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                                    l.status === 'Pending_Principal' ? 'bg-blue-50 text-blue-700 border-blue-200' :
                                     'bg-amber-50 text-amber-700 border-amber-200'
                                   }`}
                                 >
-                                  {l.status}
+                                  {l.status === 'Pending_Principal'
+                                    ? 'HOD Approved • Awaiting Principal'
+                                    : l.status === 'Pending_HOD'
+                                    ? 'Awaiting HOD'
+                                    : l.status}
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-right">

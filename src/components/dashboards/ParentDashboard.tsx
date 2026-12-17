@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PortalSidebar, usePortalSidebarState, type PortalNavSection } from '@/components/navigation/PortalSidebar';
 import { iconForPath } from '@/components/navigation/icons';
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen, Megaphone } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -238,6 +238,7 @@ export function ParentDashboard() {
   // STREAMLINED NAVIGATION ITEMS CONFIGURATION
   const NAV_TABS = [
     { id: 'dashboard', label: 'Parent Dashboard', icon: Sparkles },
+    { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'my_children', label: `My Children (${linkedChildren.length})`, icon: Users },
     { id: 'attendance', label: 'Attendance', icon: Calendar },
     { id: 'results', label: 'Results', icon: Award },
@@ -784,7 +785,11 @@ export function ParentDashboard() {
             )}
 
             {activeTab === 'fees' && activeChild && (
-              <ParentFeesView student={activeChild} />
+              <ParentFeesView
+                student={activeChild}
+                students={linkedChildren}
+                onSelectStudent={setSelectedChildId}
+              />
             )}
 
             {activeTab === 'disciplinary' && activeChild && (

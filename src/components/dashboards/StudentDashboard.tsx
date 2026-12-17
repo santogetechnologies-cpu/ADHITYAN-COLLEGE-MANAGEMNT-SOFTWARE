@@ -8,6 +8,7 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { getIndiaTimeInfo, IndiaTimeInfo } from '@/lib/indiaTime';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
+import { PortalAnnouncementsSection } from '@/components/shared/PortalAnnouncementsSection';
 
 // Layout Chrome
 import { CampusProDesktopSidebar } from '@/components/student/CampusProDesktopSidebar';
@@ -49,7 +50,7 @@ export function StudentDashboard() {
   const rawView = searchParams.get('tab') || searchParams.get('view') || 'dashboard';
 
   const validViews = useMemo(() => new Set([
-    'dashboard', 'attendance', 'timetable', 'class-timetable', 'daily-updates',
+    'dashboard', 'announcements', 'attendance', 'timetable', 'class-timetable', 'daily-updates',
     'learning', 'assignments', 'performance', 'morning-checkin', 
     'evening-checkin', 'exams', 'fees', 'store', 'transport', 
     'hostel', 'sports', 'disciplinary', 'placement', 'complaints', 'settings'
@@ -244,7 +245,7 @@ export function StudentDashboard() {
         setPendingFees(0);
       }
 
-      // 7. Recent Notifications / Announcements
+      // 7. Recent Personal Notifications (Principal announcements live in dedicated Announcements section)
       if (notifications && notifications.length > 0) {
         setRecentAnnouncements(notifications.slice(0, 4).map(n => ({
           id: n.id,
@@ -282,6 +283,7 @@ export function StudentDashboard() {
   useRealtimeSubscription({ table: 'wellness_checkins', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'student_fees', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'notifications', onChange: loadDashboardData });
+  useRealtimeSubscription({ table: 'institutional_broadcasts', onChange: loadDashboardData, onReconnect: loadDashboardData });
   useRealtimeSubscription({ table: 'sections', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'app_settings', onChange: loadDashboardData });
 
@@ -481,6 +483,11 @@ export function StudentDashboard() {
           {/* 2c. Daily Teaching Updates */}
           {currentView === 'daily-updates' && (
             <StudentDailyUpdatesTab />
+          )}
+
+          {/* 2d. Dedicated Principal Announcements */}
+          {currentView === 'announcements' && (
+            <PortalAnnouncementsSection viewerRole="student" />
           )}
 
           {/* 3. AI Assistant */}

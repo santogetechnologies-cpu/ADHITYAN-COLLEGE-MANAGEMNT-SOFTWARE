@@ -212,6 +212,7 @@ const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
 export const ALLOWED_ROLES = [
   'admin',
   'principal',
+  'hod',
   'student',
   'parent',
   'teacher',
@@ -372,9 +373,29 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
     'save_hr_attendance'
   ].includes(action);
 
+  const isHodPortalOperation = [
+    'hod_get_dashboard_overview',
+    'hod_get_teachers',
+    'hod_get_teacher_leaves',
+    'hod_decide_teacher_leave',
+    'hod_get_students',
+    'hod_get_student_leaves',
+    'hod_decide_student_leave',
+    'hod_get_disciplinary_records',
+    'hod_create_disciplinary_record',
+    'hod_update_disciplinary_record',
+    'hod_get_department_attendance',
+    'hod_get_notifications',
+    'hod_mark_notification_read'
+  ].includes(action);
+
   if (isStudentPortalOperation) {
     if (!callerRole) {
       return { status: 401, body: { error: 'Authentication required.', code: 'UNAUTHORIZED' } };
+    }
+  } else if (isHodPortalOperation) {
+    if (callerRole !== 'hod') {
+      return { status: 403, body: { error: 'Access denied: Head of Department (HOD) privileges required.', code: 'FORBIDDEN' } };
     }
   } else if (isHrOperation) {
     if (!['admin', 'principal', 'hr_manager'].includes(callerRole || '')) {
@@ -676,6 +697,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const monthIso = String(body.monthIso || '').trim();
         const dateIso = String(body.dateIso || '').trim();
         const mode = body.mode === 'single' ? 'single' : 'day';
+        const allowUpdate = body.allowUpdate === true;
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthIso)) {
           return { status: 400, body: { error: 'Valid monthIso (YYYY-MM) is required.' } };
         }
@@ -688,21 +710,52 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         const parsed = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value;
         const existing: any[] = Array.isArray(parsed?.records) ? parsed.records : [];
 
-        const dedup = new Map<string, any>();
-        for (const r of existing) {
-          if (!r || !r.date) continue;
-          if (mode === 'day' && r.date === dateIso) continue;
-          const empKey = String(r.userId || r.employeeCode || '').trim();
-          if (empKey) dedup.set(`${r.date}::${empKey}`, r);
-        }
-        for (const r of incoming) {
-          if (!r || r.date !== dateIso) continue;
-          const empKey = String(r.userId || r.employeeCode || '').trim();
-          if (!empKey) continue;
-          dedup.set(`${r.date}::${empKey}`, { ...r, updatedAt: r.updatedAt || new Date().toISOString() });
+        const sameStaffOnDate = (a: any, b: any) => {
+          if (!a || !b || a.date !== b.date) return false;
+          const aUid = String(a.userId || '').trim();
+          const bUid = String(b.userId || '').trim();
+          const aCode = String(a.employeeCode || '').trim().toLowerCase();
+          const bCode = String(b.employeeCode || '').trim().toLowerCase();
+          if (aUid && bUid && aUid === bUid) return true;
+          if (aCode && bCode && aCode === bCode) return true;
+          return false;
+        };
+
+        if (mode === 'single' && !allowUpdate) {
+          const duplicate = incoming.find((inc) =>
+            inc?.date === dateIso && existing.some((ex) => sameStaffOnDate(ex, inc))
+          );
+          if (duplicate) {
+            return {
+              status: 409,
+              body: {
+                error: `Attendance is already marked for ${duplicate.employeeName || duplicate.employeeCode || 'this staff member'} on ${dateIso}. Use Edit to update.`,
+                code: 'DUPLICATE_ATTENDANCE',
+              },
+            };
+          }
         }
 
-        const merged = Array.from(dedup.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const mergedList: any[] = [];
+        for (const ex of existing) {
+          if (!ex || !ex.date) continue;
+          const empKey = String(ex.userId || ex.employeeCode || '').trim();
+          if (!empKey) continue;
+          if (mode === 'day' && allowUpdate && ex.date === dateIso) continue;
+          if (allowUpdate && incoming.some((inc) => inc?.date === dateIso && sameStaffOnDate(ex, inc))) continue;
+          if (!mergedList.some((m) => sameStaffOnDate(m, ex))) {
+            mergedList.push(ex);
+          }
+        }
+        for (const inc of incoming) {
+          if (!inc || inc.date !== dateIso) continue;
+          const empKey = String(inc.userId || inc.employeeCode || '').trim();
+          if (!empKey) continue;
+          if (mergedList.some((m) => sameStaffOnDate(m, inc))) continue;
+          mergedList.push({ ...inc, updatedAt: inc.updatedAt || new Date().toISOString() });
+        }
+
+        const merged = mergedList.sort((a, b) => String(b.date).localeCompare(String(a.date)));
         const { error: upErr } = await supabaseAdmin
           .from('app_settings')
           .upsert(
@@ -3479,6 +3532,9 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         if (newUser.password.length < 6) {
           return { status: 400, body: { error: 'Password must be at least 6 characters long.', code: 'WEAK_PASSWORD' } };
         }
+        if (newUser.role === 'hod' && !String(newUser.department || '').trim()) {
+          return { status: 400, body: { error: 'Department assignment is required for Head of Department (HOD) accounts.', code: 'DEPARTMENT_REQUIRED' } };
+        }
 
         // For student manual creation: resolve & verify approved Admission/Student record FIRST
         let cleanStudentId = newUser.student_id ? newUser.student_id.trim() : undefined;
@@ -5045,6 +5101,22 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
         return { status: 200, body: { success: true, bucket, path, newSize: buffer.length } };
       }
 
+      case 'hod_get_dashboard_overview':
+      case 'hod_get_teachers':
+      case 'hod_get_teacher_leaves':
+      case 'hod_decide_teacher_leave':
+      case 'hod_get_students':
+      case 'hod_get_student_leaves':
+      case 'hod_decide_student_leave':
+      case 'hod_get_disciplinary_records':
+      case 'hod_create_disciplinary_record':
+      case 'hod_update_disciplinary_record':
+      case 'hod_get_department_attendance':
+      case 'hod_get_notifications':
+      case 'hod_mark_notification_read': {
+        return await handleHodAction(action, body, callerUser, callerRole || '', supabaseAdmin);
+      }
+
       default:
         return { status: 400, body: { error: `Unknown action: "${action}".`, code: 'UNKNOWN_ACTION' } };
     }
@@ -5351,3 +5423,629 @@ export async function handleResolveLoginId(loginId: string, expectedRole?: strin
 
   return null;
 }
+
+function hodNorm(val?: string | null): string {
+  return String(val || '').trim().toLowerCase();
+}
+
+function hodMatchesDept(candidate: string | null | undefined, hodDept: string): boolean {
+  const c = hodNorm(candidate);
+  const d = hodNorm(hodDept);
+  if (!c || !d) return false;
+  if (c === d) return true;
+  if (c.startsWith(`${d} (`) || c.startsWith(`${d} -`) || c.startsWith(`${d}:`)) return true;
+  return false;
+}
+
+function hodMatchesStudent(s: any, hodDept: string): boolean {
+  return (
+    hodMatchesDept(s?.department, hodDept) ||
+    hodMatchesDept(s?.course, hodDept) ||
+    hodMatchesDept(s?.class_name, hodDept)
+  );
+}
+
+async function resolveHodContext(supabaseAdmin: any, callerUser: any, callerRole: string) {
+  if (callerRole !== 'hod') {
+    return { ok: false as const, res: { status: 403, body: { error: 'Forbidden: HOD role required.', code: 'FORBIDDEN' } } };
+  }
+  const { data: profile, error } = await supabaseAdmin
+    .from('profiles')
+    .select('id, name, email, role, department, phone, status')
+    .eq('id', callerUser.id)
+    .maybeSingle();
+
+  if (error || !profile) {
+    return { ok: false as const, res: { status: 403, body: { error: 'HOD profile not found.', code: 'NO_PROFILE' } } };
+  }
+  const dept = String(profile.department || '').trim();
+  if (!dept) {
+    return { ok: false as const, res: { status: 403, body: { error: 'No department is assigned to this HOD account. Contact Admin.', code: 'NO_DEPARTMENT' } } };
+  }
+  return { ok: true as const, profile, department: dept };
+}
+
+async function fetchHodDeptStudents(supabaseAdmin: any, hodDept: string) {
+  const { data: studentsRows } = await supabaseAdmin
+    .from('students')
+    .select('*')
+    .order('name', { ascending: true });
+
+  const { data: studentProfiles } = await supabaseAdmin
+    .from('profiles')
+    .select('id, name, email, phone, department, class_name, student_id, roll_number, status, avatar_url')
+    .eq('role', 'student');
+
+  const profileById = new Map<string, any>();
+  const profileByStuId = new Map<string, any>();
+  for (const p of studentProfiles || []) {
+    profileById.set(p.id, p);
+    if (p.student_id) profileByStuId.set(hodNorm(p.student_id), p);
+    if (p.roll_number) profileByStuId.set(hodNorm(p.roll_number), p);
+  }
+
+  const deptStudents = (studentsRows || [])
+    .filter((s: any) => hodMatchesStudent(s, hodDept))
+    .map((s: any) => {
+      const linkedProfile = (s.user_id ? profileById.get(s.user_id) : null) || profileByStuId.get(hodNorm(s.student_id));
+      return {
+        ...s,
+        profile_id: linkedProfile?.id || s.user_id || null,
+        avatar_url: linkedProfile?.avatar_url || null,
+        email: s.email || linkedProfile?.email || '',
+        phone: s.phone || linkedProfile?.phone || '',
+        class_name: s.class_name || linkedProfile?.class_name || `${s.course || s.department || hodDept} (Semester ${s.semester || 1})`,
+      };
+    });
+
+  return { deptStudents, studentProfiles: (studentProfiles || []).filter((p: any) => hodMatchesStudent(p, hodDept)) };
+}
+
+async function handleHodAction(
+  action: string,
+  body: any,
+  callerUser: any,
+  callerRole: string,
+  supabaseAdmin: any
+) {
+  const ctx = await resolveHodContext(supabaseAdmin, callerUser, callerRole);
+  if (!ctx.ok) return ctx.res;
+  const { department: hodDept, profile: hodProfile } = ctx;
+
+  switch (action) {
+    case 'hod_get_teachers': {
+      const { data: teachers, error } = await supabaseAdmin
+        .from('profiles')
+        .select('id, name, email, phone, department, class_name, assigned_classes, status, avatar_url, created_at')
+        .eq('role', 'teacher')
+        .order('name', { ascending: true });
+      if (error) return { status: 400, body: { error: error.message } };
+      const deptTeachers = (teachers || []).filter((t: any) => hodMatchesDept(t.department, hodDept));
+      return { status: 200, body: { success: true, department: hodDept, teachers: deptTeachers } };
+    }
+
+    case 'hod_get_students': {
+      const { deptStudents } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      return { status: 200, body: { success: true, department: hodDept, students: deptStudents } };
+    }
+
+    case 'hod_get_teacher_leaves': {
+      const { data: leaves, error } = await supabaseAdmin
+        .from('staff_leave_applications')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) return { status: 400, body: { error: error.message } };
+
+      const { data: deptTeachers } = await supabaseAdmin
+        .from('profiles')
+        .select('id, department')
+        .eq('role', 'teacher');
+      const deptTeacherIds = new Set(
+        (deptTeachers || []).filter((t: any) => hodMatchesDept(t.department, hodDept)).map((t: any) => t.id)
+      );
+
+      const scoped = (leaves || []).filter(
+        (l: any) => hodMatchesDept(l.department, hodDept) || (l.user_id && deptTeacherIds.has(l.user_id))
+      );
+      return { status: 200, body: { success: true, department: hodDept, leaves: scoped } };
+    }
+
+    case 'hod_decide_teacher_leave': {
+      const { leaveId, decision, reason } = body;
+      if (!leaveId || !['Approve', 'Reject'].includes(decision)) {
+        return { status: 400, body: { error: 'Valid leaveId and decision (Approve or Reject) are required.' } };
+      }
+      if (decision === 'Reject' && String(reason || '').trim().length < 3) {
+        return { status: 400, body: { error: 'Please provide a rejection reason (at least 3 characters).' } };
+      }
+
+      const { data: leave, error: fetchErr } = await supabaseAdmin
+        .from('staff_leave_applications')
+        .select('*')
+        .eq('id', leaveId)
+        .maybeSingle();
+      if (fetchErr || !leave) {
+        return { status: 404, body: { error: 'Leave request not found.' } };
+      }
+
+      let belongsToDept = hodMatchesDept(leave.department, hodDept);
+      if (!belongsToDept && leave.user_id) {
+        const { data: applicant } = await supabaseAdmin
+          .from('profiles')
+          .select('department')
+          .eq('id', leave.user_id)
+          .maybeSingle();
+        belongsToDept = hodMatchesDept(applicant?.department, hodDept);
+      }
+      if (!belongsToDept) {
+        return { status: 403, body: { error: 'Forbidden: This teacher leave request belongs to another department.' } };
+      }
+
+      if (!['Pending_HOD', 'Pending'].includes(String(leave.status))) {
+        return { status: 409, body: { error: `This leave request is already "${leave.status}" and cannot be decided by HOD.` } };
+      }
+
+      const nextStatus = decision === 'Approve' ? 'Pending_Principal' : 'Rejected';
+      const updatePayload: any = {
+        status: nextStatus,
+        approved_by: callerUser.id,
+        updated_at: new Date().toISOString(),
+      };
+      if (decision === 'Reject') {
+        updatePayload.rejection_reason = String(reason).trim();
+      }
+
+      const { data: updated, error: updErr } = await supabaseAdmin
+        .from('staff_leave_applications')
+        .update(updatePayload)
+        .eq('id', leaveId)
+        .select()
+        .single();
+      if (updErr) return { status: 400, body: { error: updErr.message } };
+
+      const notificationsToInsert: any[] = [];
+      if (leave.user_id) {
+        notificationsToInsert.push({
+          user_id: leave.user_id,
+          title: decision === 'Approve' ? 'Leave Recommended by HOD' : 'Leave Rejected by HOD',
+          message:
+            decision === 'Approve'
+              ? `Your ${leave.leave_type} request (${leave.start_date} to ${leave.end_date}) was approved by HOD (${hodProfile.name || 'HOD'}) and forwarded to the Principal for final approval.`
+              : `Your ${leave.leave_type} request (${leave.start_date} to ${leave.end_date}) was rejected by HOD (${hodProfile.name || 'HOD'}): ${String(reason).trim()}`,
+          type: decision === 'Approve' ? 'info' : 'warning',
+          priority: 'high',
+          read: false,
+        });
+      }
+
+      if (decision === 'Approve') {
+        const { data: principals } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('role', 'principal')
+          .eq('status', 'active');
+        for (const p of principals || []) {
+          notificationsToInsert.push({
+            user_id: p.id,
+            title: 'Teacher Leave Awaiting Final Approval',
+            message: `${leave.staff_name} (${leave.department}) ${leave.leave_type} request (${leave.start_date} to ${leave.end_date}) was approved by HOD and awaits your final approval.`,
+            type: 'info',
+            priority: 'high',
+            read: false,
+          });
+        }
+      }
+
+      if (notificationsToInsert.length > 0) {
+        await supabaseAdmin.from('notifications').insert(notificationsToInsert);
+      }
+
+      return { status: 200, body: { success: true, leave: updated } };
+    }
+
+    case 'hod_get_student_leaves': {
+      const { deptStudents, studentProfiles } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const validStudentIds = new Set<string>();
+      const studentMetaMap = new Map<string, any>();
+
+      for (const s of deptStudents) {
+        if (s.profile_id) {
+          validStudentIds.add(s.profile_id);
+          studentMetaMap.set(s.profile_id, s);
+        }
+        if (s.user_id) {
+          validStudentIds.add(s.user_id);
+          studentMetaMap.set(s.user_id, s);
+        }
+        if (s.id) {
+          validStudentIds.add(s.id);
+          studentMetaMap.set(s.id, s);
+        }
+      }
+      for (const p of studentProfiles) {
+        validStudentIds.add(p.id);
+        if (!studentMetaMap.has(p.id)) studentMetaMap.set(p.id, p);
+      }
+
+      const { data: requests, error } = await supabaseAdmin
+        .from('student_leave_requests')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) return { status: 400, body: { error: error.message } };
+
+      const scoped = (requests || [])
+        .filter((r: any) => validStudentIds.has(r.student_id))
+        .map((r: any) => {
+          const st = studentMetaMap.get(r.student_id);
+          return {
+            ...r,
+            student_name: st?.name || 'Student',
+            student_code: st?.student_id || st?.roll_number || '',
+            class_name: st?.class_name || '',
+            course: st?.course || st?.department || hodDept,
+            semester: st?.semester || null,
+          };
+        });
+
+      return { status: 200, body: { success: true, department: hodDept, requests: scoped } };
+    }
+
+    case 'hod_decide_student_leave': {
+      const { requestId, decision, note } = body;
+      if (!requestId || !['Approve', 'Reject'].includes(decision)) {
+        return { status: 400, body: { error: 'Valid requestId and decision (Approve or Reject) are required.' } };
+      }
+      if (decision === 'Reject' && String(note || '').trim().length < 3) {
+        return { status: 400, body: { error: 'Please provide a rejection note (at least 3 characters).' } };
+      }
+
+      const { data: reqRow, error: fetchErr } = await supabaseAdmin
+        .from('student_leave_requests')
+        .select('*')
+        .eq('id', requestId)
+        .maybeSingle();
+      if (fetchErr || !reqRow) {
+        return { status: 404, body: { error: 'Student leave request not found.' } };
+      }
+
+      const { deptStudents, studentProfiles } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const validIds = new Set<string>([
+        ...deptStudents.flatMap((s: any) => [s.id, s.user_id, s.profile_id].filter(Boolean)),
+        ...studentProfiles.map((p: any) => p.id),
+      ]);
+      if (!validIds.has(reqRow.student_id)) {
+        return { status: 403, body: { error: 'Forbidden: This student does not belong to your department.' } };
+      }
+      if (reqRow.status !== 'Pending') {
+        return { status: 409, body: { error: `This request is already "${reqRow.status}".` } };
+      }
+
+      const nextStatus = decision === 'Approve' ? 'Approved' : 'Rejected';
+      const { data: updated, error: updErr } = await supabaseAdmin
+        .from('student_leave_requests')
+        .update({
+          status: nextStatus,
+          decided_by: callerUser.id,
+          decision_note: String(note || '').trim() || null,
+          decided_at: new Date().toISOString(),
+        })
+        .eq('id', requestId)
+        .select()
+        .single();
+      if (updErr) return { status: 400, body: { error: updErr.message } };
+
+      await supabaseAdmin.from('notifications').insert({
+        user_id: reqRow.student_id,
+        title: `Student Leave ${nextStatus}`,
+        message:
+          decision === 'Approve'
+            ? `Your leave request (${reqRow.from_date} to ${reqRow.to_date}) was approved by HOD.`
+            : `Your leave request (${reqRow.from_date} to ${reqRow.to_date}) was rejected by HOD: ${String(note).trim()}`,
+        type: decision === 'Approve' ? 'success' : 'warning',
+        priority: 'medium',
+        read: false,
+      });
+
+      return { status: 200, body: { success: true, request: updated } };
+    }
+
+    case 'hod_get_disciplinary_records': {
+      const { deptStudents, studentProfiles } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const validIds = new Set<string>([
+        ...deptStudents.flatMap((s: any) => [s.id, s.user_id, s.profile_id].filter(Boolean)),
+        ...studentProfiles.map((p: any) => p.id),
+      ]);
+
+      const { data: records, error } = await supabaseAdmin
+        .from('disciplinary_incidents')
+        .select('*')
+        .order('incident_date', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) return { status: 400, body: { error: error.message } };
+
+      const scoped = (records || []).filter(
+        (r: any) => (r.student_id && validIds.has(r.student_id)) || hodMatchesDept(r.class_name, hodDept)
+      );
+      return { status: 200, body: { success: true, department: hodDept, records: scoped } };
+    }
+
+    case 'hod_create_disciplinary_record': {
+      const { studentId, incident, severity, incidentDate, status, actionTaken } = body;
+      if (!studentId || !String(incident || '').trim()) {
+        return { status: 400, body: { error: 'Student and incident description are required.' } };
+      }
+
+      const { deptStudents } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const target = deptStudents.find(
+        (s: any) => s.id === studentId || s.user_id === studentId || s.profile_id === studentId || s.student_id === studentId
+      );
+      if (!target) {
+        return { status: 403, body: { error: 'Forbidden: Selected student does not belong to your department.' } };
+      }
+
+      const validSeverity = ['Minor', 'Major', 'Critical'].includes(severity) ? severity : 'Minor';
+      const validStatus = ['Pending Review', 'Under Investigation', 'Resolved'].includes(status) ? status : 'Pending Review';
+
+      const { data: created, error } = await supabaseAdmin
+        .from('disciplinary_incidents')
+        .insert({
+          student_id: target.id,
+          student_name: target.name,
+          roll_no: target.student_id || target.roll_number || '',
+          class_name: target.class_name || `${target.course || hodDept} (Semester ${target.semester || 1})`,
+          incident: String(incident).trim(),
+          severity: validSeverity,
+          reported_by: hodProfile.name || 'HOD',
+          reported_by_user: callerUser.id,
+          incident_date: incidentDate || new Date().toISOString().split('T')[0],
+          status: validStatus,
+          action_taken: actionTaken ? String(actionTaken).trim() : null,
+          decided_by: validStatus === 'Resolved' ? callerUser.id : null,
+          decided_at: validStatus === 'Resolved' ? new Date().toISOString() : null,
+        })
+        .select()
+        .single();
+      if (error) return { status: 400, body: { error: error.message } };
+
+      const notifyUserId = target.user_id || target.profile_id;
+      if (notifyUserId) {
+        await supabaseAdmin.from('notifications').insert({
+          user_id: notifyUserId,
+          title: 'Disciplinary Record Logged',
+          message: `A ${validSeverity} disciplinary incident was logged by HOD (${hodProfile.name || 'HOD'}): ${String(incident).trim().slice(0, 120)}`,
+          type: 'warning',
+          priority: 'high',
+          read: false,
+        });
+      }
+
+      return { status: 200, body: { success: true, record: created } };
+    }
+
+    case 'hod_update_disciplinary_record': {
+      const { recordId, status, actionTaken, severity } = body;
+      if (!recordId) return { status: 400, body: { error: 'recordId is required.' } };
+
+      const { data: existing, error: fetchErr } = await supabaseAdmin
+        .from('disciplinary_incidents')
+        .select('*')
+        .eq('id', recordId)
+        .maybeSingle();
+      if (fetchErr || !existing) return { status: 404, body: { error: 'Disciplinary record not found.' } };
+
+      const { deptStudents } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const validIds = new Set(deptStudents.flatMap((s: any) => [s.id, s.user_id, s.profile_id].filter(Boolean)));
+      if (!((existing.student_id && validIds.has(existing.student_id)) || hodMatchesDept(existing.class_name, hodDept))) {
+        return { status: 403, body: { error: 'Forbidden: This disciplinary record belongs to another department.' } };
+      }
+
+      const nextStatus = ['Pending Review', 'Under Investigation', 'Resolved'].includes(status) ? status : existing.status;
+      const updatePayload: any = {
+        status: nextStatus,
+        action_taken: actionTaken !== undefined ? String(actionTaken || '').trim() || null : existing.action_taken,
+        decided_by: callerUser.id,
+        decided_at: new Date().toISOString(),
+      };
+      if (['Minor', 'Major', 'Critical'].includes(severity)) {
+        updatePayload.severity = severity;
+      }
+
+      const { data: updated, error: updErr } = await supabaseAdmin
+        .from('disciplinary_incidents')
+        .update(updatePayload)
+        .eq('id', recordId)
+        .select()
+        .single();
+      if (updErr) return { status: 400, body: { error: updErr.message } };
+
+      return { status: 200, body: { success: true, record: updated } };
+    }
+
+    case 'hod_get_department_attendance': {
+      const { deptStudents, studentProfiles } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const studentLookup = new Map<string, any>();
+      for (const s of deptStudents) {
+        if (s.id) studentLookup.set(s.id, s);
+        if (s.user_id) studentLookup.set(s.user_id, s);
+        if (s.profile_id) studentLookup.set(s.profile_id, s);
+      }
+      for (const p of studentProfiles) {
+        if (!studentLookup.has(p.id)) studentLookup.set(p.id, p);
+      }
+
+      const { data: sessions } = await supabaseAdmin
+        .from('class_attendance_sessions')
+        .select('*')
+        .order('session_date', { ascending: false });
+
+      const deptSessions = (sessions || []).filter((sess: any) => hodMatchesDept(sess.class_name, hodDept));
+      const deptSessionMap = new Map<string, any>(deptSessions.map((s: any) => [s.id, s]));
+      const sessionIds = deptSessions.map((s: any) => s.id);
+
+      let records: any[] = [];
+      if (sessionIds.length > 0) {
+        const { data: recRows } = await supabaseAdmin
+          .from('student_attendance_records')
+          .select('*')
+          .in('session_id', sessionIds);
+        records = recRows || [];
+      }
+
+      const enrichedRecords = records.map((r: any) => {
+        const sess = deptSessionMap.get(r.session_id);
+        const stu = studentLookup.get(r.student_id);
+        return {
+          ...r,
+          session_date: sess?.session_date || r.created_at?.split('T')[0] || '',
+          class_name: sess?.class_name || stu?.class_name || '',
+          subject: sess?.subject || '',
+          period_number: sess?.period_number || null,
+          student_name: r.student_name || stu?.name || 'Student',
+          student_code: stu?.student_id || stu?.roll_number || '',
+          year: stu?.year || null,
+          semester: stu?.semester || null,
+          course: stu?.course || hodDept,
+        };
+      });
+
+      return {
+        status: 200,
+        body: {
+          success: true,
+          department: hodDept,
+          students: deptStudents,
+          sessions: deptSessions,
+          records: enrichedRecords,
+        },
+      };
+    }
+
+    case 'hod_get_notifications': {
+      const { data: notifs, error } = await supabaseAdmin
+        .from('notifications')
+        .select('*')
+        .eq('user_id', callerUser.id)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) return { status: 400, body: { error: error.message } };
+      return { status: 200, body: { success: true, notifications: notifs || [] } };
+    }
+
+    case 'hod_mark_notification_read': {
+      const { notificationId, markAll } = body;
+      if (markAll) {
+        await supabaseAdmin
+          .from('notifications')
+          .update({ read: true })
+          .eq('user_id', callerUser.id)
+          .eq('read', false);
+        return { status: 200, body: { success: true } };
+      }
+      if (!notificationId) return { status: 400, body: { error: 'notificationId is required.' } };
+      await supabaseAdmin
+        .from('notifications')
+        .update({ read: true })
+        .eq('id', notificationId)
+        .eq('user_id', callerUser.id);
+      return { status: 200, body: { success: true } };
+    }
+
+    case 'hod_get_dashboard_overview': {
+      const [{ deptStudents, studentProfiles }, teachersRes, staffLeavesRes, stuLeavesRes, discRes, sessRes] =
+        await Promise.all([
+          fetchHodDeptStudents(supabaseAdmin, hodDept),
+          supabaseAdmin.from('profiles').select('id, name, department, status').eq('role', 'teacher'),
+          supabaseAdmin.from('staff_leave_applications').select('*').order('created_at', { ascending: false }),
+          supabaseAdmin.from('student_leave_requests').select('*').order('created_at', { ascending: false }),
+          supabaseAdmin.from('disciplinary_incidents').select('*').order('incident_date', { ascending: false }).limit(50),
+          supabaseAdmin.from('class_attendance_sessions').select('*').order('session_date', { ascending: false }).limit(200),
+        ]);
+
+      const deptTeachers = (teachersRes.data || []).filter((t: any) => hodMatchesDept(t.department, hodDept));
+      const deptTeacherIds = new Set(deptTeachers.map((t: any) => t.id));
+      const validStudentIds = new Set<string>([
+        ...deptStudents.flatMap((s: any) => [s.id, s.user_id, s.profile_id].filter(Boolean)),
+        ...studentProfiles.map((p: any) => p.id),
+      ]);
+
+      const deptTeacherLeaves = (staffLeavesRes.data || []).filter(
+        (l: any) => hodMatchesDept(l.department, hodDept) || (l.user_id && deptTeacherIds.has(l.user_id))
+      );
+      const pendingTeacherLeaves = deptTeacherLeaves.filter((l: any) => ['Pending_HOD', 'Pending'].includes(l.status));
+
+      const deptStudentLeaves = (stuLeavesRes.data || []).filter((l: any) => validStudentIds.has(l.student_id));
+      const pendingStudentLeaves = deptStudentLeaves.filter((l: any) => l.status === 'Pending');
+
+      const recentDisciplinary = (discRes.data || [])
+        .filter((d: any) => (d.student_id && validStudentIds.has(d.student_id)) || hodMatchesDept(d.class_name, hodDept))
+        .slice(0, 10);
+
+      const deptSessions = (sessRes.data || []).filter((s: any) => hodMatchesDept(s.class_name, hodDept));
+      let attendancePct = 0;
+      const lowAttendanceStudents: any[] = [];
+
+      if (deptSessions.length > 0) {
+        const { data: attRecs } = await supabaseAdmin
+          .from('student_attendance_records')
+          .select('student_id, student_name, status, session_id')
+          .in('session_id', deptSessions.map((s: any) => s.id));
+
+        const recs = attRecs || [];
+        const presentCount = recs.filter((r: any) => ['present', 'late', 'od'].includes(hodNorm(r.status))).length;
+        attendancePct = recs.length > 0 ? Math.round((presentCount / recs.length) * 100) : 0;
+
+        const perStudent = new Map<string, { present: number; total: number; name: string }>();
+        for (const r of recs) {
+          const cur = perStudent.get(r.student_id) || { present: 0, total: 0, name: r.student_name || 'Student' };
+          cur.total += 1;
+          if (['present', 'late', 'od'].includes(hodNorm(r.status))) cur.present += 1;
+          perStudent.set(r.student_id, cur);
+        }
+
+        for (const s of deptStudents) {
+          const stat = perStudent.get(s.id) || (s.user_id ? perStudent.get(s.user_id) : undefined) || (s.profile_id ? perStudent.get(s.profile_id) : undefined);
+          if (stat && stat.total > 0) {
+            const pct = Math.round((stat.present / stat.total) * 100);
+            if (pct < 75) {
+              lowAttendanceStudents.push({
+                id: s.id,
+                student_id: s.student_id,
+                name: s.name,
+                class_name: s.class_name,
+                semester: s.semester,
+                present: stat.present,
+                total: stat.total,
+                percentage: pct,
+              });
+            }
+          }
+        }
+      }
+
+      return {
+        status: 200,
+        body: {
+          success: true,
+          department: hodDept,
+          stats: {
+            totalStudents: deptStudents.length,
+            totalTeachers: deptTeachers.length,
+            pendingTeacherLeaves: pendingTeacherLeaves.length,
+            pendingStudentLeaves: pendingStudentLeaves.length,
+            departmentAttendancePct: attendancePct,
+            lowAttendanceCount: lowAttendanceStudents.length,
+            recentDisciplinaryCount: recentDisciplinary.length,
+          },
+          lowAttendanceStudents: lowAttendanceStudents.slice(0, 15),
+          recentDisciplinary,
+          pendingTeacherLeaves: pendingTeacherLeaves.slice(0, 5),
+          pendingStudentLeaves: pendingStudentLeaves.slice(0, 5),
+        },
+      };
+    }
+
+    default:
+      return { status: 400, body: { error: `Unknown HOD action: "${action}"` } };
+  }
+}
+

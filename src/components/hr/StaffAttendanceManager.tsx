@@ -196,6 +196,10 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
   const [ruleVersions, setRuleVersions] = useState<PayrollRuleVersion[]>([]);
   const [draftDay, setDraftDay] = useState<Record<string, DraftAttendanceEntry>>({});
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set());
+  const [editingKeys, setEditingKeys] = useState<Set<string>>(new Set());
+  const isAuthorizedEditor = ['admin', 'principal', 'hr_manager'].includes(
+    String(user?.role || '').toLowerCase()
+  );
 
   // Employee-wise history state
   const [selectedEmployeeKey, setSelectedEmployeeKey] = useState<string>('');
@@ -410,6 +414,7 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
     }
     setDraftDay(nextDraft);
     setDirtyKeys(new Set());
+    setEditingKeys(new Set());
     setSelectedKeys(new Set());
   }, [unifiedStaff, savedForSelectedDateMap, approvedLeaveByUserOnDate, selectedDate]);
 
@@ -561,9 +566,9 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
     setDraftDay((prev) => {
       const next = { ...prev };
       for (const s of targets) {
-        if (onlyUnmarked) {
-          const saved = savedForSelectedDateMap.get(s.userId) || savedForSelectedDateMap.get(s.employeeId);
-          if (saved) continue;
+        const saved = savedForSelectedDateMap.get(s.userId) || savedForSelectedDateMap.get(s.employeeId);
+        if (saved && (onlyUnmarked || !editingKeys.has(s.key))) {
+          continue;
         }
         const cur = next[s.key] || {
           status: 'Present' as CanonicalAttendanceStatus,
@@ -629,20 +634,33 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
   };
 
   const handleSaveSingleRow = async (s: UnifiedStaffMember, verify = true) => {
+    const saved = savedForSelectedDateMap.get(s.userId) || savedForSelectedDateMap.get(s.employeeId);
+    const isEditing = editingKeys.has(s.key);
+    if (saved && (!isEditing || !isAuthorizedEditor)) {
+      toast.info(`Attendance is already marked as "${toCanonicalUiStatus(saved.status)}" for ${s.name} on ${selectedDate}.`);
+      return;
+    }
+
     try {
       setSavingRowKey(s.key);
       const record = buildRecordForMember(s, verify);
-      const next = await hrAttendanceLeaveService.upsertSingleAttendance(record);
+      const next = await hrAttendanceLeaveService.upsertSingleAttendance(record, Boolean(saved && isEditing));
       setMonthRecords(next);
       setDirtyKeys((prev) => {
         const copy = new Set(prev);
         copy.delete(s.key);
         return copy;
       });
+      setEditingKeys((prev) => {
+        const copy = new Set(prev);
+        copy.delete(s.key);
+        return copy;
+      });
       toast.success(
-        `${s.name} (${s.employeeId}) updated to "${record.status}"${verify ? ' & verified for payroll' : ''} on ${selectedDate}.`
+        `${s.name} (${s.employeeId}) ${saved ? 'updated' : 'marked'} as "${record.status}"${verify ? ' & verified for payroll' : ''} on ${selectedDate}.`
       );
     } catch (err: any) {
+      await loadMonthData();
       toast.error(err?.message || `Failed to save attendance for ${s.name}.`);
     } finally {
       setSavingRowKey(null);
@@ -657,18 +675,36 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
     try {
       setSaving(true);
       const monthIso = selectedDate.slice(0, 7);
-      const rows: StaffAttendanceRecord[] = unifiedStaff.map((s) =>
+      const latestMonth = await hrAttendanceLeaveService.getMonthlyAttendance(monthIso);
+      const latestOnDate = new Set<string>();
+      for (const r of latestMonth) {
+        if (r.date !== selectedDate) continue;
+        if (r.userId) latestOnDate.add(r.userId);
+        if (r.employeeCode) latestOnDate.add(r.employeeCode);
+      }
+
+      const unmarkedStaff = unifiedStaff.filter(
+        (s) => !latestOnDate.has(s.userId) && !latestOnDate.has(s.employeeId)
+      );
+      if (unmarkedStaff.length === 0) {
+        setMonthRecords(latestMonth);
+        toast.info(`Attendance is already marked for all staff on ${selectedDate}. Use Edit on individual rows for corrections.`);
+        return;
+      }
+
+      const rows: StaffAttendanceRecord[] = unmarkedStaff.map((s) =>
         buildRecordForMember(s, verifyForPayroll)
       );
-      const next = await hrAttendanceLeaveService.saveDailyAttendance(monthIso, selectedDate, rows);
+      const next = await hrAttendanceLeaveService.saveDailyAttendance(monthIso, selectedDate, rows, false);
       setMonthRecords(next);
       setDirtyKeys(new Set());
       toast.success(
         verifyForPayroll
-          ? `Saved & verified attendance for ${rows.length} active staff on ${selectedDate}. Payroll deductions updated automatically.`
-          : `Saved draft attendance for ${rows.length} staff on ${selectedDate}. Verify before final payroll run.`
+          ? `Saved & verified attendance for ${rows.length} unmarked staff on ${selectedDate}.`
+          : `Saved draft attendance for ${rows.length} unmarked staff on ${selectedDate}.`
       );
     } catch (err: any) {
+      await loadMonthData();
       toast.error(err?.message || 'Failed to save daily attendance.');
     } finally {
       setSaving(false);
@@ -1372,6 +1408,9 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                           verified: false,
                         };
                         const isDirty = dirtyKeys.has(s.key);
+                        const isAlreadyMarked = Boolean(saved);
+                        const isEditing = editingKeys.has(s.key);
+                        const isLocked = isAlreadyMarked && !isEditing;
                         const isPaidLeaveRule =
                           approvedLeave &&
                           !(effectiveRule?.unpaidLeaveTypes || ['LOP', 'Loss of Pay', 'Unpaid']).some((t) =>
@@ -1406,16 +1445,24 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                             <td className="p-3 space-y-1">
                               <div>
                                 {saved ? (
-                                  saved.verified !== false ? (
-                                    <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
-                                      <BadgeCheck className="w-3 h-3 mr-1" />
-                                      {isDirty ? 'Edited (Re-verify)' : 'Verified'}
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] ${STATUS_STYLES[toCanonicalUiStatus(saved.status)]}`}
+                                    >
+                                      Marked: {toCanonicalUiStatus(saved.status)}
                                     </Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-300 text-[10px]">
-                                      Draft Saved
-                                    </Badge>
-                                  )
+                                    {saved.verified !== false ? (
+                                      <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                                        <BadgeCheck className="w-3 h-3 mr-1" />
+                                        {isEditing ? 'Editing' : 'Verified'}
+                                      </Badge>
+                                    ) : (
+                                      <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-300 text-[10px]">
+                                        Draft Saved
+                                      </Badge>
+                                    )}
+                                  </div>
                                 ) : (
                                   <Badge variant="outline" className="text-slate-400 border-slate-200 text-[10px]">
                                     Not Marked
@@ -1441,12 +1488,13 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                                   <button
                                     key={st}
                                     type="button"
+                                    disabled={isLocked}
                                     onClick={() => updateDraftEntry(s.key, { status: st })}
                                     className={`px-2 py-1 rounded-md border text-[11px] font-semibold transition ${
                                       entry.status === st
                                         ? STATUS_STYLES[st]
                                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                                    }`}
+                                    } ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
                                   >
                                     {st}
                                   </button>
@@ -1457,6 +1505,7 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                               <input
                                 type="checkbox"
                                 aria-label={`Late arrival for ${s.name}`}
+                                disabled={isLocked}
                                 checked={entry.isLate}
                                 onChange={(e) => updateDraftEntry(s.key, { isLate: e.target.checked })}
                               />
@@ -1465,6 +1514,7 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                               <Input
                                 type="number"
                                 aria-label={`Overtime hours for ${s.name}`}
+                                disabled={isLocked}
                                 min={0}
                                 max={12}
                                 step={0.5}
@@ -1476,6 +1526,7 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                             <td className="p-3">
                               <Input
                                 aria-label={`Remarks for ${s.name}`}
+                                disabled={isLocked}
                                 placeholder="Note..."
                                 value={entry.remarks}
                                 onChange={(e) => updateDraftEntry(s.key, { remarks: e.target.value })}
@@ -1483,22 +1534,76 @@ export function StaffAttendanceManager({ staffRecords, staffProfiles }: Props) {
                               />
                             </td>
                             <td className="p-3 text-right">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={isDirty || !saved ? 'default' : 'outline'}
-                                disabled={savingRowKey === s.key || saving}
-                                onClick={() => void handleSaveSingleRow(s, true)}
-                                className={`h-7 px-2.5 text-[11px] ${
-                                  isDirty || !saved
-                                    ? 'bg-[#4688BD] hover:bg-[#304B8E] text-white'
-                                    : 'text-slate-700'
-                                }`}
-                                title="Update and verify this employee's attendance without creating duplicates"
-                              >
-                                <Edit3 className="w-3 h-3 mr-1" />
-                                {savingRowKey === s.key ? 'Saving...' : saved ? 'Update' : 'Save'}
-                              </Button>
+                              {isLocked ? (
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled
+                                    className="h-7 px-2 text-[11px] text-emerald-700 border-emerald-200 bg-emerald-50/70"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                                    Marked
+                                  </Button>
+                                  {isAuthorizedEditor && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() =>
+                                        setEditingKeys((prev) => new Set(prev).add(s.key))
+                                      }
+                                      className="h-7 px-2 text-[11px] text-slate-700"
+                                      title="Edit existing attendance record"
+                                    >
+                                      <Edit3 className="w-3 h-3 mr-1" />
+                                      Edit
+                                    </Button>
+                                  )}
+                                </div>
+                              ) : isAlreadyMarked && isEditing ? (
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={savingRowKey === s.key || saving}
+                                    onClick={() => void handleSaveSingleRow(s, true)}
+                                    className="h-7 px-2.5 text-[11px] bg-[#4688BD] hover:bg-[#304B8E] text-white"
+                                  >
+                                    <Save className="w-3 h-3 mr-1" />
+                                    {savingRowKey === s.key ? 'Saving...' : 'Update'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={savingRowKey === s.key}
+                                    onClick={() =>
+                                      setEditingKeys((prev) => {
+                                        const copy = new Set(prev);
+                                        copy.delete(s.key);
+                                        return copy;
+                                      })
+                                    }
+                                    className="h-7 px-2 text-[11px]"
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={savingRowKey === s.key || saving}
+                                  onClick={() => void handleSaveSingleRow(s, true)}
+                                  className="h-7 px-2.5 text-[11px] bg-[#4688BD] hover:bg-[#304B8E] text-white"
+                                  title="Mark and verify this employee's attendance"
+                                >
+                                  <Save className="w-3 h-3 mr-1" />
+                                  {savingRowKey === s.key ? 'Saving...' : 'Save'}
+                                </Button>
+                              )}
                             </td>
                           </tr>
                         );

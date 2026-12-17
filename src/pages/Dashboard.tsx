@@ -12,6 +12,7 @@ import { ROLE_CONFIGS } from '@/config/roles';
 const StudentDashboard = lazyWithRetry(() => import('@/components/dashboards/StudentDashboard').then(m => ({ default: m.StudentDashboard })));
 const ParentDashboard = lazyWithRetry(() => import('@/components/dashboards/ParentDashboard').then(m => ({ default: m.ParentDashboard })));
 const TeacherDashboard = lazyWithRetry(() => import('@/components/dashboards/TeacherDashboard').then(m => ({ default: m.TeacherDashboard })));
+const HODDashboard = lazyWithRetry(() => import('@/components/dashboards/HODDashboard'));
 const AdminDashboard = lazyWithRetry(() => import('@/components/dashboards/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const PrincipalDashboard = lazyWithRetry(() => import('@/components/dashboards/PrincipalDashboard'));
 const ReceptionistDashboard = lazyWithRetry(() => import('@/components/dashboards/ReceptionistDashboard'));
@@ -112,8 +113,10 @@ const DashboardInner = () => {
         dashboardContent = <ParentDashboard />;
         break;
       case 'teacher':
-      case 'hod':
         dashboardContent = <TeacherDashboard />;
+        break;
+      case 'hod':
+        dashboardContent = <HODDashboard />;
         break;
       case 'admin':
         dashboardContent = <AdminDashboard />;
@@ -195,6 +198,11 @@ const DashboardInner = () => {
         <PrincipalDashboard />
       </>
     );
+  }
+
+  // HOD portal has its own dedicated department-isolated shell
+  if (activeRole === 'hod') {
+    return <HODDashboard />;
   }
 
   if (activeRole === 'parent') {

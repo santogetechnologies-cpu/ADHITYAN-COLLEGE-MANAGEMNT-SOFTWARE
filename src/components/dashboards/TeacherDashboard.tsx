@@ -23,7 +23,8 @@ import {
   Plus,
   X,
   MessageSquare,
-  Settings
+  Settings,
+  Megaphone
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { matchesStudentClass } from '@/config/academicClassRegistry';
@@ -52,6 +53,7 @@ import { SubjectCombobox } from '@/components/shared/SubjectCombobox';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
 import { Assignment, AssignmentSubmission, ExamResult, StudentAttendance, Profile } from '@/types/database.types';
+import { PortalAnnouncementsSection } from '@/components/shared/PortalAnnouncementsSection';
 import { EditableText } from '@/components/customizer/EditableText';
 import { EditableZone } from '@/components/customizer/EditableZone';
 
@@ -88,9 +90,9 @@ export function TeacherDashboard() {
   const [view, setView] = useState<'classes' | 'workspace' | 'timetable'>('classes');
   const [selectedClass, setSelectedClass] = useState<string>('');
 
-  // Workspace Tab: students | attendance | assignments | marks | lesson-updates | messages | settings
+  // Workspace Tab: students | attendance | assignments | marks | lesson-updates | announcements | messages | settings
   const validWorkspaceTabs = useMemo(() => new Set([
-    'students', 'attendance', 'assignments', 'marks', 'lesson-updates', 'messages', 'settings'
+    'students', 'attendance', 'assignments', 'marks', 'lesson-updates', 'announcements', 'messages', 'settings'
   ]), []);
 
   const rawTab = searchParams.get('tab') || 'students';
@@ -668,6 +670,7 @@ export function TeacherDashboard() {
             { id: 'assignments', label: 'Assignments', icon: FileText },
             { id: 'marks', label: 'Marks', icon: Award },
             { id: 'lesson-updates', label: 'Lesson Updates', icon: BookOpen },
+            { id: 'announcements', label: 'Announcements', icon: Megaphone },
             { id: 'messages', label: 'Message Guardians', icon: MessageSquare },
             { id: 'settings', label: 'Settings', icon: Settings },
           ].map(({ id, label, icon: Icon }) => (
@@ -1035,6 +1038,11 @@ export function TeacherDashboard() {
       {/* ────────────────────────────────────────────────────────────────── */}
       {workspaceTab === 'lesson-updates' && (
         <DailyTeachingUpdate selectedClass={selectedClass} embedded={true} />
+      )}
+
+      {/* TAB 6b: DEDICATED ANNOUNCEMENTS */}
+      {workspaceTab === 'announcements' && (
+        <PortalAnnouncementsSection viewerRole="teacher" />
       )}
 
       {/* TAB 7: MESSAGE GUARDIANS & PORTAL ROLES */}

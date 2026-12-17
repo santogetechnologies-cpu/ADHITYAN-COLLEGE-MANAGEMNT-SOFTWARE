@@ -193,10 +193,10 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
   hod: {
     role: 'hod',
     label: 'Head of Department',
-    home: '/dashboard/teacher',
-    allowedRoutes: ['/student-leave', '/data-centre', '/dashboard', '/teachers/create-assignment', '/teachers/daily-update', '/teachers/generate-report'],
+    home: '/hod',
+    allowedRoutes: ['/hod', '/dashboard/hod'],
     navItems: [
-      { label: 'Department Desk', path: '/dashboard/teacher' },
+      { label: 'HOD Portal', path: '/hod' },
     ],
   },
   librarian: {

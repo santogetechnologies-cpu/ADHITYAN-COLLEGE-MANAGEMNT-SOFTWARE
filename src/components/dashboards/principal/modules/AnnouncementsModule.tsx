@@ -212,7 +212,7 @@ export function AnnouncementsModule({
 
                       <div className="flex items-center space-x-1 text-[11px] text-slate-500">
                         <Users className="w-3 h-3 text-slate-400" />
-                        <span>Audience: {b.target_audience}</span>
+                        <span>Audience: {b.target_audience === 'Faculty' ? 'Teachers / Faculty' : b.target_audience}</span>
                       </div>
                     </div>
 
@@ -306,7 +306,7 @@ export function AnnouncementsModule({
                 >
                   <option value="All">All Portals</option>
                   <option value="Students">Students Only</option>
-                  <option value="Faculty">Faculty Only</option>
+                  <option value="Faculty">Teachers Only</option>
                   <option value="Parents">Parents Only</option>
                 </select>
               </div>

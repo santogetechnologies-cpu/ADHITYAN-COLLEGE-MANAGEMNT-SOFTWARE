@@ -29,6 +29,8 @@ const AdminSettings = lazyWithRetry(() => import('@/pages/admin/AdminSettings'))
 const ProfileSettingsPage = lazyWithRetry(() => import('@/pages/ProfileSettingsPage'));
 const AdminOverview = lazyWithRetry(() => import('@/components/admin/AdminOverview'));
 const PrincipalDashboard = lazyWithRetry(() => import('@/components/dashboards/PrincipalDashboard'));
+const HODDashboard = lazyWithRetry(() => import('@/components/dashboards/HODDashboard'));
+const HodLogin = lazyWithRetry(() => import('@/pages/HodLogin'));
 const UserManagement = lazyWithRetry(() => import('@/components/admin/UserManagement'));
 const DepartmentManagement = lazyWithRetry(() => import('@/components/admin/DepartmentManagement'));
 const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
@@ -105,8 +107,9 @@ const App = () => (
               <RouteErrorBoundary>
               <Suspense fallback={<PageLoader />}>
               <Routes>
-                {/* Public Route */}
+                {/* Public Routes */}
                 <Route path="/" element={<Index />} />
+                <Route path="/hod-login" element={<HodLogin />} />
 
                 {/* Authenticated Dashboard Core */}
                 <Route
@@ -132,6 +135,22 @@ const App = () => (
                   element={
                     <ProtectedRoute allowedRoles={['principal', 'admin']}>
                       <Dashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/hod"
+                  element={
+                    <ProtectedRoute allowedRoles={['hod']}>
+                      <HODDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/hod/*"
+                  element={
+                    <ProtectedRoute allowedRoles={['hod']}>
+                      <HODDashboard />
                     </ProtectedRoute>
                   }
                 />

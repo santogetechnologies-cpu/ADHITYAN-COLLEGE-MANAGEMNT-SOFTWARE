@@ -27,6 +27,7 @@ interface MobileHeaderProps {
 }
 
 const SECONDARY_MODULES = [
+  { id: 'announcements', label: 'Announcements', description: 'Principal circulars & notices', icon: NavDailyUpdatesSvg },
   { id: 'learning', label: 'AI Study Assistant', description: '24/7 academic tutor', icon: NavAiTutorSvg },
   { id: 'daily-updates', label: 'Daily Teaching Updates', description: 'Classroom logs & notes', icon: NavDailyUpdatesSvg },
   { id: 'performance', label: 'Performance Analytics', description: 'Grades & subject trends', icon: NavPerformanceSvg },
@@ -45,6 +46,7 @@ const VIEW_TITLES: Record<string, string> = {
   timetable: 'Class Timetable',
   assignments: 'Assignments',
   fees: 'Fees & Payments',
+  announcements: 'Announcements',
   learning: 'AI Assistant',
   'daily-updates': 'Daily Updates',
   performance: 'Performance',

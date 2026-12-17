@@ -339,17 +339,23 @@ export function StaffPayrollSelfService() {
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : st === 'Rejected'
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : st === 'Pending_Principal'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
                               : 'bg-amber-50 text-amber-700 border-amber-200';
                           const statusLabel =
-                            st === 'Pending_HOD' || st === 'Pending_Principal' || st === 'Submitted'
-                              ? 'Pending (HR & Principal)'
+                            st === 'Pending_HOD' || st === 'Submitted'
+                              ? 'Pending HOD Approval'
+                              : st === 'Pending_Principal'
+                              ? 'HOD Approved • Pending Principal'
                               : st;
                           const decisionDetail =
                             st === 'Rejected'
-                              ? (l.rejection_reason ? `Rejected: ${l.rejection_reason}` : 'Declined by HR / Principal')
+                              ? (l.rejection_reason ? `Rejected: ${l.rejection_reason}` : 'Declined')
                               : st === 'Approved'
-                              ? `Approved${l.substitute_teacher_name ? ` • Sub: ${l.substitute_teacher_name}` : ' by HR / Principal'}`
-                              : 'Awaiting HR / Principal review';
+                              ? `Confirmed${l.substitute_teacher_name ? ` • Sub: ${l.substitute_teacher_name}` : ' by Principal'}`
+                              : st === 'Pending_Principal'
+                              ? 'Approved by HOD; awaiting Principal final confirmation'
+                              : 'Awaiting HOD review';
                           return (
                             <tr key={l.id}>
                               <td className="p-2 font-medium">{l.leave_type}</td>

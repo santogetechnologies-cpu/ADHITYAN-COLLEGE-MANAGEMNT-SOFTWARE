@@ -65,6 +65,15 @@ export const ALL_13_PORTALS: PortalRoleCard[] = [
     color: 'bg-emerald-600'
   },
   {
+    id: 'hod',
+    title: 'HOD Portal',
+    category: 'academic',
+    description: 'Department leadership, teacher & student leave approvals, attendance & discipline',
+    icon: Building2,
+    features: ['Department Dashboard', 'Two-Level Leave Approval', 'Student Discipline', 'Attendance Analytics'],
+    color: 'bg-teal-700'
+  },
+  {
     id: 'principal',
     title: 'Principal / Dean Portal',
     category: 'academic',

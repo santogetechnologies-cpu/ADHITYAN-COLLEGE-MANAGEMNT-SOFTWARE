@@ -480,7 +480,7 @@ export default function PrincipalDashboard() {
         setBroadcasts(prev => [created, ...prev]);
         toast({
           title: "Circular Dispatched",
-          description: `Dispatched to ${data.target_audience} across all college portals.`
+          description: `Dispatched to ${data.target_audience === 'Faculty' ? 'Teachers / Faculty' : data.target_audience}.`
         });
         return true;
       }
@@ -931,7 +931,7 @@ export default function PrincipalDashboard() {
                 >
                   <option value="All">All Campus Portals</option>
                   <option value="Students">Students Only</option>
-                  <option value="Faculty">Faculty & Staff</option>
+                  <option value="Faculty">Teachers Only</option>
                   <option value="Parents">Parents Only</option>
                 </select>
               </div>

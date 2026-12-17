@@ -6633,11 +6633,14 @@ export const db = {
     }
   },
 
-  async getInstitutionalBroadcasts(): Promise<T.InstitutionalBroadcast[]> {
+  async getInstitutionalBroadcasts(viewerRole?: string): Promise<T.InstitutionalBroadcast[]> {
     try {
       const { data, error } = await supabase.from('institutional_broadcasts').select('*').order('published_at', { ascending: false });
       if (error) throw error;
-      return data || [];
+      const rows = (data || []) as T.InstitutionalBroadcast[];
+      if (!viewerRole) return rows;
+      const { matchesBroadcastAudience } = await import('@/lib/broadcastAudience');
+      return rows.filter((b) => matchesBroadcastAudience(b.target_audience, viewerRole));
     } catch (err) {
       return [];
     }
@@ -6645,15 +6648,16 @@ export const db = {
 
   async createInstitutionalBroadcast(broadcast: Partial<T.InstitutionalBroadcast>): Promise<T.InstitutionalBroadcast | null> {
     try {
+      const { normalizeBroadcastAudience } = await import('@/lib/broadcastAudience');
       const payload: any = {
         title: broadcast.title,
         message: broadcast.message,
         category: broadcast.category || 'Circular',
         priority: broadcast.priority || 'Normal',
-        target_audience: broadcast.target_audience || 'All',
+        target_audience: normalizeBroadcastAudience(broadcast.target_audience),
         author_name: broadcast.author_name || (broadcast as any).published_by || 'Office of the Principal',
         author_id: broadcast.author_id || null,
-        published_at: broadcast.published_at || new Date().toISOString()
+        ...(broadcast.published_at ? { published_at: broadcast.published_at } : {}),
       };
       const { data, error } = await supabase.from('institutional_broadcasts').insert(payload).select().single();
       if (error || !data) {
@@ -7286,5 +7290,77 @@ export const db = {
 
   async recordEntranceResult(testId: string, result: { status: 'Completed' | 'Absent'; score?: number; maxScore?: number }): Promise<void> {
     await callAdminApi('record_entrance_result', { test_id: testId, status: result.status, score: result.score ?? null, max_score: result.maxScore ?? null });
+  },
+
+  // ===========================================================================
+  // HEAD OF DEPARTMENT (HOD) PORTAL (strictly department-scoped on server)
+  // ===========================================================================
+  async getHodDashboardOverview(): Promise<any> {
+    return await callAdminApi('hod_get_dashboard_overview');
+  },
+
+  async getHodTeachers(): Promise<{ department: string; teachers: any[] }> {
+    return await callAdminApi('hod_get_teachers');
+  },
+
+  async getHodTeacherLeaves(): Promise<{ department: string; leaves: T.StaffLeaveApplication[] }> {
+    return await callAdminApi('hod_get_teacher_leaves');
+  },
+
+  async decideHodTeacherLeave(leaveId: string, decision: 'Approve' | 'Reject', reason?: string): Promise<any> {
+    return await callAdminApi('hod_decide_teacher_leave', { leaveId, decision, reason });
+  },
+
+  async getHodStudents(): Promise<{ department: string; students: any[] }> {
+    return await callAdminApi('hod_get_students');
+  },
+
+  async getHodStudentLeaves(): Promise<{ department: string; requests: any[] }> {
+    return await callAdminApi('hod_get_student_leaves');
+  },
+
+  async decideHodStudentLeave(requestId: string, decision: 'Approve' | 'Reject', note?: string): Promise<any> {
+    return await callAdminApi('hod_decide_student_leave', { requestId, decision, note });
+  },
+
+  async getHodDisciplinaryRecords(): Promise<{ department: string; records: any[] }> {
+    return await callAdminApi('hod_get_disciplinary_records');
+  },
+
+  async createHodDisciplinaryRecord(payload: {
+    studentId: string;
+    incident: string;
+    severity: 'Minor' | 'Major' | 'Critical';
+    incidentDate?: string;
+    status?: 'Pending Review' | 'Under Investigation' | 'Resolved';
+    actionTaken?: string;
+  }): Promise<any> {
+    return await callAdminApi('hod_create_disciplinary_record', payload);
+  },
+
+  async updateHodDisciplinaryRecord(payload: {
+    recordId: string;
+    status?: 'Pending Review' | 'Under Investigation' | 'Resolved';
+    actionTaken?: string;
+    severity?: 'Minor' | 'Major' | 'Critical';
+  }): Promise<any> {
+    return await callAdminApi('hod_update_disciplinary_record', payload);
+  },
+
+  async getHodDepartmentAttendance(): Promise<{
+    department: string;
+    students: any[];
+    sessions: any[];
+    records: any[];
+  }> {
+    return await callAdminApi('hod_get_department_attendance');
+  },
+
+  async getHodNotifications(): Promise<{ notifications: any[] }> {
+    return await callAdminApi('hod_get_notifications');
+  },
+
+  async markHodNotificationRead(notificationId?: string, markAll = false): Promise<void> {
+    await callAdminApi('hod_mark_notification_read', { notificationId, markAll });
   },
 };

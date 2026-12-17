@@ -429,19 +429,31 @@ export function computeMonthlyStaffPayrollPreview(params: {
   };
 }
 
+function isSameStaffOnDate(a: StaffAttendanceRecord, b: StaffAttendanceRecord): boolean {
+  if (!a || !b || a.date !== b.date) return false;
+  const aUid = String(a.userId || '').trim();
+  const bUid = String(b.userId || '').trim();
+  const aCode = String(a.employeeCode || '').trim().toLowerCase();
+  const bCode = String(b.employeeCode || '').trim().toLowerCase();
+  if (aUid && bUid && aUid === bUid) return true;
+  if (aCode && bCode && aCode === bCode) return true;
+  return false;
+}
+
 function deduplicateAttendanceRecords(records: StaffAttendanceRecord[]): StaffAttendanceRecord[] {
-  const merged = new Map<string, StaffAttendanceRecord>();
+  const merged: StaffAttendanceRecord[] = [];
   for (const r of records) {
     if (!r || !r.date) continue;
     const empKey = String(r.userId || r.employeeCode || '').trim();
     if (!empKey) continue;
-    const k = `${r.date}::${empKey}`;
-    const existing = merged.get(k);
-    if (!existing || (r.updatedAt || '') >= (existing.updatedAt || '')) {
-      merged.set(k, r);
+    const idx = merged.findIndex((m) => isSameStaffOnDate(m, r));
+    if (idx === -1) {
+      merged.push(r);
+    } else if ((r.updatedAt || '') >= (merged[idx].updatedAt || '')) {
+      merged[idx] = r;
     }
   }
-  return Array.from(merged.values()).sort((a, b) => b.date.localeCompare(a.date));
+  return merged.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 function toAttendanceSettingKey(monthIso: string): string {
@@ -452,10 +464,11 @@ async function persistAttendanceToBackend(params: {
   monthIso: string;
   dateIso: string;
   mode: 'day' | 'single';
+  allowUpdate?: boolean;
   dayOrSingleRecords: StaffAttendanceRecord[];
   fullMonthRecords: StaffAttendanceRecord[];
 }): Promise<void> {
-  const { monthIso, dateIso, mode, dayOrSingleRecords, fullMonthRecords } = params;
+  const { monthIso, dateIso, mode, allowUpdate = false, dayOrSingleRecords, fullMonthRecords } = params;
   const settingKey = toAttendanceSettingKey(monthIso);
   let savedViaApi = false;
   let apiErrorMessage: string | null = null;
@@ -479,6 +492,7 @@ async function persistAttendanceToBackend(params: {
           monthIso,
           dateIso,
           mode,
+          allowUpdate,
           records: dayOrSingleRecords,
         }),
       });
@@ -568,18 +582,32 @@ export const hrAttendanceLeaveService = {
   async saveDailyAttendance(
     monthIso: string,
     dateIso: string,
-    dayRecords: StaffAttendanceRecord[]
+    dayRecords: StaffAttendanceRecord[],
+    allowUpdate = false
   ): Promise<StaffAttendanceRecord[]> {
     const dedupedDay = deduplicateAttendanceRecords(dayRecords.filter((r) => r.date === dateIso));
     const existing = await this.getMonthlyAttendance(monthIso);
+    const existingOnDate = existing.filter((r) => r.date === dateIso);
+    const toPersist = allowUpdate
+      ? dedupedDay
+      : dedupedDay.filter((r) => !existingOnDate.some((ex) => isSameStaffOnDate(ex, r)));
+
+    if (!allowUpdate && toPersist.length === 0) {
+      throw new Error(`Attendance is already marked for all selected staff on ${dateIso}. Use Edit on individual rows to update.`);
+    }
+
     const otherDays = existing.filter((r) => r.date !== dateIso);
-    const next = deduplicateAttendanceRecords([...dedupedDay, ...otherDays]);
+    const preservedOnDate = allowUpdate
+      ? existingOnDate.filter((ex) => !toPersist.some((r) => isSameStaffOnDate(ex, r)))
+      : existingOnDate;
+    const next = deduplicateAttendanceRecords([...toPersist, ...preservedOnDate, ...otherDays]);
 
     await persistAttendanceToBackend({
       monthIso,
       dateIso,
       mode: 'day',
-      dayOrSingleRecords: dedupedDay,
+      allowUpdate,
+      dayOrSingleRecords: toPersist,
       fullMonthRecords: next,
     });
     notifyAttendanceChanged(monthIso, dateIso);
@@ -587,22 +615,30 @@ export const hrAttendanceLeaveService = {
     return next;
   },
 
-  async upsertSingleAttendance(record: StaffAttendanceRecord): Promise<StaffAttendanceRecord[]> {
+  async upsertSingleAttendance(
+    record: StaffAttendanceRecord,
+    allowUpdate = false
+  ): Promise<StaffAttendanceRecord[]> {
     const cleanRecord: StaffAttendanceRecord = {
       ...record,
       updatedAt: record.updatedAt || new Date().toISOString(),
     };
     const existing = await this.getMonthlyAttendance(cleanRecord.monthIso);
-    const empKey = cleanRecord.userId || cleanRecord.employeeCode;
-    const filtered = existing.filter(
-      (r) => !(r.date === cleanRecord.date && (r.userId || r.employeeCode) === empKey)
-    );
+    const alreadyExists = existing.some((r) => isSameStaffOnDate(r, cleanRecord));
+    if (alreadyExists && !allowUpdate) {
+      throw new Error(
+        `Attendance is already marked for ${cleanRecord.employeeName || cleanRecord.employeeCode} on ${cleanRecord.date}. Use Edit to update.`
+      );
+    }
+
+    const filtered = existing.filter((r) => !isSameStaffOnDate(r, cleanRecord));
     const next = deduplicateAttendanceRecords([cleanRecord, ...filtered]);
 
     await persistAttendanceToBackend({
       monthIso: cleanRecord.monthIso,
       dateIso: cleanRecord.date,
       mode: 'single',
+      allowUpdate,
       dayOrSingleRecords: [cleanRecord],
       fullMonthRecords: next,
     });
