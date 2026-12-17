@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -120,6 +121,12 @@ export function StaffLeaveManager() {
   useEffect(() => {
     loadLeaves();
   }, [loadLeaves]);
+
+  useRealtimeSubscription({
+    table: 'staff_leave_applications',
+    onChange: () => { void loadLeaves(); },
+    onReconnect: () => { void loadLeaves(); },
+  });
 
   const handleUpdateStatus = async (id: string, newStatus: string) => {
     try {

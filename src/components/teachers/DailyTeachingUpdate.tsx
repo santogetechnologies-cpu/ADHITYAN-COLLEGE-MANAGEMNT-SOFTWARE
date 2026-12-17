@@ -512,7 +512,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
   }, [pastUpdates, feedSearch]);
 
   const mainBody = (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-6 max-w-4xl mx-auto" style={{ overflowAnchor: 'none' }}>
       <Card className="shadow-xs border border-slate-200">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -850,13 +850,14 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
         )}
       </Card>
 
-      {/* Feed of Published Teaching Updates */}
+      {/* Feed of Published Teaching Updates — displayed only in History */}
+      {showFullHistory && (
       <Card className="shadow-md">
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <CardTitle className="text-lg">
-                {showFullHistory ? 'All Published Teaching Updates' : 'Recent Published Updates'}
+                All Published Teaching Updates
               </CardTitle>
               <CardDescription>
                 {isAdminRole
@@ -961,6 +962,7 @@ export function DailyTeachingUpdate({ selectedClass, embedded = false }: DailyTe
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 

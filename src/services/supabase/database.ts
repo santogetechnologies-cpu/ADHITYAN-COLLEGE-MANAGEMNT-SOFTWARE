@@ -5097,26 +5097,80 @@ export const db = {
     }
   },
 
+  async createStaffLeaveApplication(app: Partial<T.StaffLeaveApplication>): Promise<T.StaffLeaveApplication> {
+    const isUuid = (val?: string) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+    const userId = isUuid(app.user_id) ? app.user_id! : null;
+    if (!userId) {
+      throw new Error('Authenticated staff user ID is required to submit a leave request.');
+    }
+
+    const startDate = String(app.start_date || '').trim();
+    const endDate = String(app.end_date || '').trim();
+    const reason = String(app.reason || '').trim();
+    if (!startDate || !endDate) {
+      throw new Error('Start date and end date are required.');
+    }
+    if (endDate < startDate) {
+      throw new Error('End date cannot be earlier than start date.');
+    }
+    if (!reason) {
+      throw new Error('Please provide a reason for your leave request.');
+    }
+
+    // Prevent duplicate / overlapping active leave applications for the same staff member
+    const { data: existingLeaves } = await supabase
+      .from('staff_leave_applications')
+      .select('id, start_date, end_date, status')
+      .eq('user_id', userId);
+
+    const overlapping = (existingLeaves || []).find((row: any) => {
+      const st = String(row.status || '').toLowerCase();
+      if (st === 'rejected' || st === 'cancelled') return false;
+      return String(row.start_date) <= endDate && String(row.end_date) >= startDate;
+    });
+    if (overlapping) {
+      throw new Error(
+        `A leave application (${overlapping.start_date} to ${overlapping.end_date}, ${overlapping.status}) already covers these dates.`
+      );
+    }
+
+    const spanDays = Math.max(
+      1,
+      Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86_400_000) + 1
+    );
+    const totalDays = Number(app.total_days) > 0 ? Math.min(Number(app.total_days), spanDays) : spanDays;
+
+    const sanitized: any = {
+      ...app,
+      user_id: userId,
+      staff_name: String(app.staff_name || 'Staff Member').trim(),
+      department: String(app.department || 'General').trim(),
+      leave_type: String(app.leave_type || 'Casual Leave (CL)').trim(),
+      start_date: startDate,
+      end_date: endDate,
+      total_days: totalDays,
+      reason,
+      status: app.status || 'Pending_HOD',
+      approved_by: isUuid(app.approved_by) ? app.approved_by : null,
+      substitute_teacher_id: isUuid(app.substitute_teacher_id) ? app.substitute_teacher_id : null,
+    };
+
+    const { data, error } = await supabase.from('staff_leave_applications').insert(sanitized).select().single();
+    if (error || !data) {
+      const admin = await getAdminClient();
+      if (admin) {
+        const res = await admin.from('staff_leave_applications').insert(sanitized).select().single();
+        if (!res.error && res.data) return res.data;
+        if (res.error) throw new Error(res.error.message || 'Failed to submit leave application.');
+      }
+      throw new Error(error?.message || 'Failed to submit leave application.');
+    }
+    return data;
+  },
+
   async submitStaffLeaveApplication(app: Partial<T.StaffLeaveApplication>): Promise<T.StaffLeaveApplication | null> {
     try {
-      const isUuid = (val?: string) => val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
-      const sanitized: any = {
-        ...app,
-        user_id: isUuid(app.user_id) ? app.user_id : null,
-        approved_by: isUuid(app.approved_by) ? app.approved_by : null,
-        substitute_teacher_id: isUuid(app.substitute_teacher_id) ? app.substitute_teacher_id : null,
-      };
-
-      const { data, error } = await supabase.from('staff_leave_applications').insert(sanitized).select().single();
-      if (error || !data) {
-        const admin = await getAdminClient();
-        if (admin) {
-          const res = await admin.from('staff_leave_applications').insert(sanitized).select().single();
-          if (!res.error && res.data) return res.data;
-        }
-      }
-      if (error) throw error;
-      return data;
+      return await this.createStaffLeaveApplication(app);
     } catch (err) {
       console.error('submitStaffLeaveApplication error:', err);
       return null;

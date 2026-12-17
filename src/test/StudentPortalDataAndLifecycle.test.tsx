@@ -190,6 +190,7 @@ describe('Student Portal Backend Queries & Lifecycle Rules', () => {
     vi.spyOn(db, 'getStudentFees').mockResolvedValue([]);
     vi.spyOn(db, 'getNotifications').mockResolvedValue([]);
     vi.spyOn(db, 'getStudentTransportAssignment').mockResolvedValue(null);
+    vi.spyOn(db, 'getSemesterClassTeacher').mockResolvedValue(null);
 
     render(
       <MemoryRouter>

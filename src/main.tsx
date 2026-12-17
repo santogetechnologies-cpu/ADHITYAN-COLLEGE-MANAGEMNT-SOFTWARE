@@ -3,6 +3,12 @@ import App from './App.tsx'
 import './index.css'
 
 if (typeof window !== 'undefined') {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => { void r.unregister(); });
+    }).catch(() => {});
+  }
+
   window.addEventListener('vite:preloadError', (event) => {
     try {
       const key = 'adhityan-chunk-reload-ts';

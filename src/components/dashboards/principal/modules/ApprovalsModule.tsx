@@ -175,7 +175,7 @@ export function ApprovalsModule({
 
       {/* 2. Approvals Tabs */}
       <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as any)} className="w-full">
-        <TabsList className="grid grid-cols-2 sm:grid-cols-4 h-9 bg-slate-100 p-0.5 rounded-lg">
+        <TabsList className="grid grid-cols-2 sm:grid-cols-4 h-auto min-h-9 bg-slate-100 p-1 rounded-lg gap-1">
           <TabsTrigger value="leaves" className="text-xs data-[state=active]:bg-white flex items-center justify-center space-x-1.5">
             <GraduationCap className="w-3.5 h-3.5" />
             <span>Faculty Leaves</span>

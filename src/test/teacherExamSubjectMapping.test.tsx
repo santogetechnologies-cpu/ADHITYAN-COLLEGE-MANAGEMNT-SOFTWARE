@@ -3,9 +3,16 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TeacherExamsTab } from '@/components/teachers/TeacherExamsTab';
 
 const mockSaveResults = vi.fn().mockResolvedValue({ saved: 1 });
+const mockUser = { id: 't-1', name: 'Dr. Faculty', role: 'teacher' as const };
 
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 't-1', name: 'Dr. Faculty', role: 'teacher' } }),
+  useAuth: () => ({ user: mockUser }),
+}));
+
+vi.mock('@/services/departmentSubjectsService', () => ({
+  departmentSubjectsService: {
+    getSubjectsForCourse: vi.fn().mockResolvedValue([]),
+  },
 }));
 
 vi.mock('@/hooks/useRealtimeSubscription', () => ({
@@ -22,7 +29,10 @@ vi.mock('@/services/supabase/database', () => ({
   db: {
     getTeacherAssignedClassesAndSubjects: vi.fn().mockResolvedValue({
       assignedClasses: ['B.Sc. Cardiac Technology (Semester 1)'],
-      assignedSubjects: [],
+      assignedSubjects: ['Cardiovascular Anatomy'],
+      classSubjectPairs: [
+        { className: 'B.Sc. Cardiac Technology (Semester 1)', subject: 'Cardiovascular Anatomy' },
+      ],
     }),
     getExams: vi.fn().mockResolvedValue([
       { id: 'ex-1', name: 'End Semester Exam', title: 'End Semester Exam' },

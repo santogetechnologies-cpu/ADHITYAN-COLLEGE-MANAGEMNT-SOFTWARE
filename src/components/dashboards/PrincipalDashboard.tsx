@@ -761,7 +761,7 @@ export default function PrincipalDashboard() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50/60 flex">
+    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50/60">
       {/* -------------------------------------------------------------------- */}
       {/* 1. DEDICATED PRINCIPAL SIDEBAR (EXACTLY 13 MODULES)                  */}
       {/* -------------------------------------------------------------------- */}
@@ -788,7 +788,11 @@ export default function PrincipalDashboard() {
       {/* -------------------------------------------------------------------- */}
       {/* 2. MAIN EXECUTIVE CONTENT WORKSPACE                                  */}
       {/* -------------------------------------------------------------------- */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div
+        className={`flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out ${
+          !insideAdminShell ? (sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]') : ''
+        }`}
+      >
         {/* Top Executive Header Bar */}
         <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
@@ -858,7 +862,7 @@ export default function PrincipalDashboard() {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full min-w-0 mx-auto">
           {loading ? (
             <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-3">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -904,7 +908,7 @@ export default function PrincipalDashboard() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Priority Level</label>
                 <select

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -101,10 +101,11 @@ export function TeacherDashboard() {
       const next = new URLSearchParams(prev);
       next.set('tab', tab);
       return next;
-    }, { replace: false });
+    }, { replace: true });
   }, [setSearchParams]);
 
   const [loading, setLoading] = useState(true);
+  const hasLoadedOnceRef = useRef(false);
   const [assignedClassRosters, setAssignedClassRosters] = useState<ClassRoster[]>([]);
   const [attendanceRecordsList, setAttendanceRecordsList] = useState<StudentAttendance[]>([]);
   const [examResultsList, setExamResultsList] = useState<ExamResult[]>([]);
@@ -140,12 +141,16 @@ export function TeacherDashboard() {
 
   // ── Load Teacher Data ──
   const loadTeacherDashboard = useCallback(async () => {
-    if (!user?.id) return;
-    setLoading(true);
+    const teacherId = user?.id;
+    const teacherName = user?.name;
+    if (!teacherId) return;
+    if (!hasLoadedOnceRef.current) {
+      setLoading(true);
+    }
 
     try {
       const [assignedRosters, examResults, attendance, allAssignments, allSubmissions, wdConfig] = await Promise.all([
-        db.getTeacherAssignedClassRosters(user.id, user.name),
+        db.getTeacherAssignedClassRosters(teacherId, teacherName),
         (async () => { try { return await db.getExamResults(); } catch { return []; } })(),
         db.getStudentAttendance(''),
         db.getAssignments(),
@@ -174,9 +179,10 @@ export function TeacherDashboard() {
     } catch (err) {
       console.warn('loadTeacherDashboard warning:', err);
     } finally {
+      hasLoadedOnceRef.current = true;
       setLoading(false);
     }
-  }, [user]);
+  }, [user?.id, user?.name]);
 
   useEffect(() => {
     loadTeacherDashboard();

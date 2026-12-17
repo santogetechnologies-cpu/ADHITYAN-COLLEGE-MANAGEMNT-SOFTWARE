@@ -70,9 +70,26 @@ vi.mock('@/services/supabase/database', () => ({
   },
 }));
 
+const makeDefaultChain = (data: any = []) => {
+  const result = { data, error: null };
+  const chain: any = {
+    select: () => chain,
+    eq: () => chain,
+    neq: () => chain,
+    in: () => chain,
+    order: () => chain,
+    limit: () => chain,
+    maybeSingle: () => Promise.resolve({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }),
+    single: () => Promise.resolve({ data: Array.isArray(data) ? data[0] ?? null : data, error: null }),
+    then: (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject),
+  };
+  return chain;
+};
+
 describe('Admin Timetable Subject Combobox & Teacher Subject Assignment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSupabaseFrom.mockImplementation(() => makeDefaultChain([]));
   });
 
   it('prevents duplicate subjects and saves new subjects in departmentSubjectsService', async () => {
@@ -103,7 +120,7 @@ describe('Admin Timetable Subject Combobox & Teacher Subject Assignment', () => 
           }),
         };
       }
-      return { select: () => Promise.resolve({ data: [], error: null }) };
+      return makeDefaultChain([]);
     });
 
     const dupRes = await departmentSubjectsService.addSubjectForCourse(
@@ -263,7 +280,7 @@ describe('Admin Timetable Subject Combobox & Teacher Subject Assignment', () => 
           }),
         };
       }
-      return { select: () => Promise.resolve({ data: [], error: null }) };
+      return makeDefaultChain([]);
     });
 
     const sem2Subjects = await departmentSubjectsService.getSubjectsForCourse(

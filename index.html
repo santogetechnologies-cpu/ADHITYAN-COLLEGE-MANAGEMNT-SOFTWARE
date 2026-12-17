@@ -4,6 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <script>
+      window.addEventListener('error', function (e) {
+        var t = e && e.target;
+        if (!t || (t.tagName !== 'LINK' && t.tagName !== 'SCRIPT')) return;
+        if (t.tagName === 'LINK' && t.rel !== 'stylesheet') return;
+        var src = t.href || t.src || '';
+        if (src.indexOf('/assets/') === -1) return;
+        try {
+          var k = 'adhityan-chunk-reload-ts';
+          var last = Number(window.sessionStorage.getItem(k) || '0');
+          if (Date.now() - last > 15000) {
+            window.sessionStorage.setItem(k, String(Date.now()));
+            window.location.reload();
+          }
+        } catch (_) {}
+      }, true);
+    </script>
     <title>Adhithyan - AI&MCP Edu System</title>
     <meta name="description" content="Comprehensive role-based SaaS platform for educational institutions featuring AI-driven learning, wellness tracking, analytics, and seamless communication between students, parents, teachers, and administrators." />
     <meta name="keywords" content="education software, student management, learning platform, AI education, school management system" />

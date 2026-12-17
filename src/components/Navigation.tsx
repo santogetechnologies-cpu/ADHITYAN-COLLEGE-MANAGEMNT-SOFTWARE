@@ -163,7 +163,7 @@ export function Navigation({
     : 'College Management ERP';
 
   return (
-    <div className={cn('min-h-screen w-full bg-background', className)}>
+    <div className={cn('min-h-screen w-full overflow-x-hidden bg-background', className)}>
       <PortalSidebar
         sections={sections}
         homeTo={home}

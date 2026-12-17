@@ -229,8 +229,9 @@ export const departmentSubjectsService = {
 
     const collected: string[] = [];
     const checkedKeys = new Set<string>();
+    let foundSemesterSpecific = false;
 
-    const collectFromKey = (key?: string) => {
+    const collectFromKey = (key?: string, semOnly = false) => {
       const k = (key || '').trim();
       if (!k || checkedKeys.has(k)) return;
       checkedKeys.add(k);
@@ -240,9 +241,11 @@ export const departmentSubjectsService = {
         deptSemMap && Object.values(deptSemMap).some((arr) => Array.isArray(arr) && arr.length > 0);
 
       if (normSem && hasAnySemesterSpecific) {
+        foundSemesterSpecific = true;
         collected.push(...(deptSemMap[normSem] || []));
         return;
       }
+      if (semOnly) return;
       if (hasAnySemesterSpecific && !normSem) {
         collected.push(...Object.values(deptSemMap).flat());
       }
@@ -251,13 +254,29 @@ export const departmentSubjectsService = {
       }
     };
 
-    collectFromKey(matchedDept?.id);
-    collectFromKey(matchedDept?.name);
-    collectFromKey(matchedCourse?.id);
-    collectFromKey(matchedCourse?.name);
-    collectFromKey(matchedCourse?.department);
-    collectFromKey(baseCourse);
-    collectFromKey(rawCourse);
+    // Pass 1: Prefer exact semester-specific subject mapping so other semesters never leak
+    const candidateKeys = [
+      matchedDept?.id,
+      matchedDept?.name,
+      matchedCourse?.id,
+      matchedCourse?.name,
+      matchedCourse?.department,
+      baseCourse,
+      rawCourse,
+    ];
+    if (normSem) {
+      for (const k of candidateKeys) {
+        collectFromKey(k, true);
+      }
+      if (foundSemesterSpecific) {
+        return dedupeCaseInsensitive(collected);
+      }
+      checkedKeys.clear();
+    }
+
+    for (const k of candidateKeys) {
+      collectFromKey(k, false);
+    }
 
     return dedupeCaseInsensitive(collected);
   },

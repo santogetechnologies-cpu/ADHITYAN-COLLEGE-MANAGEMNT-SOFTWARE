@@ -20,12 +20,13 @@ export function StudentDailyUpdatesTab() {
   const [courseSubjects, setCourseSubjects] = useState<string[]>([]);
 
   const loadCourseSubjects = useCallback(async () => {
-    const target = user?.class_name || user?.department;
+    const target = user?.department || user?.class_name;
     if (!target) {
       setCourseSubjects([]);
       return;
     }
-    const sem = (user as any)?.current_semester ? `Semester ${(user as any).current_semester}` : undefined;
+    const semNum = (user as any)?.current_semester;
+    const sem = semNum ? `Semester ${semNum}` : undefined;
     try {
       const list = await departmentSubjectsService.getSubjectsForCourse(target, sem);
       setCourseSubjects(list);
@@ -75,12 +76,10 @@ export function StudentDailyUpdatesTab() {
   });
 
   const subjects = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...courseSubjects,
-        ...updates.map((u) => u.subject),
-      ].filter(Boolean))
-    ).sort();
+    if (courseSubjects.length > 0) {
+      return [...courseSubjects].sort();
+    }
+    return Array.from(new Set(updates.map((u) => u.subject).filter(Boolean))).sort();
   }, [courseSubjects, updates]);
 
   const filteredUpdates = useMemo(() => {

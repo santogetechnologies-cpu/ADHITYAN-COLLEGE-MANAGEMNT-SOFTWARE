@@ -109,10 +109,12 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
 
   // 1. Load Teacher's Assigned Classes & Subjects
   const loadTeacherAssignments = useCallback(async () => {
-    if (!user?.id) return;
+    const teacherId = user?.id;
+    const teacherName = user?.name;
+    if (!teacherId) return;
     setLoadingAssignments(true);
     try {
-      const data = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
+      const data = await db.getTeacherAssignedClassesAndSubjects(teacherId, teacherName);
       setAssignedClasses(data.assignedClasses);
       setAssignedSubjects(data.assignedSubjects);
       setAssignedPairs(data.classSubjectPairs || []);
@@ -128,7 +130,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
     } finally {
       setLoadingAssignments(false);
     }
-  }, [user]);
+  }, [user?.id, user?.name]);
 
   useEffect(() => {
     loadTeacherAssignments();
@@ -277,7 +279,7 @@ export function TeacherExamsTab({ initialClassName }: TeacherExamsTabProps = {})
     } finally {
       setLoadingRows(false);
     }
-  }, [selectedClass, selectedExamId, selectedSubject, exams]);
+  }, [selectedClass, selectedExamId, selectedSubject]);
 
   useEffect(() => {
     loadMarksRoster();

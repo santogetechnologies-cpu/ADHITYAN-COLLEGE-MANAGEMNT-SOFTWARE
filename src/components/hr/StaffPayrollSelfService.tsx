@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { supabase } from '@/lib/supabase';
 import { corporatePayoutService, maskAccountNumber, type CorporateTransferRecord } from '@/services/corporatePayoutService';
 import { hrBankVerificationService, type StaffBankVerification } from '@/services/hrBankVerificationService';
@@ -43,6 +44,7 @@ export function StaffPayrollSelfService() {
     end_date: new Date().toISOString().slice(0, 10),
     reason: '',
   });
+  const [showLeaveForm, setShowLeaveForm] = useState(false);
 
   const loadSelfService = useCallback(async () => {
     if (!user?.id) return;
@@ -78,6 +80,12 @@ export function StaffPayrollSelfService() {
   useEffect(() => {
     void loadSelfService();
   }, [loadSelfService]);
+
+  useRealtimeSubscription({
+    table: 'staff_leave_applications',
+    onChange: () => { void loadSelfService(); },
+    onReconnect: () => { void loadSelfService(); },
+  });
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -144,8 +152,9 @@ export function StaffPayrollSelfService() {
         reason: leaveForm.reason.trim(),
         status: 'Pending_HOD',
       });
-      toast.success('Leave request submitted to HR.');
+      toast.success('Leave request submitted to HR & Principal for approval.');
       setLeaveForm((prev) => ({ ...prev, reason: '' }));
+      setShowLeaveForm(false);
       await loadSelfService();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to submit leave request.');
@@ -252,10 +261,27 @@ export function StaffPayrollSelfService() {
               </TabsContent>
 
               <TabsContent value="leave" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-slate-50/70 px-3 py-2.5">
+                  <div className="text-xs text-slate-600">
+                    Requests are routed to both <span className="font-semibold text-slate-800">HR</span> and <span className="font-semibold text-slate-800">Principal</span> for review.
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setShowLeaveForm((prev) => !prev)}
+                    className="h-8 text-xs bg-[#1D61E7] text-white"
+                  >
+                    <Calendar className="w-3.5 h-3.5 mr-1.5" />
+                    {showLeaveForm ? 'Close Leave Form' : 'Apply Leave'}
+                  </Button>
+                </div>
+
+                {showLeaveForm && (
                 <form onSubmit={handleSubmitLeave} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs border rounded-xl p-3 bg-slate-50/50">
                   <div className="space-y-1">
-                    <Label className="text-xs">Leave Type</Label>
+                    <Label htmlFor="staff-leave-type" className="text-xs">Leave Type</Label>
                     <select
+                      id="staff-leave-type"
                       value={leaveForm.leave_type}
                       onChange={(e) => setLeaveForm({ ...leaveForm, leave_type: e.target.value })}
                       className="w-full h-8 px-2 text-xs border rounded-lg bg-white"
@@ -268,41 +294,73 @@ export function StaffPayrollSelfService() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Start Date</Label>
-                    <Input type="date" required value={leaveForm.start_date} onChange={(e) => setLeaveForm({ ...leaveForm, start_date: e.target.value })} className="h-8 text-xs bg-white" />
+                    <Label htmlFor="staff-leave-start" className="text-xs">Start Date</Label>
+                    <Input id="staff-leave-start" type="date" required value={leaveForm.start_date} onChange={(e) => setLeaveForm({ ...leaveForm, start_date: e.target.value })} className="h-8 text-xs bg-white" />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">End Date</Label>
-                    <Input type="date" required value={leaveForm.end_date} onChange={(e) => setLeaveForm({ ...leaveForm, end_date: e.target.value })} className="h-8 text-xs bg-white" />
+                    <Label htmlFor="staff-leave-end" className="text-xs">End Date</Label>
+                    <Input id="staff-leave-end" type="date" required value={leaveForm.end_date} onChange={(e) => setLeaveForm({ ...leaveForm, end_date: e.target.value })} className="h-8 text-xs bg-white" />
                   </div>
                   <div className="sm:col-span-2 space-y-1">
-                    <Label className="text-xs">Reason</Label>
-                    <Input required placeholder="Enter leave reason..." value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} className="h-8 text-xs bg-white" />
+                    <Label htmlFor="staff-leave-reason" className="text-xs">Reason</Label>
+                    <Input id="staff-leave-reason" required placeholder="Enter leave reason..." value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} className="h-8 text-xs bg-white" />
                   </div>
                   <div className="flex items-end">
                     <Button type="submit" size="sm" disabled={submittingLeave} className="w-full h-8 text-xs bg-[#1D61E7] text-white">
-                      {submittingLeave ? 'Sending...' : 'Request Leave'}
+                      {submittingLeave ? 'Submitting...' : 'Submit Leave Request'}
                     </Button>
                   </div>
                 </form>
+                )}
 
-                <div className="max-h-48 overflow-y-auto border rounded-lg">
+                <div className="max-h-56 overflow-y-auto border rounded-lg">
                   <table className="w-full text-xs">
                     <thead className="bg-slate-50 border-b text-[10px] uppercase text-slate-500">
                       <tr>
                         <th className="p-2 text-left">Type</th>
                         <th className="p-2 text-left">Dates</th>
+                        <th className="p-2 text-left">Reason</th>
                         <th className="p-2 text-left">Status</th>
+                        <th className="p-2 text-left">Approval Details</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {myLeaves.map((l) => (
-                        <tr key={l.id}>
-                          <td className="p-2 font-medium">{l.leave_type}</td>
-                          <td className="p-2 font-mono text-[11px]">{l.start_date} to {l.end_date} ({l.total_days}d)</td>
-                          <td className="p-2"><Badge variant="outline" className="text-[10px]">{l.status}</Badge></td>
+                      {myLeaves.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="p-4 text-center text-slate-500">
+                            No leave applications submitted yet. Click Apply Leave above to submit a request.
+                          </td>
                         </tr>
-                      ))}
+                      ) : (
+                        myLeaves.map((l) => {
+                          const st = String(l.status || 'Pending_HOD');
+                          const badgeClass =
+                            st === 'Approved'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : st === 'Rejected'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200';
+                          const statusLabel =
+                            st === 'Pending_HOD' || st === 'Pending_Principal' || st === 'Submitted'
+                              ? 'Pending (HR & Principal)'
+                              : st;
+                          const decisionDetail =
+                            st === 'Rejected'
+                              ? (l.rejection_reason ? `Rejected: ${l.rejection_reason}` : 'Declined by HR / Principal')
+                              : st === 'Approved'
+                              ? `Approved${l.substitute_teacher_name ? ` • Sub: ${l.substitute_teacher_name}` : ' by HR / Principal'}`
+                              : 'Awaiting HR / Principal review';
+                          return (
+                            <tr key={l.id}>
+                              <td className="p-2 font-medium">{l.leave_type}</td>
+                              <td className="p-2 font-mono text-[11px]">{l.start_date} to {l.end_date} ({l.total_days}d)</td>
+                              <td className="p-2 text-slate-600 max-w-[160px] truncate" title={l.reason}>{l.reason}</td>
+                              <td className="p-2"><Badge variant="outline" className={`text-[10px] ${badgeClass}`}>{statusLabel}</Badge></td>
+                              <td className="p-2 text-[11px] text-slate-600">{decisionDetail}</td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>

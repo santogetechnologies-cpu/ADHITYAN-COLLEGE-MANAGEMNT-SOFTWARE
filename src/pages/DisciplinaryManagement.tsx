@@ -225,7 +225,7 @@ const DisciplinaryManagement = () => {
         </div>
 
         <Tabs defaultValue="incidents" className="w-full">
-          <TabsList className="grid w-full grid-cols-5">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 h-auto p-1 gap-1">
             <TabsTrigger value="incidents" className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4" />
               <span className="hidden sm:inline">Incidents</span>

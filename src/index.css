@@ -211,4 +211,14 @@ All colors MUST be HSL for consistency.
     -moz-appearance: textfield;
     appearance: textfield;
   }
+
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .recharts-wrapper {
+    max-width: 100% !important;
+  }
 }
