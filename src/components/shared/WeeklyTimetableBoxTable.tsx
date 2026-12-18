@@ -15,7 +15,9 @@ import {
   CommonClassTiming,
   DAYS_OF_WEEK,
   DEFAULT_COMMON_CLASS_TIMINGS,
+  WeekdayMondayToFriday,
   formatTimeRange12h,
+  resolveDayForTimetable,
   timetableTimingService,
 } from '@/services/timetableTimingService';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
@@ -35,6 +37,9 @@ export interface BoxTimetableSlot {
 interface WeeklyTimetableBoxTableProps {
   slots: BoxTimetableSlot[];
   timings?: CommonClassTiming[];
+  selectedDay?: string;
+  onSelectedDayChange?: (day: string) => void;
+  saturdaySourceDay?: WeekdayMondayToFriday;
   showClassBadge?: boolean;
   editable?: boolean;
   onEditSlot?: (slot: BoxTimetableSlot) => void;
@@ -52,6 +57,9 @@ function toMinutes(hhmm?: string): number {
 export function WeeklyTimetableBoxTable({
   slots,
   timings: propTimings,
+  selectedDay: propSelectedDay,
+  onSelectedDayChange,
+  saturdaySourceDay: propSaturdaySourceDay,
   showClassBadge = false,
   editable = false,
   onEditSlot,
@@ -59,35 +67,76 @@ export function WeeklyTimetableBoxTable({
   onAddSlotAt,
 }: WeeklyTimetableBoxTableProps) {
   const [internalTimings, setInternalTimings] = useState<CommonClassTiming[]>(DEFAULT_COMMON_CLASS_TIMINGS);
+  const [internalSaturdaySourceDay, setInternalSaturdaySourceDay] = useState<WeekdayMondayToFriday>('Monday');
 
   const loadTimings = useCallback(async (force = false) => {
     const loaded = await timetableTimingService.getClassTimings(force);
     setInternalTimings(loaded);
   }, []);
 
+  const loadSaturdaySourceDay = useCallback(async (force = false) => {
+    if (typeof timetableTimingService?.getSaturdaySourceDay !== 'function') return;
+    const loaded = await timetableTimingService.getSaturdaySourceDay(force);
+    setInternalSaturdaySourceDay(loaded);
+  }, []);
+
   useEffect(() => {
-    if (propTimings && propTimings.length > 0) return;
-    loadTimings();
-    const handler = () => { void loadTimings(true); };
-    window.addEventListener('timetable_timings_updated', handler);
-    return () => window.removeEventListener('timetable_timings_updated', handler);
-  }, [propTimings, loadTimings]);
+    if (!propTimings || propTimings.length === 0) {
+      loadTimings();
+    }
+    if (!propSaturdaySourceDay) {
+      void loadSaturdaySourceDay();
+    }
+    const timingsHandler = () => { if (!propTimings) void loadTimings(true); };
+    const satHandler = () => { if (!propSaturdaySourceDay) void loadSaturdaySourceDay(true); };
+    window.addEventListener('timetable_timings_updated', timingsHandler);
+    window.addEventListener('timetable_saturday_source_updated', satHandler);
+    return () => {
+      window.removeEventListener('timetable_timings_updated', timingsHandler);
+      window.removeEventListener('timetable_saturday_source_updated', satHandler);
+    };
+  }, [propTimings, propSaturdaySourceDay, loadTimings, loadSaturdaySourceDay]);
 
   useRealtimeSubscription({
     table: 'app_settings',
-    onChange: () => { if (!propTimings) void loadTimings(true); },
-    onReconnect: () => { if (!propTimings) void loadTimings(true); },
+    onChange: () => {
+      if (!propTimings) void loadTimings(true);
+      if (!propSaturdaySourceDay) void loadSaturdaySourceDay(true);
+    },
+    onReconnect: () => {
+      if (!propTimings) void loadTimings(true);
+      if (!propSaturdaySourceDay) void loadSaturdaySourceDay(true);
+    },
   });
 
   const activeTimings = propTimings && propTimings.length > 0 ? propTimings : internalTimings;
+  const activeSaturdaySourceDay: WeekdayMondayToFriday = propSaturdaySourceDay || internalSaturdaySourceDay;
 
   const todayName = (() => {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return days[new Date().getDay()];
   })();
 
-  const defaultDay = DAYS_OF_WEEK.includes(todayName) ? todayName : 'Monday';
-  const [selectedDay, setSelectedDay] = useState<string>(defaultDay);
+  const defaultDay = (DAYS_OF_WEEK as readonly string[]).includes(todayName) ? todayName : 'Monday';
+  const [internalSelectedDay, setInternalSelectedDay] = useState<string>(defaultDay);
+  const selectedDay = propSelectedDay !== undefined ? propSelectedDay : internalSelectedDay;
+  const setSelectedDay = useCallback(
+    (day: string) => {
+      if (onSelectedDayChange) {
+        onSelectedDayChange(day);
+      } else {
+        setInternalSelectedDay(day);
+      }
+    },
+    [onSelectedDayChange]
+  );
+
+  const effectiveDay =
+    typeof resolveDayForTimetable === 'function'
+      ? resolveDayForTimetable(selectedDay, activeSaturdaySourceDay)
+      : selectedDay.trim().toLowerCase() === 'saturday'
+      ? activeSaturdaySourceDay
+      : selectedDay;
 
   const dedupedSlots = React.useMemo(() => {
     const seen = new Set<string>();
@@ -107,7 +156,7 @@ export function WeeklyTimetableBoxTable({
   const slotsByRowIndex = React.useMemo(() => {
     const map = new Map<number, BoxTimetableSlot[]>();
     const daySlots = dedupedSlots.filter(
-      (s) => (s.day || '').trim().toLowerCase() === selectedDay.toLowerCase()
+      (s) => (s.day || '').trim().toLowerCase() === effectiveDay.toLowerCase()
     );
     const periodRows = activeTimings
       .map((row, idx) => ({ row, idx, start: toMinutes(row.startTime), end: toMinutes(row.endTime) }))
@@ -136,9 +185,11 @@ export function WeeklyTimetableBoxTable({
       }
     }
     return map;
-  }, [dedupedSlots, selectedDay, activeTimings]);
+  }, [dedupedSlots, effectiveDay, activeTimings]);
 
-  const colCount = editable ? 6 : 5;
+  const isSaturdayView = selectedDay.trim().toLowerCase() === 'saturday';
+  const canEditCurrentDay = editable && !isSaturdayView;
+  const colCount = canEditCurrentDay ? 6 : 5;
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-card shadow-2xs overflow-hidden w-full">
@@ -146,9 +197,13 @@ export function WeeklyTimetableBoxTable({
       <div className="px-3 py-2 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
           <Repeat className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-          <span>Weekly Timetable (Monday – Saturday • Repeats Automatically Every Week)</span>
+          <span>Weekly Timetable (Monday – Friday • Saturday follows {activeSaturdaySourceDay})</span>
         </span>
-        <span className="text-[10px] sm:text-[11px]">12-hour AM/PM format</span>
+        <span className="text-[10px] sm:text-[11px]">
+          {isSaturdayView
+            ? `Read-only mirror of ${activeSaturdaySourceDay}'s schedule${editable ? ` (edit ${activeSaturdaySourceDay} to update)` : ''} • 12-hour AM/PM`
+            : '12-hour AM/PM format'}
+        </span>
       </div>
 
       {/* Monday - Saturday Day-Selection Buttons */}
@@ -192,12 +247,12 @@ export function WeeklyTimetableBoxTable({
       <div className="w-full">
         <table className="w-full table-fixed border-collapse text-left">
           <colgroup>
-            <col style={{ width: editable ? '15%' : '16%' }} />
-            <col style={{ width: editable ? '21%' : '23%' }} />
-            <col style={{ width: editable ? '25%' : '27%' }} />
-            <col style={{ width: editable ? '16%' : '18%' }} />
-            <col style={{ width: editable ? '14%' : '16%' }} />
-            {editable && <col style={{ width: '9%' }} />}
+            <col style={{ width: canEditCurrentDay ? '15%' : '16%' }} />
+            <col style={{ width: canEditCurrentDay ? '21%' : '23%' }} />
+            <col style={{ width: canEditCurrentDay ? '25%' : '27%' }} />
+            <col style={{ width: canEditCurrentDay ? '16%' : '18%' }} />
+            <col style={{ width: canEditCurrentDay ? '14%' : '16%' }} />
+            {canEditCurrentDay && <col style={{ width: '9%' }} />}
           </colgroup>
 
           <thead>
@@ -217,7 +272,7 @@ export function WeeklyTimetableBoxTable({
               <th className="px-1.5 py-2 sm:px-3 sm:py-2.5 text-[10px] sm:text-xs font-bold uppercase tracking-tight text-slate-700 dark:text-slate-300">
                 Classroom
               </th>
-              {editable && (
+              {canEditCurrentDay && (
                 <th className="px-1 py-2 sm:px-2 sm:py-2.5 text-center text-[10px] sm:text-xs font-bold uppercase tracking-tight text-slate-700 dark:text-slate-300">
                   Action
                 </th>
@@ -278,14 +333,14 @@ export function WeeklyTimetableBoxTable({
                     >
                       No class scheduled
                     </td>
-                    {editable && (
+                    {canEditCurrentDay && (
                       <td className="px-1 py-2 sm:px-2 sm:py-2.5 align-middle text-center">
                         {onAddSlotAt && (
                           <button
                             type="button"
-                            onClick={() => onAddSlotAt(selectedDay, row)}
+                            onClick={() => onAddSlotAt(effectiveDay, row)}
                             className="inline-flex items-center justify-center rounded p-1 text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                            title={`Add class on ${selectedDay} (${row.label})`}
+                            title={`Add class on ${effectiveDay} (${row.label})`}
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -335,7 +390,7 @@ export function WeeklyTimetableBoxTable({
                       <span>{slot.classroom || 'Lecture Hall'}</span>
                     </span>
                   </td>
-                  {editable && (
+                  {canEditCurrentDay && (
                     <td className="px-1 py-2 sm:px-2 sm:py-2.5 align-middle text-center">
                       <div className="inline-flex items-center justify-center gap-0.5 sm:gap-1">
                         {onEditSlot && (

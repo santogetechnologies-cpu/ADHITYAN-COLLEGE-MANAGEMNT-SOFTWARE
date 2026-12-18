@@ -24,7 +24,7 @@ export const ALLOWED_ROLES: string[] = [...KNOWN_ROLES];
 
 const STAFF_STUDENT_VIEWERS = ["admin", "principal", "hod", "teacher", "receptionist"];
 const FINANCE_ROLES = ["admin", "principal", "finance_manager", "financier", "accountant"];
-const FEE_COLLECTORS = ["admin", "finance_manager", "financier"];
+const FEE_COLLECTORS = ["admin", "finance_manager", "financier", "accountant", "principal"];
 const FEE_CONFIGURERS = ["admin", "finance_manager"];
 const TEACHER_ROLES = ["admin", "principal", "hod", "teacher"];
 const HR_ATTENDANCE_ROLES = ["admin", "principal", "hr_manager"];
@@ -221,9 +221,9 @@ async function resolveApprovedAdmissionForStudentId(
 
   const canonicalId = String(
     verifiedAdmission?.application_number ||
-      verifiedStudentRecord?.student_id ||
-      verifiedStudentRecord?.roll_number ||
-      ''
+    verifiedStudentRecord?.student_id ||
+    verifiedStudentRecord?.roll_number ||
+    ''
   ).trim();
 
   if (!canonicalId || canonicalId.toLowerCase() !== cleanId.toLowerCase()) {
@@ -413,9 +413,17 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           p_reference: p.transaction_reference ?? null, p_idempotency_key: String(p.idempotency_key ?? ''),
           p_collected_by: callerUser.id, p_remarks: p.remarks ?? null,
         });
-        if (error) return { status: 500, body: { error: 'Payment could not be recorded.', code: 'PAYMENT_FAILED' } };
+        if (error) {
+          console.error('[admin-api] record_fee_payment RPC error:', error);
+          return { status: 500, body: { error: error.message || 'Payment could not be recorded.', code: 'PAYMENT_FAILED' } };
+        }
         if (!data?.success) return { status: 400, body: { error: data?.error ?? 'Payment rejected.', code: data?.code ?? 'PAYMENT_REJECTED' } };
-        return { status: 200, body: data };
+        let receipt: any = null;
+        if (data.receipt_id) {
+          const { data: rec } = await supabaseAdmin.from('fee_receipts').select('*').eq('id', data.receipt_id).maybeSingle();
+          receipt = rec ?? null;
+        }
+        return { status: 200, body: { ...data, receipt } };
       }
 
       case 'submit_assignment': {
@@ -1425,8 +1433,8 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           || feeRules.find((r) => String(r?.courseName || '').trim().toLowerCase() === baseCourseLower);
         const configuredFee = rule
           ? (Number(rule.admissionFee || 0) > 0
-              ? Number(rule.admissionFee)
-              : Number(rule.applicationFee || 0) + Number(rule.tuitionFee || 0) + Number(rule.labFee || 0))
+            ? Number(rule.admissionFee)
+            : Number(rule.applicationFee || 0) + Number(rule.tuitionFee || 0) + Number(rule.labFee || 0))
           : 0;
 
         let admPaid = 0;
@@ -2217,7 +2225,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             const parentPass = strongRandomPassword();
 
             const { data: pAuth, error: pAuthErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+              app_metadata: { erp_provisioned: true },
               email: parentAuthEmail,
               password: parentPass,
               email_confirm: true,
@@ -2388,7 +2396,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         } else {
           // Create parent Auth user
           const { data: parentAuth, error: pAuthErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+            app_metadata: { erp_provisioned: true },
             email: cleanEmail,
             password: password,
             email_confirm: true,
@@ -2526,7 +2534,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           try {
             // Create Supabase Auth user
             const { data: authCreated, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+              app_metadata: { erp_provisioned: true },
               email: cleanEmail,
               password: cleanPassword,
               email_confirm: true,
@@ -2592,7 +2600,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             entity_type: 'students',
             new_values: { totalRows: rows.length, successCount, failureCount, timestamp: new Date().toISOString() }
           }]);
-        } catch {}
+        } catch { }
 
         return {
           status: 200,
@@ -2721,7 +2729,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
 
             try {
               const { data: parentAuth, error: pAuthErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+                app_metadata: { erp_provisioned: true },
                 email: cleanParentEmail,
                 password: cleanPassword,
                 email_confirm: true,
@@ -2803,7 +2811,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             entity_type: 'parents',
             new_values: { totalRows: rows.length, successCount, failureCount, timestamp: new Date().toISOString() }
           }]);
-        } catch {}
+        } catch { }
 
         return {
           status: 200,
@@ -2868,7 +2876,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           } else {
             try {
               const { data: stuAuth, error: stuAuthErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+                app_metadata: { erp_provisioned: true },
                 email: cleanStudentEmail,
                 password: cleanStudentPassword,
                 email_confirm: true,
@@ -2927,7 +2935,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
                 parentUserId = existingParent.id;
               } else {
                 const { data: parentAuth } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+                  app_metadata: { erp_provisioned: true },
                   email: cleanParentEmail,
                   password: cleanParentPassword,
                   email_confirm: true,
@@ -2994,7 +3002,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             entity_type: 'students_and_parents',
             new_values: { totalRows: rows.length, successCount, failureCount, timestamp: new Date().toISOString() }
           }]);
-        } catch {}
+        } catch { }
 
         return {
           status: 200,
@@ -3850,7 +3858,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
 
           // Create Student account in Supabase Auth
           const { data: studentAuth, error: studentAuthErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+            app_metadata: { erp_provisioned: true },
             email: cleanStudentEmail,
             password: initialStudentPassword,
             email_confirm: true,
@@ -3995,7 +4003,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           }
 
           const { data: parentAuth, error: parentAuthErr } = await supabaseAdmin.auth.admin.createUser({
-          app_metadata: { erp_provisioned: true },
+            app_metadata: { erp_provisioned: true },
             email: parentAuthEmail,
             password: initialParentPassword,
             email_confirm: true,

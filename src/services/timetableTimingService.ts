@@ -10,14 +10,24 @@ export interface CommonClassTiming {
   endTime: string;   // Internal "HH:MM" 24-hour string for sorting & DB storage
 }
 
-export const DAYS_OF_WEEK = [
+export const WEEKDAYS_MONDAY_TO_FRIDAY = [
   'Monday',
   'Tuesday',
   'Wednesday',
   'Thursday',
   'Friday',
+] as const;
+
+export type WeekdayMondayToFriday = (typeof WEEKDAYS_MONDAY_TO_FRIDAY)[number];
+
+export const DAYS_OF_WEEK = [
+  ...WEEKDAYS_MONDAY_TO_FRIDAY,
   'Saturday',
 ] as const;
+
+export function resolveDayForTimetable(day: string, saturdaySourceDay: WeekdayMondayToFriday = 'Monday'): string {
+  return (day || '').trim().toLowerCase() === 'saturday' ? saturdaySourceDay : day;
+}
 
 export const DEFAULT_COMMON_CLASS_TIMINGS: CommonClassTiming[] = [
   { id: 'p1', label: 'Period 1', kind: 'period', startTime: '08:30', endTime: '09:30' },
@@ -33,6 +43,7 @@ export const DEFAULT_COMMON_CLASS_TIMINGS: CommonClassTiming[] = [
 ];
 
 const SETTING_KEY = 'timetable_class_timings';
+const SATURDAY_SOURCE_DAY_SETTING_KEY = 'timetable_saturday_source_day';
 const CACHE_TTL_MS = 15_000;
 
 /**
@@ -148,6 +159,8 @@ function normalizeTimings(raw: any[]): CommonClassTiming[] {
 class TimetableTimingService {
   private cache: CommonClassTiming[] | null = null;
   private loadedAt = 0;
+  private saturdaySourceCache: WeekdayMondayToFriday | null = null;
+  private saturdaySourceLoadedAt = 0;
 
   async getClassTimings(force = false): Promise<CommonClassTiming[]> {
     if (!force && this.cache && Date.now() - this.loadedAt < CACHE_TTL_MS) {
@@ -223,6 +236,70 @@ class TimetableTimingService {
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to save class timings' };
+    }
+  }
+
+  async getSaturdaySourceDay(force = false): Promise<WeekdayMondayToFriday> {
+    if (
+      !force &&
+      this.saturdaySourceCache &&
+      Date.now() - this.saturdaySourceLoadedAt < CACHE_TTL_MS
+    ) {
+      return this.saturdaySourceCache;
+    }
+    try {
+      const { data, error } = await supabase
+        .from('app_settings' as any)
+        .select('value')
+        .eq('key', SATURDAY_SOURCE_DAY_SETTING_KEY)
+        .maybeSingle();
+
+      if (error) throw error;
+      const savedDay = (data as any)?.value?.sourceDay;
+      if (WEEKDAYS_MONDAY_TO_FRIDAY.includes(savedDay)) {
+        this.saturdaySourceCache = savedDay;
+        this.saturdaySourceLoadedAt = Date.now();
+        return savedDay;
+      }
+    } catch (err) {
+      console.warn('Could not load Saturday timetable source day; defaulting to Monday:', err);
+    }
+
+    if (!this.saturdaySourceCache) {
+      this.saturdaySourceCache = 'Monday';
+      this.saturdaySourceLoadedAt = Date.now();
+    }
+    return this.saturdaySourceCache;
+  }
+
+  async saveSaturdaySourceDay(
+    sourceDay: WeekdayMondayToFriday
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!WEEKDAYS_MONDAY_TO_FRIDAY.includes(sourceDay)) {
+      return { success: false, error: 'Saturday must reuse a valid weekday (Monday–Friday).' };
+    }
+
+    try {
+      const { error } = await supabase.rpc('app_settings_publish' as any, {
+        p_key: SATURDAY_SOURCE_DAY_SETTING_KEY,
+        p_value: { sourceDay } as any,
+        p_summary: `Configured Saturday timetable to reuse ${sourceDay}`,
+      });
+
+      if (error) {
+        return { success: false, error: error.message };
+      }
+
+      this.saturdaySourceCache = sourceDay;
+      this.saturdaySourceLoadedAt = Date.now();
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('timetable_saturday_source_updated', { detail: sourceDay }));
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to save Saturday timetable configuration' };
     }
   }
 }

@@ -178,24 +178,6 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         roles: ['admin', 'principal']
       },
       {
-        id: 'daily-teaching-update',
-        title: 'Daily Teaching Updates',
-        shortTitle: 'Teaching Logs',
-        url: '/admin/daily-update',
-        icon: BookOpen,
-        description: 'Daily syllabus completion tracking and class attendance logs',
-        roles: ['admin', 'principal', 'hod', 'teacher']
-      },
-      {
-        id: 'faculty-assignments',
-        title: 'Faculty Assignments Desk',
-        shortTitle: 'Assignments',
-        url: '/admin/create-assignment',
-        icon: PenTool,
-        description: 'Coursework assignments, project submissions and deadline tracking',
-        roles: ['admin', 'principal', 'hod', 'teacher']
-      },
-      {
         id: 'faculty-parent-messages',
         title: 'Faculty-Parent Messages',
         shortTitle: 'Parent Messages',

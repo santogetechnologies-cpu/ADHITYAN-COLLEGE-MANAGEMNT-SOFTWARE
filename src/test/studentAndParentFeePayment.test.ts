@@ -78,4 +78,52 @@ describe('Student & Parent Fee Payment (recordFeePayment)', () => {
     expect(res.code).toBe('FORBIDDEN');
     expect(res.error).toContain('only pay your own allocated fees');
   });
+
+  it('uses server-returned receipt directly and handles duplicate/overpayment responses', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        receipt_id: 'rec-fm-1',
+        duplicate: true,
+        receipt: { id: 'rec-fm-1', receipt_number: 'REC-2026-000099', amount_paid: 25000 },
+      }),
+    } as any);
+
+    const res = await db.recordFeePayment({
+      studentId: 'stu-1',
+      studentName: 'Student One',
+      amount: 25000,
+      paymentMethod: 'Cash',
+      studentFeeId: 'fee-fm-1',
+      idempotencyKey: 'idem-fm-123456',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.duplicate).toBe(true);
+    expect(res.receipt?.receipt_number).toBe('REC-2026-000099');
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        error: 'Amount exceeds outstanding balance (25000).',
+        code: 'OVERPAYMENT',
+      }),
+    } as any);
+
+    const overRes = await db.recordFeePayment({
+      studentId: 'stu-1',
+      studentName: 'Student One',
+      amount: 30000,
+      paymentMethod: 'Cash',
+      studentFeeId: 'fee-fm-1',
+      idempotencyKey: 'idem-fm-999999',
+    });
+
+    expect(overRes.success).toBe(false);
+    expect(overRes.code).toBe('OVERPAYMENT');
+    expect(overRes.error).toContain('exceeds outstanding balance');
+  });
 });

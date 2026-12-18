@@ -64,9 +64,6 @@ export function SuperAdminCommandHeader({
               <span className="font-bold text-slate-900 tracking-tight text-base sm:text-lg">
                 Super Admin Command Center
               </span>
-              <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-semibold">
-                {activeVersion || 'v2.1.0'}
-              </Badge>
             </div>
             
             <div className="flex items-center space-x-2 text-xs text-slate-500">
@@ -78,19 +75,14 @@ export function SuperAdminCommandHeader({
         </div>
 
         {/* Center / Status telemetry */}
-        <div className="hidden md:flex items-center shrink-0">
-          {hasUnsavedChanges ? (
+        {hasUnsavedChanges && (
+          <div className="hidden md:flex items-center shrink-0">
             <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-800">
               <AlertCircle className="w-3 h-3 text-amber-600" />
               <span>Unsaved Draft Edits</span>
             </div>
-          ) : (
-            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
-              <CheckCircle2 className="w-3 h-3 text-slate-500" />
-              <span>Synchronized with Live</span>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2 shrink-0">

@@ -425,8 +425,6 @@ const App = () => (
                   <Route path="admissions" element={<AdmissionManagement />} />
                   <Route path="student-lifecycle" element={<StudentLifecycle />} />
                   <Route path="student-leave" element={<StudentLeaveDesk />} />
-                  <Route path="daily-update" element={<DailyTeachingUpdate />} />
-                  <Route path="create-assignment" element={<CreateAssignment />} />
                   <Route path="message-parents" element={<MessageParents />} />
                   <Route path="exams" element={<ExamManagement />} />
                   <Route path="campus-store" element={<Store />} />

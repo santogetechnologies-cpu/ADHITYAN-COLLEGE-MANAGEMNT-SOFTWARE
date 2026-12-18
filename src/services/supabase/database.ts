@@ -323,12 +323,12 @@ export const db = {
     filter?:
       | string
       | {
-          courseName?: string;
-          className?: string;
-          yearSemester?: string;
-          semester?: string | number;
-          academicYear?: string;
-        }
+        courseName?: string;
+        className?: string;
+        yearSemester?: string;
+        semester?: string | number;
+        academicYear?: string;
+      }
   ): Promise<T.TimetableSlot[]> {
     try {
       let all: any[] = [];
@@ -588,14 +588,14 @@ export const db = {
     classFilter?:
       | string
       | {
-          className?: string;
-          department?: string;
-          semester?: string | number;
-          studentId?: string;
-          subject?: string;
-          allowedSubjects?: string[];
-          teacherId?: string;
-        }
+        className?: string;
+        department?: string;
+        semester?: string | number;
+        studentId?: string;
+        subject?: string;
+        allowedSubjects?: string[];
+        teacherId?: string;
+      }
   ): Promise<T.Assignment[]> {
     try {
       const targetClass = typeof classFilter === 'string' ? classFilter : classFilter?.className;
@@ -4538,32 +4538,32 @@ export const db = {
         }
         if (recRows && recRows.length > 0) {
           const sessionIds = Array.from(new Set(recRows.map((r: any) => r.session_id).filter(Boolean)));
-            const { data: sessRows } = sessionIds.length > 0
-              ? await supabase
-                  .from('class_attendance_sessions')
-                  .select('id, class_name, session_date, period_number, subject_title, subject_code, teacher_id')
-                  .in('id', sessionIds)
-              : { data: [] as any[] };
-            const sessMap = new Map((sessRows || []).map((s: any) => [s.id, s]));
-            const converted: T.StudentAttendance[] = recRows
-              .map((r: any) => {
-                const s: any = sessMap.get(r.session_id);
-                const periodLabel = s ? `Period ${s.period_number || 1}` : 'Period Session';
-                const remarksText = r.remarks
-                  ? (/period\s*\d+/i.test(r.remarks) ? r.remarks : `${r.remarks} (${periodLabel})`)
-                  : periodLabel;
-                return {
-                  id: `rec-${r.id}`,
-                  student_id: r.student_id,
-                  date: s?.session_date || (r.created_at ? String(r.created_at).slice(0, 10) : ''),
-                  status: normalizeStatus(r.status),
-                  subject: s?.subject_title || s?.subject_code || 'Class Session',
-                  class_name: s?.class_name || undefined,
-                  remarks: remarksText,
-                  recorded_by: s?.teacher_id || null,
-                  created_at: r.created_at,
-                } as T.StudentAttendance & { class_name?: string };
-              })
+          const { data: sessRows } = sessionIds.length > 0
+            ? await supabase
+              .from('class_attendance_sessions')
+              .select('id, class_name, session_date, period_number, subject_title, subject_code, teacher_id')
+              .in('id', sessionIds)
+            : { data: [] as any[] };
+          const sessMap = new Map((sessRows || []).map((s: any) => [s.id, s]));
+          const converted: T.StudentAttendance[] = recRows
+            .map((r: any) => {
+              const s: any = sessMap.get(r.session_id);
+              const periodLabel = s ? `Period ${s.period_number || 1}` : 'Period Session';
+              const remarksText = r.remarks
+                ? (/period\s*\d+/i.test(r.remarks) ? r.remarks : `${r.remarks} (${periodLabel})`)
+                : periodLabel;
+              return {
+                id: `rec-${r.id}`,
+                student_id: r.student_id,
+                date: s?.session_date || (r.created_at ? String(r.created_at).slice(0, 10) : ''),
+                status: normalizeStatus(r.status),
+                subject: s?.subject_title || s?.subject_code || 'Class Session',
+                class_name: s?.class_name || undefined,
+                remarks: remarksText,
+                recorded_by: s?.teacher_id || null,
+                created_at: r.created_at,
+              } as T.StudentAttendance & { class_name?: string };
+            })
             .filter((x) => Boolean(x.date)) as T.StudentAttendance[];
           return dedupeRows([...baseRows, ...converted]);
         }
@@ -4859,6 +4859,9 @@ export const db = {
       const json = await response.json().catch(() => ({} as any));
       if (!response.ok || !json.success) {
         return { success: false, error: json.error || 'Payment could not be recorded.', code: json.code };
+      }
+      if (json.receipt) {
+        return { success: true, receipt: json.receipt, duplicate: !!json.duplicate };
       }
       const { data: receipt } = await supabase.from('fee_receipts').select('*').eq('id', json.receipt_id).maybeSingle();
       return { success: true, receipt: receipt || undefined, duplicate: !!json.duplicate };
@@ -5672,9 +5675,9 @@ export const db = {
       const normalizedSubject = subject?.trim().toLowerCase();
       const session = normalizedSubject
         ? matchingClassSessions.find((s: any) =>
-            String(s.subject_code || '').trim().toLowerCase() === normalizedSubject ||
-            String(s.subject_title || '').trim().toLowerCase() === normalizedSubject
-          ) || null
+          String(s.subject_code || '').trim().toLowerCase() === normalizedSubject ||
+          String(s.subject_title || '').trim().toLowerCase() === normalizedSubject
+        ) || null
         : (matchingClassSessions[0] || null);
 
       if (!session) return { session: null, records: [] };

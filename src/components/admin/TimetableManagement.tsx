@@ -44,7 +44,6 @@ const TIMETABLE_IMPORT_COLUMNS: ImportColumnSpec[] = [
   { name: 'Wednesday', format: 'Subject | Classroom | Teacher', required: true },
   { name: 'Thursday', format: 'Subject | Classroom | Teacher', required: true },
   { name: 'Friday', format: 'Subject | Classroom | Teacher', required: true },
-  { name: 'Saturday', format: 'Subject | Classroom | Teacher', required: true },
   { name: 'Classroom', format: 'Room/Lab (row-list format)', required: false },
   { name: 'Teacher', format: 'Faculty Name (row-list format)', required: false },
 ];
@@ -53,6 +52,8 @@ import {
   DAYS_OF_WEEK,
   DEFAULT_COMMON_CLASS_TIMINGS,
   TimingRowKind,
+  WEEKDAYS_MONDAY_TO_FRIDAY,
+  WeekdayMondayToFriday,
   formatTime12h,
   formatTimeRange12h,
   from12HourParts,
@@ -196,6 +197,13 @@ export default function TimetableManagement() {
   };
 
   const [commonTimings, setCommonTimings] = useState<CommonClassTiming[]>(DEFAULT_COMMON_CLASS_TIMINGS);
+  const [saturdaySourceDay, setSaturdaySourceDay] = useState<WeekdayMondayToFriday>('Monday');
+  const [savingSaturdaySource, setSavingSaturdaySource] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<string>(() => {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const todayName = days[new Date().getDay()];
+    return (DAYS_OF_WEEK as readonly string[]).includes(todayName) ? todayName : 'Monday';
+  });
   const [isTimingsDialogOpen, setIsTimingsDialogOpen] = useState(false);
   const [editableTimings, setEditableTimings] = useState<EditableTimingRow[]>([]);
   const [savingTimings, setSavingTimings] = useState(false);
@@ -292,6 +300,44 @@ export default function TimetableManagement() {
     window.addEventListener('timetable_timings_updated', handler);
     return () => window.removeEventListener('timetable_timings_updated', handler);
   }, [loadCommonTimings]);
+
+  const loadSaturdaySourceDay = useCallback(async (force = false) => {
+    if (typeof timetableTimingService?.getSaturdaySourceDay !== 'function') return;
+    const source = await timetableTimingService.getSaturdaySourceDay(force);
+    setSaturdaySourceDay(source);
+  }, []);
+
+  useEffect(() => {
+    void loadSaturdaySourceDay();
+    const handler = () => { void loadSaturdaySourceDay(true); };
+    window.addEventListener('timetable_saturday_source_updated', handler);
+    return () => window.removeEventListener('timetable_saturday_source_updated', handler);
+  }, [loadSaturdaySourceDay]);
+
+  const handleSaturdaySourceChange = async (weekday: WeekdayMondayToFriday) => {
+    const previous = saturdaySourceDay;
+    setSaturdaySourceDay(weekday);
+    if (typeof timetableTimingService?.saveSaturdaySourceDay !== 'function') return;
+    setSavingSaturdaySource(true);
+    try {
+      const res = await timetableTimingService.saveSaturdaySourceDay(weekday);
+      if (!res.success) {
+        setSaturdaySourceDay(previous);
+        toast({
+          title: 'Failed to Update Saturday Schedule',
+          description: res.error || 'Could not save Saturday weekday mapping.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      toast({
+        title: 'Saturday Schedule Updated',
+        description: `Saturday now reuses ${weekday}'s timetable without creating duplicate entries.`,
+      });
+    } finally {
+      setSavingSaturdaySource(false);
+    }
+  };
 
   // Load Admin-assigned subjects for the selected course
   useEffect(() => {
@@ -683,6 +729,15 @@ export default function TimetableManagement() {
   const periodTimings = commonTimings.filter(t => t.kind === 'period');
 
   const handleAddPeriod = async () => {
+    if (newSlot.day.trim().toLowerCase() === 'saturday') {
+      toast({
+        title: 'Saturday Reuses Weekday Timetable',
+        description: 'Select Monday–Friday. Saturday automatically mirrors the configured weekday.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     const chosenTiming = periodTimings.find(t => t.id === newSlot.timingId) || periodTimings[0];
     if (!chosenTiming) {
       toast({ title: 'No Class Timing Selected', description: 'Please configure common class timings first.', variant: 'destructive' });
@@ -805,6 +860,13 @@ export default function TimetableManagement() {
   };
 
   const handleEditSlot = (slot: BoxTimetableSlot) => {
+    if (selectedDay.trim().toLowerCase() === 'saturday' || slot.day.trim().toLowerCase() === 'saturday') {
+      toast({
+        title: 'Saturday Timetable is Read-Only',
+        description: `Edit ${saturdaySourceDay}'s timetable to update Saturday.`,
+      });
+      return;
+    }
     const full = timetableSlots.find(s => s.id === slot.id);
     if (full) {
       setSelectedSlot({ ...full });
@@ -917,18 +979,18 @@ export default function TimetableManagement() {
   };
 
   const exportTimetable = () => {
-    const headers = ['Period', 'Time', ...DAYS_OF_WEEK];
+    const headers = ['Period', 'Time', ...WEEKDAYS_MONDAY_TO_FRIDAY];
     const tableRows = commonTimings.map((row) => {
       const timeRange = formatTimeRange12h(row.startTime, row.endTime);
       if (row.kind === 'break' || row.kind === 'lunch') {
         return [
           escapeCSVCell(row.label),
           escapeCSVCell(timeRange),
-          ...DAYS_OF_WEEK.map(() => escapeCSVCell(row.label)),
+          ...WEEKDAYS_MONDAY_TO_FRIDAY.map(() => escapeCSVCell(row.label)),
         ].join(',');
       }
 
-      const dayCells = DAYS_OF_WEEK.map((day) => {
+      const dayCells = WEEKDAYS_MONDAY_TO_FRIDAY.map((day) => {
         const match = timetableSlots.find(
           (s) =>
             s.day.toLowerCase() === day.toLowerCase() &&
@@ -995,7 +1057,7 @@ export default function TimetableManagement() {
         const missing = findMissingRequiredColumns(matrix[0], [
           { label: 'Period', aliases: ['period'] },
           { label: 'Time', aliases: ['time'] },
-          ...DAYS_OF_WEEK.map((d) => ({ label: d, aliases: [d.toLowerCase()] })),
+          ...WEEKDAYS_MONDAY_TO_FRIDAY.map((d) => ({ label: d, aliases: [d.toLowerCase()] })),
         ]);
         setImportMissingColumns(missing);
         if (missing.length > 0) {
@@ -1008,7 +1070,7 @@ export default function TimetableManagement() {
           });
           return;
         }
-        const dayColumns = DAYS_OF_WEEK.map((d) => ({
+        const dayColumns = WEEKDAYS_MONDAY_TO_FRIDAY.map((d) => ({
           day: d,
           idx: headers.findIndex((h) => h === d.toLowerCase()),
         })).filter((c) => c.idx !== -1);
@@ -1066,7 +1128,7 @@ export default function TimetableManagement() {
         for (let r = 1; r < matrix.length; r++) {
           const row = matrix[r];
           const rawDay = (row[dayIdx] || '').trim();
-          const matchedDay = DAYS_OF_WEEK.find((d) => d.toLowerCase() === rawDay.toLowerCase());
+          const matchedDay = WEEKDAYS_MONDAY_TO_FRIDAY.find((d) => d.toLowerCase() === rawDay.toLowerCase());
           const timing = matchPeriodTiming(row[timeIdx] || '');
           const subject = (row[subjectIdx] || '').trim();
           if (!matchedDay || !timing || !subject) continue;
@@ -1180,7 +1242,7 @@ export default function TimetableManagement() {
             <h1 className="text-2xl font-bold tracking-tight">College Timetable Management</h1>
           </div>
           <p className="text-sm text-muted-foreground mt-1 flex items-center gap-2">
-            <span>Recurring weekly schedule (Monday – Saturday) • Common class timings for all classes</span>
+            <span>Recurring weekly schedule (Monday – Friday • Saturday reuses selected weekday) • Common class timings</span>
           </p>
         </div>
 
@@ -1260,7 +1322,7 @@ export default function TimetableManagement() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {DAYS_OF_WEEK.map(d => (
+                        {WEEKDAYS_MONDAY_TO_FRIDAY.map(d => (
                           <SelectItem key={d} value={d} className="text-xs">{d}</SelectItem>
                         ))}
                       </SelectContent>
@@ -1541,11 +1603,31 @@ export default function TimetableManagement() {
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="w-full md:w-56 space-y-1">
+              <Label className="text-xs font-semibold text-muted-foreground">SATURDAY REUSES WEEKDAY</Label>
+              <Select
+                value={saturdaySourceDay}
+                onValueChange={(v) => void handleSaturdaySourceChange(v as WeekdayMondayToFriday)}
+                disabled={savingSaturdaySource}
+              >
+                <SelectTrigger className="w-full font-medium text-sm" aria-label="Saturday Timetable Weekday">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {WEEKDAYS_MONDAY_TO_FRIDAY.map(day => (
+                    <SelectItem key={day} value={day} className="text-sm">
+                      {day}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Weekly Box-Style Table (Monday to Saturday arranged one by one) */}
+      {/* Weekly Box-Style Table (Monday to Friday + Saturday Weekday Reuse) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -1567,10 +1649,16 @@ export default function TimetableManagement() {
           <WeeklyTimetableBoxTable
             slots={timetableSlots}
             timings={commonTimings}
+            selectedDay={selectedDay}
+            onSelectedDayChange={setSelectedDay}
+            saturdaySourceDay={saturdaySourceDay}
             editable={true}
             onEditSlot={handleEditSlot}
             onDeleteSlot={handleDeleteSlot}
             onAddSlotAt={(day, timing) => {
+              if (selectedDay.trim().toLowerCase() === 'saturday' || day.trim().toLowerCase() === 'saturday') {
+                return;
+              }
               setNewSlot(prev => ({
                 ...prev,
                 day,

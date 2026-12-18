@@ -112,6 +112,7 @@ export default function FinanceManagerDashboard() {
   const EMPTY_PAYMENT = {
     student_id: '',
     student_record_id: '',
+    student_code: '',
     student_name: '',
     student_fee_id: '',
     amount: '',
@@ -339,10 +340,15 @@ export default function FinanceManagerDashboard() {
   // Open invoices of the student chosen in the payment dialog (total_due = outstanding balance)
   const openFeesForPayment = useMemo(
     () => studentFees.filter((f: any) =>
+      f.status !== 'paid' &&
+      f.status !== 'cancelled' &&
+      f.status !== 'waived' &&
       Number(f.total_due) > 0 &&
-      ((paymentForm.student_record_id && f.student_record_id === paymentForm.student_record_id) ||
-        (paymentForm.student_id && f.student_id === paymentForm.student_id))),
-    [studentFees, paymentForm.student_id, paymentForm.student_record_id]
+      ((paymentForm.student_fee_id && f.id === paymentForm.student_fee_id) ||
+        (paymentForm.student_record_id && (f.student_record_id === paymentForm.student_record_id || f.student_id === paymentForm.student_record_id)) ||
+        (paymentForm.student_id && f.student_id === paymentForm.student_id) ||
+        (paymentForm.student_code && f.student_code && f.student_code === paymentForm.student_code))),
+    [studentFees, paymentForm.student_id, paymentForm.student_record_id, paymentForm.student_code, paymentForm.student_fee_id]
   );
   const selectedPaymentFee: any = openFeesForPayment.find((f: any) => f.id === paymentForm.student_fee_id);
   const REFERENCE_REQUIRED = ['UPI', 'Card', 'Bank_Transfer', 'Cheque', 'Online_Gateway'];
@@ -362,7 +368,7 @@ export default function FinanceManagerDashboard() {
     const fail = (description: string) =>
       toast({ title: 'Check the payment details', description, variant: 'destructive' });
 
-    if (!paymentForm.student_id && !paymentForm.student_record_id) return fail('Select an enrolled student.');
+    if (!paymentForm.student_id && !paymentForm.student_record_id && !paymentForm.student_fee_id) return fail('Select an enrolled student.');
     if (!selectedPaymentFee) return fail('Select the invoice this payment is for.');
     if (!Number.isFinite(amountNum) || amountNum <= 0) return fail('Enter an amount greater than zero.');
     if (amountNum > balance) return fail(`Amount cannot exceed the outstanding balance of ₹${balance.toLocaleString('en-IN')}.`);
@@ -1061,79 +1067,75 @@ export default function FinanceManagerDashboard() {
                               </td>
                               <td className="p-3 text-right">
                                 <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                {fee.status !== 'paid' && fee.status !== 'cancelled' && fee.status !== 'waived' && Number(fee.total_due) > 0 && (
-                                  <>
+                                  {fee.status !== 'paid' && fee.status !== 'cancelled' && fee.status !== 'waived' && Number(fee.total_due) > 0 && (
+                                    <>
+                                      <Button
+                                        size="sm"
+                                        className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
+                                        onClick={() => openCollectDialog({
+                                          student_id: fee.student_id || '',
+                                          student_record_id: fee.student_record_id || '',
+                                          student_name: fee.student_name,
+                                          student_fee_id: fee.id,
+                                          amount: String(fee.total_due),
+                                        })}
+                                      >
+                                        Collect
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 text-xs text-amber-600 border-amber-200 hover:bg-amber-50 rounded-lg"
+                                        onClick={() => handleSendReminder(fee)}
+                                      >
+                                        <Bell className="w-3 h-3 mr-1" /> Remind
+                                      </Button>
+                                      {canConfigureFees && (
+                                        <Button size="sm" variant="outline" className="h-7 text-xs rounded-lg" onClick={() => setAdjustFee(fee)}>
+                                          Adjust
+                                        </Button>
+                                      )}
+                                    </>
+                                  )}
+
+                                  {Number(fee.paid_amount) > 0 && (
                                     <Button
                                       size="sm"
                                       className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
                                       onClick={() => openCollectDialog({
                                         student_id: fee.student_id || '',
                                         student_record_id: fee.student_record_id || '',
+                                        student_code: (fee as any).student_code || '',
                                         student_name: fee.student_name,
                                         student_fee_id: fee.id,
                                         amount: String(fee.total_due),
                                       })}
                                     >
-                                      Collect
+                                      <RotateCcw className="w-3 h-3 mr-1" /> Refund
                                     </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      className="h-7 text-xs text-amber-600 border-amber-200 hover:bg-amber-50 rounded-lg"
-                                      onClick={() => handleSendReminder(fee)}
-                                    >
-                                      <Bell className="w-3 h-3 mr-1" /> Remind
-                                    </Button>
-                                    {canConfigureFees && (
-                                      <Button size="sm" variant="outline" className="h-7 text-xs rounded-lg" onClick={() => setAdjustFee(fee)}>
-                                        Adjust
-                                      </Button>
-                                    )}
-                                  </>
-                                )}
+                                  )}
 
-                                {Number(fee.paid_amount) > 0 && (
                                   <Button
                                     size="sm"
                                     variant="ghost"
-                                    className="h-7 text-xs text-rose-600 hover:bg-rose-50"
+                                    className="h-7 text-xs"
                                     onClick={() => {
-                                      setRefundForm({
-                                        student_id: fee.student_id || '',
-                                        student_name: fee.student_name,
-                                        fee_id: fee.id,
-                                        amount: String(Math.min(10000, Number(fee.paid_amount))),
-                                        reason: 'Fee Concession Adjustment',
-                                        payment_method: 'Bank Transfer'
-                                      });
-                                      setRefundDialogOpen(true);
+                                      const existingReceipt = receipts.find(r => (r as any).student_fee_id === fee.id);
+                                      if (existingReceipt) {
+                                        setSelectedReceipt(existingReceipt);
+                                        setReceiptModalOpen(true);
+                                      } else {
+                                        toast({
+                                          title: 'No official receipt issued yet',
+                                          description: Number(fee.paid_amount) > 0
+                                            ? 'Check the Receipts & Audit tab for payment receipts.'
+                                            : 'Record a payment first to issue an official receipt.',
+                                        });
+                                      }
                                     }}
                                   >
-                                    <RotateCcw className="w-3 h-3 mr-1" /> Refund
+                                    <Receipt className="w-3.5 h-3.5" />
                                   </Button>
-                                )}
-
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 text-xs"
-                                  onClick={() => {
-                                    const existingReceipt = receipts.find(r => (r as any).student_fee_id === fee.id);
-                                    if (existingReceipt) {
-                                      setSelectedReceipt(existingReceipt);
-                                      setReceiptModalOpen(true);
-                                    } else {
-                                      toast({
-                                        title: 'No official receipt issued yet',
-                                        description: Number(fee.paid_amount) > 0
-                                          ? 'Check the Receipts & Audit tab for payment receipts.'
-                                          : 'Record a payment first to issue an official receipt.',
-                                      });
-                                    }
-                                  }}
-                                >
-                                  <Receipt className="w-3.5 h-3.5" />
-                                </Button>
                                 </div>
                               </td>
                             </tr>
@@ -1293,28 +1295,28 @@ export default function FinanceManagerDashboard() {
                     )
                       .sort()
                       .map((courseName) => {
-                      const courseFees = studentFees.filter(f => f.class_name?.toLowerCase().includes(courseName.toLowerCase()));
-                      const cInvoiced = courseFees.reduce((sum, f) => sum + Number(f.total_due) + Number(f.paid_amount), 0);
-                      const cPaid = courseFees.reduce((sum, f) => sum + Number(f.paid_amount), 0);
-                      const cDue = courseFees.reduce((sum, f) => sum + Number(f.total_due), 0);
-                      const cPct = cInvoiced > 0 ? Math.round((cPaid / cInvoiced) * 100) : 100;
+                        const courseFees = studentFees.filter(f => f.class_name?.toLowerCase().includes(courseName.toLowerCase()));
+                        const cInvoiced = courseFees.reduce((sum, f) => sum + Number(f.total_due) + Number(f.paid_amount), 0);
+                        const cPaid = courseFees.reduce((sum, f) => sum + Number(f.paid_amount), 0);
+                        const cDue = courseFees.reduce((sum, f) => sum + Number(f.total_due), 0);
+                        const cPct = cInvoiced > 0 ? Math.round((cPaid / cInvoiced) * 100) : 100;
 
-                      return (
-                        <tr key={courseName} className="hover:bg-slate-50/50">
-                          <td className="p-3 font-bold text-slate-900">{courseName}</td>
-                          <td className="p-3 text-slate-600 font-semibold">{courseFees.length}</td>
-                          <td className="p-3 font-semibold text-slate-800">₹{cInvoiced.toLocaleString('en-IN')}</td>
-                          <td className="p-3 font-bold text-emerald-600">₹{cPaid.toLocaleString('en-IN')}</td>
-                          <td className="p-3 font-bold text-rose-600">₹{cDue.toLocaleString('en-IN')}</td>
-                          <td className="p-3">
-                            <div className="flex items-center space-x-2">
-                              <Progress value={cPct} className="w-16 h-2" />
-                              <span className="font-bold text-slate-700">{cPct}%</span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                        return (
+                          <tr key={courseName} className="hover:bg-slate-50/50">
+                            <td className="p-3 font-bold text-slate-900">{courseName}</td>
+                            <td className="p-3 text-slate-600 font-semibold">{courseFees.length}</td>
+                            <td className="p-3 font-semibold text-slate-800">₹{cInvoiced.toLocaleString('en-IN')}</td>
+                            <td className="p-3 font-bold text-emerald-600">₹{cPaid.toLocaleString('en-IN')}</td>
+                            <td className="p-3 font-bold text-rose-600">₹{cDue.toLocaleString('en-IN')}</td>
+                            <td className="p-3">
+                              <div className="flex items-center space-x-2">
+                                <Progress value={cPct} className="w-16 h-2" />
+                                <span className="font-bold text-slate-700">{cPct}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -1353,13 +1355,25 @@ export default function FinanceManagerDashboard() {
                 key={paymentForm.student_record_id || paymentForm.student_id || 'none'}
                 selectedLabel={paymentForm.student_name || undefined}
                 onSelect={(st) => {
+                  const matchingOpen = st
+                    ? studentFees.filter((f: any) =>
+                        f.status !== 'paid' &&
+                        f.status !== 'cancelled' &&
+                        f.status !== 'waived' &&
+                        Number(f.total_due) > 0 &&
+                        ((st.id && (f.student_record_id === st.id || f.student_id === st.id)) ||
+                          (st.user_id && f.student_id === st.user_id) ||
+                          (st.student_id && f.student_code === st.student_id)))
+                    : [];
+                  const autoFee: any = matchingOpen.length === 1 ? matchingOpen[0] : null;
                   setPaymentForm(prev => ({
                     ...prev,
                     student_id: st?.user_id || '',
                     student_record_id: st?.id || '',
+                    student_code: st?.student_id || '',
                     student_name: st?.name || '',
-                    student_fee_id: '',
-                    amount: '',
+                    student_fee_id: autoFee ? autoFee.id : '',
+                    amount: autoFee ? String(autoFee.total_due) : '',
                   }));
                 }}
                 placeholder="Search by student ID or name…"
@@ -1486,8 +1500,8 @@ export default function FinanceManagerDashboard() {
                 onSelect={(st: any) => {
                   const existingDue = st
                     ? studentFees
-                        .filter((f: any) => f.student_id === st.id || (st.student_record_id && f.student_record_id === st.student_record_id))
-                        .reduce((s, f: any) => s + Number(f.total_due || 0), 0)
+                      .filter((f: any) => f.student_id === st.id || (st.student_record_id && f.student_record_id === st.student_record_id))
+                      .reduce((s, f: any) => s + Number(f.total_due || 0), 0)
                     : 0;
                   setNewInvoice(prev => ({
                     ...prev,

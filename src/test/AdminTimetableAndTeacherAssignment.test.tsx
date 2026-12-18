@@ -38,7 +38,10 @@ vi.mock('@/hooks/useCollegeCourses', () => ({
 }));
 
 vi.mock('@/services/timetableTimingService', () => ({
+  WEEKDAYS_MONDAY_TO_FRIDAY: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
   DAYS_OF_WEEK: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  resolveDayForTimetable: (day: string, saturdaySourceDay = 'Monday') =>
+    day.trim().toLowerCase() === 'saturday' ? saturdaySourceDay : day,
   timetableTimingService: {
     getClassTimings: vi.fn().mockResolvedValue([
       { id: 'p1', label: 'Period 1', startTime: '09:00', endTime: '10:00', kind: 'period' },
@@ -46,6 +49,8 @@ vi.mock('@/services/timetableTimingService', () => ({
     getCommonTimings: vi.fn().mockResolvedValue([
       { id: 'p1', label: 'Period 1', startTime: '09:00', endTime: '10:00', kind: 'period' },
     ]),
+    getSaturdaySourceDay: vi.fn().mockResolvedValue('Monday'),
+    saveSaturdaySourceDay: vi.fn().mockResolvedValue({ success: true }),
   },
   formatTimeRange12h: (s: string, e: string) => `${s} - ${e}`,
   DEFAULT_COMMON_CLASS_TIMINGS: [{ id: 'p1', label: 'Period 1', startTime: '09:00', endTime: '10:00', kind: 'period' }],
@@ -287,5 +292,94 @@ describe('Admin Timetable Subject Combobox & Teacher Subject Assignment', () => 
       'B.VOC Medical Lab Technology (MLT) - Year 1 (Semester 2)'
     );
     expect(sem2Subjects).toEqual(['Hematology', 'Biochemistry']);
+  });
+
+  it('reuses selected weekday timetable for Saturday and preserves selected day after saving a slot', async () => {
+    const { db } = await import('@/services/supabase/database');
+    const { timetableTimingService } = await import('@/services/timetableTimingService');
+    const { fetchEmployeeDirectory } = await import('@/services/employeeDirectoryService');
+
+    (timetableTimingService.getClassTimings as any).mockResolvedValue([
+      { id: 'p1', label: 'Period 1', startTime: '09:00', endTime: '10:00', kind: 'period' },
+    ]);
+    (timetableTimingService.getSaturdaySourceDay as any).mockResolvedValue('Monday');
+    (timetableTimingService.saveSaturdaySourceDay as any).mockResolvedValue({ success: true });
+    (fetchEmployeeDirectory as any).mockResolvedValue([
+      { id: 'teacher-1', employeeId: 'EMP001', name: 'Dr. Kavitha', role: 'teacher' },
+    ]);
+
+    const mockSlots = [
+      {
+        id: 'slot-mon',
+        subject: 'Pathology Lab',
+        teacher_name: 'Dr. Kavitha',
+        room: 'Lab 101',
+        room_lab: 'Lab 101',
+        start_time: '09:00:00',
+        end_time: '10:00:00',
+        day_of_week: 'Monday',
+        session_type: 'theory',
+        course_name: 'B.VOC Medical Lab Technology (MLT)',
+        year_semester: 'Semester 1',
+      },
+      {
+        id: 'slot-wed',
+        subject: 'Clinical Hematology',
+        teacher_name: 'Dr. Kavitha',
+        room: 'Room 202',
+        room_lab: 'Room 202',
+        start_time: '09:00:00',
+        end_time: '10:00:00',
+        day_of_week: 'Wednesday',
+        session_type: 'theory',
+        course_name: 'B.VOC Medical Lab Technology (MLT)',
+        year_semester: 'Semester 1',
+      },
+    ];
+
+    (db.getTimetables as any).mockResolvedValue(mockSlots);
+    (db as any).updateTimetableSlot = vi.fn().mockResolvedValue({ ...mockSlots[1], room: 'Room 205' });
+
+    render(<TimetableManagement />);
+
+    // Wait for initial load
+    await waitFor(() => {
+      expect(screen.getByText('Saturday')).toBeInTheDocument();
+    });
+
+    // Switch to Saturday tab -> should reuse Monday's timetable ('Pathology Lab') and disallow Saturday editing/creation
+    fireEvent.click(screen.getByRole('button', { name: /Saturday/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Pathology Lab')).toBeInTheDocument();
+      expect(screen.getByText(/Saturday follows Monday/i)).toBeInTheDocument();
+      expect(screen.queryByTitle('Edit Session')).toBeNull();
+      expect(screen.queryByTitle('Delete Session')).toBeNull();
+      expect(screen.queryByTitle(/Add class on/i)).toBeNull();
+    });
+
+    // Switch to Wednesday tab -> shows Clinical Hematology
+    fireEvent.click(screen.getByRole('button', { name: /Wednesday/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Clinical Hematology')).toBeInTheDocument();
+    });
+
+    // Edit the Wednesday slot and save
+    const editBtn = screen.getByTitle('Edit Session');
+    fireEvent.click(editBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Edit Timetable Session')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes to Database/i }));
+
+    await waitFor(() => {
+      expect((db as any).updateTimetableSlot).toHaveBeenCalledTimes(1);
+    });
+
+    // Selected day must remain Wednesday (not jump back to today)
+    expect(screen.getByText('Clinical Hematology')).toBeInTheDocument();
+    const wedBtn = screen.getByRole('button', { name: /Wednesday/i });
+    expect(wedBtn.className).toContain('bg-blue-600');
   });
 });
