@@ -561,12 +561,12 @@ export const AdmissionFees = () => {
       {/* Official Fee Receipt Dialog */}
       <Dialog open={!!selectedReceipt} onOpenChange={(open) => !open && setSelectedReceipt(null)}>
         <DialogContent className="w-[95vw] max-w-md max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
-          <DialogHeader>
+          <DialogHeader className="print:hidden">
             <DialogTitle>Official Admission Fee Receipt</DialogTitle>
             <DialogDescription>Admissions & Finance Desk</DialogDescription>
           </DialogHeader>
           {selectedReceipt && (
-            <div className="p-4 border rounded-lg bg-card space-y-2.5 font-mono text-xs">
+            <div id="printable-admission-receipt" className="p-4 border rounded-lg bg-card space-y-2.5 font-mono text-xs print:border-slate-400 print:bg-white">
               <div className="border-b pb-2 flex justify-between">
                 <span className="font-bold">{selectedReceipt.receipt_number || `REC-${String(selectedReceipt.id || '').slice(0, 8).toUpperCase()}`}</span>
                 <span className="text-muted-foreground">{selectedReceipt.payment_date || new Date().toLocaleDateString('en-IN')}</span>
@@ -587,7 +587,7 @@ export const AdmissionFees = () => {
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="print:hidden">
             <Button variant="outline" onClick={() => setSelectedReceipt(null)}>Close</Button>
             <Button onClick={() => window.print()} className="flex items-center gap-1.5">
               <Download className="w-4 h-4" /> Print Receipt

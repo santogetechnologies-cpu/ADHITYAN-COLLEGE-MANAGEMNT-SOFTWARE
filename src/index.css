@@ -222,3 +222,78 @@ All colors MUST be HSL for consistency.
     max-width: 100% !important;
   }
 }
+
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Isolate active printable receipt/payslip and hide all modal backdrops/overlays & non-receipt dialogs */
+  body:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt) > #root,
+  body:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt) [data-radix-portal] > *:not([role="dialog"]),
+  body:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt) [role="dialog"]:not(:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt)),
+  body:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt) .fixed.inset-0 {
+    display: none !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+    opacity: 0 !important;
+  }
+
+  body:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt) [role="dialog"]:has(#printable-fee-receipt, #payslip-print-sheet, #printable-admission-receipt) {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #printable-fee-receipt,
+  #payslip-print-sheet,
+  #printable-admission-receipt {
+    position: relative !important;
+    z-index: 1 !important;
+    width: 100% !important;
+    max-width: 194mm !important;
+    max-height: 277mm !important;
+    margin: 0 auto !important;
+    padding: 6mm 8mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    opacity: 1 !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    overflow: hidden !important;
+  }
+}

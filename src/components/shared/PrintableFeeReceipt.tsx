@@ -68,10 +68,10 @@ export function PrintableFeeReceipt({ receipt, onClose }: PrintableReceiptProps)
       {/* Official Printable Receipt Document */}
       <div 
         id="printable-fee-receipt" 
-        className="w-full max-w-2xl mx-auto overflow-hidden bg-white p-4 sm:p-8 border border-slate-200 rounded-2xl shadow-sm text-slate-800 print:border-none print:shadow-none print:p-0 font-sans"
+        className="w-full max-w-2xl mx-auto overflow-hidden bg-white p-4 sm:p-8 border border-slate-200 rounded-2xl shadow-sm text-slate-800 print:border print:border-slate-300 print:shadow-none print:p-4 print:rounded-none font-sans"
       >
         {/* Institutional Letterhead */}
-        <div className="border-b-2 border-slate-800 pb-4 text-center space-y-1.5">
+        <div className="border-b-2 border-slate-800 pb-4 print:pb-2.5 text-center space-y-1.5 print:space-y-1">
           <div className="inline-flex items-center justify-center space-x-3">
             <img 
               src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png" 
@@ -96,7 +96,7 @@ export function PrintableFeeReceipt({ receipt, onClose }: PrintableReceiptProps)
         </div>
 
         {/* Receipt Metadata Header */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4 text-xs border-b border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 print:gap-2 py-4 print:py-2.5 text-xs print:text-[11px] border-b border-slate-200">
           <div className="space-y-1 min-w-0 break-words">
             <div><strong className="text-slate-500 font-semibold">Receipt No:</strong> <span className="font-bold text-slate-900 break-all">{receiptNumber}</span></div>
             <div><strong className="text-slate-500 font-semibold">Payment Date:</strong> <span className="font-bold text-slate-900">{formattedDate}</span></div>
@@ -112,7 +112,7 @@ export function PrintableFeeReceipt({ receipt, onClose }: PrintableReceiptProps)
         </div>
 
         {/* Itemized Fee Breakdown Table */}
-        <div className="py-4 w-full overflow-x-auto">
+        <div className="py-4 print:py-2.5 w-full overflow-x-auto print:overflow-visible">
           <table className="w-full table-fixed text-xs text-left">
             <thead>
               <tr className="border-b-2 border-slate-300 text-slate-600 uppercase text-[10px] font-bold">
@@ -162,7 +162,7 @@ export function PrintableFeeReceipt({ receipt, onClose }: PrintableReceiptProps)
         </div>
 
         {/* Security QR Verification & Authorization Footer */}
-        <div className="pt-6 border-t border-slate-200 grid grid-cols-2 gap-4 items-end">
+        <div className="pt-6 print:pt-3 border-t border-slate-200 grid grid-cols-2 gap-4 items-end">
           <div className="flex items-center space-x-3">
             <div className="w-16 h-16 p-1 bg-white border border-slate-300 rounded-lg flex items-center justify-center shrink-0">
               {/* Vector Simulated QR Code */}

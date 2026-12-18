@@ -5541,11 +5541,28 @@ async function handleHodAction(
     case 'hod_get_teachers': {
       const { data: teachers, error } = await supabaseAdmin
         .from('profiles')
-        .select('id, name, email, phone, department, class_name, assigned_classes, status, avatar_url, created_at')
+        .select('id, name, email, phone, department, class_name, preferences, status, avatar_url, created_at')
         .eq('role', 'teacher')
         .order('name', { ascending: true });
       if (error) return { status: 400, body: { error: error.message } };
-      const deptTeachers = (teachers || []).filter((t: any) => hodMatchesDept(t.department, hodDept));
+      const deptTeachers = (teachers || [])
+        .filter((t: any) => hodMatchesDept(t.department, hodDept))
+        .map((t: any) => ({
+          id: t.id,
+          name: t.name,
+          email: t.email,
+          phone: t.phone,
+          department: t.department,
+          class_name: t.class_name,
+          assigned_classes: Array.isArray(t.preferences?.assigned_classes)
+            ? t.preferences.assigned_classes
+            : t.class_name
+              ? [t.class_name]
+              : [],
+          status: t.status,
+          avatar_url: t.avatar_url,
+          created_at: t.created_at,
+        }));
       return { status: 200, body: { success: true, department: hodDept, teachers: deptTeachers } };
     }
 

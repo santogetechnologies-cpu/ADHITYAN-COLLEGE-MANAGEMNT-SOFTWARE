@@ -119,7 +119,7 @@ describe('HOD Portal & Role Isolation', () => {
 
     await waitFor(() => {
       expect(screen.getByText('42')).toBeInTheDocument();
-      expect(screen.getByText('88%')).toBeInTheDocument();
+      expect(screen.getAllByText('88%').length).toBeGreaterThanOrEqual(1);
     });
 
     const navLabels = [

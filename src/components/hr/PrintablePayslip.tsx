@@ -83,7 +83,7 @@ export function PrintablePayslip({
       {/* Official Payslip Printable Document */}
       <div 
         id="payslip-print-sheet" 
-        className="bg-white border-2 border-slate-800 p-6 sm:p-8 rounded-lg shadow-sm print:border-2 print:border-slate-900 print:p-6 print:m-0 print:shadow-none print:w-full print:max-w-none"
+        className="bg-white border-2 border-slate-800 p-6 sm:p-8 rounded-lg shadow-sm print:border-2 print:border-slate-900 print:p-4 print:m-0 print:shadow-none print:w-full print:max-w-none print:text-[11px]"
       >
         {/* Header with College Emblem Title */}
         <div className="border-b-2 border-slate-800 pb-4 text-center space-y-1">
