@@ -24,8 +24,11 @@ import {
   X,
   MessageSquare,
   Settings,
-  Megaphone
+  Megaphone,
+  Paperclip
 } from 'lucide-react';
+import { FileUpload } from '@/components/ui/file-upload';
+import { storageService } from '@/services/storageService';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { matchesStudentClass } from '@/config/academicClassRegistry';
 import {
@@ -139,6 +142,8 @@ export function TeacherDashboard() {
     return d.toISOString().split('T')[0];
   });
   const [newAssignmentDescription, setNewAssignmentDescription] = useState('');
+  const [newAssignmentAttachments, setNewAssignmentAttachments] = useState<string[]>([]);
+  const [isUploadingAssignmentFiles, setIsUploadingAssignmentFiles] = useState(false);
   const [isSubmittingAssignment, setIsSubmittingAssignment] = useState(false);
 
   // ── Load Teacher Data ──
@@ -392,7 +397,13 @@ export function TeacherDashboard() {
       const due = new Date(newAssignmentDueDate);
       due.setHours(23, 59, 59, 0);
 
-      await db.createAssignment({
+      if (isUploadingAssignmentFiles) {
+        toast({ title: 'Upload In Progress', description: 'Please wait for the question file upload to finish.', variant: 'destructive' });
+        setIsSubmittingAssignment(false);
+        return;
+      }
+
+      const created = await db.createAssignment({
         title: newAssignmentTitle.trim(),
         subject,
         description: newAssignmentDescription.trim(),
@@ -401,8 +412,12 @@ export function TeacherDashboard() {
         classes: [selectedClass],
         teacher_id: user?.id,
         teacher_name: user?.name || '',
-        attachments: [],
+        attachments: newAssignmentAttachments,
       });
+
+      if (!created?.id) {
+        throw new Error('Could not save assignment to the database.');
+      }
 
       // Dispatch notifications to students of this class
       if (currentRoster && currentRoster.students.length > 0) {
@@ -418,6 +433,7 @@ export function TeacherDashboard() {
       setNewAssignmentTitle('');
       setNewAssignmentSubject('');
       setNewAssignmentDescription('');
+      setNewAssignmentAttachments([]);
       await loadTeacherDashboard();
     } catch (err: any) {
       toast({
@@ -1179,13 +1195,53 @@ export function TeacherDashboard() {
               />
             </div>
 
+            <div className="space-y-2">
+              <Label className="text-xs">Question Paper / Reference Files (Shown to Students)</Label>
+              <FileUpload
+                bucket="attachments"
+                folder={user?.id ? `${user.id}/assignments` : 'assignments'}
+                autoUpload={true}
+                maxFiles={3}
+                onUploadStateChange={setIsUploadingAssignmentFiles}
+                onUploadComplete={(items) => {
+                  const refs = items.map((i) => i.storageRef);
+                  setNewAssignmentAttachments((prev) => Array.from(new Set([...prev, ...refs])));
+                }}
+              />
+              {newAssignmentAttachments.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {newAssignmentAttachments.map((att, idx) => {
+                    const meta = storageService.getAttachmentMetadata(att);
+                    return (
+                      <div key={idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border bg-slate-50 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Paperclip className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          <span className="truncate font-medium">{meta.fileName}</span>
+                          <Badge variant="secondary" className="text-[10px] shrink-0">{meta.fileType}</Badge>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 w-6 p-0"
+                          onClick={() => setNewAssignmentAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setIsCreateAssignmentOpen(false)} disabled={isSubmittingAssignment}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmittingAssignment} className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
-                {isSubmittingAssignment ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                Publish Assignment
+              <Button type="submit" disabled={isSubmittingAssignment || isUploadingAssignmentFiles} className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                {isSubmittingAssignment || isUploadingAssignmentFiles ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                {isUploadingAssignmentFiles ? 'Uploading...' : 'Publish Assignment'}
               </Button>
             </DialogFooter>
           </form>
