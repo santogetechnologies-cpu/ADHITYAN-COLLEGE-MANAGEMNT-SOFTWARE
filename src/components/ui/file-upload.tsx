@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { X, Upload, File, Image, Video, FileText, Loader2, CheckCircle2 } from 'lucide-react';
+import { X, Upload, File, Image, Video, FileText, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { storageService, StorageBucket, BUCKET_CONFIGS } from '@/services/storageService';
 import { compressImageFile } from '@/lib/imageCompression';
@@ -15,14 +15,18 @@ export interface UploadedFileItem {
   type: string;
   preview?: string;
   storagePath?: string;
+  storageRef?: string;
   publicUrl?: string;
+  progress?: number;
   isUploading?: boolean;
   uploaded?: boolean;
+  errorMessage?: string;
 }
 
 interface FileUploadProps {
   onFilesChange?: (files: File[]) => void;
-  onUploadComplete?: (uploaded: Array<{ path: string; publicUrl: string; file: File }>) => void;
+  onUploadComplete?: (uploaded: Array<{ path: string; storageRef: string; publicUrl: string; file: File }>) => void;
+  onUploadStateChange?: (isUploading: boolean) => void;
   bucket?: StorageBucket;
   folder?: string;
   autoUpload?: boolean;
@@ -35,6 +39,7 @@ interface FileUploadProps {
 export function FileUpload({ 
   onFilesChange,
   onUploadComplete,
+  onUploadStateChange,
   bucket = 'attachments',
   folder = 'uploads',
   autoUpload = false,
@@ -51,7 +56,7 @@ export function FileUpload({
 
   const bucketConfig = BUCKET_CONFIGS[bucket];
   const effectiveMaxSizeMB = maxSizePerFile || bucketConfig?.maxMB || 10;
-  const effectiveAcceptedTypes = acceptedTypes || bucketConfig?.allowedTypes.map(t => '.' + t.split('/')[1]) || ['.pdf', '.png', '.jpg', '.jpeg'];
+  const effectiveAcceptedTypes = acceptedTypes || bucketConfig?.allowedExtensions || ['.pdf', '.png', '.jpg', '.jpeg'];
 
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 Bytes';
@@ -69,10 +74,10 @@ export function FileUpload({
   };
 
   const validateFile = (file: File): boolean => {
-    const bucketValidation = storageService.validateFile(bucket, file);
+    const bucketValidation = storageService.validateFile(bucket, file, maxSizePerFile);
     if (!bucketValidation.valid) {
       toast({
-        title: "Validation Failed",
+        title: "File Rejected",
         description: bucketValidation.error,
         variant: "destructive",
       });
@@ -83,24 +88,35 @@ export function FileUpload({
 
   const uploadFileToSupabase = async (item: UploadedFileItem): Promise<UploadedFileItem> => {
     try {
-      const result = await storageService.uploadFile(bucket, item.file, folder);
+      const result = await storageService.uploadFile(bucket, item.file, folder, {
+        maxSizeMB: maxSizePerFile,
+        onProgress: (percent) => {
+          setFiles(prev => prev.map(f => f.id === item.id ? { ...f, progress: percent } : f));
+        },
+      });
       return {
         ...item,
         storagePath: result.path,
+        storageRef: result.storageRef,
         publicUrl: result.publicUrl,
+        progress: 100,
         isUploading: false,
         uploaded: true,
+        errorMessage: undefined,
       };
     } catch (err: any) {
+      const errMsg = err?.message || `Failed to upload ${item.name}`;
       toast({
         title: "Upload Failed",
-        description: err.message || `Failed to upload ${item.name}`,
+        description: errMsg,
         variant: "destructive",
       });
       return {
         ...item,
+        progress: 0,
         isUploading: false,
         uploaded: false,
+        errorMessage: errMsg,
       };
     }
   };
@@ -155,21 +171,24 @@ export function FileUpload({
     // Handle immediate auto-upload if configured
     if (autoUpload && validItems.length > 0) {
       setIsUploadingAny(true);
-      const uploadedResults: Array<{ path: string; publicUrl: string; file: File }> = [];
+      onUploadStateChange?.(true);
+      const uploadedResults: Array<{ path: string; storageRef: string; publicUrl: string; file: File }> = [];
 
       for (const item of validItems) {
         const completed = await uploadFileToSupabase(item);
         setFiles(prev => prev.map(f => f.id === completed.id ? completed : f));
-        if (completed.storagePath && completed.publicUrl) {
+        if (completed.uploaded && completed.storagePath && completed.storageRef) {
           uploadedResults.push({
             path: completed.storagePath,
-            publicUrl: completed.publicUrl,
+            storageRef: completed.storageRef,
+            publicUrl: completed.publicUrl || completed.storageRef,
             file: completed.file,
           });
         }
       }
 
       setIsUploadingAny(false);
+      onUploadStateChange?.(false);
       if (uploadedResults.length > 0) {
         onUploadComplete?.(uploadedResults);
       }
@@ -286,7 +305,15 @@ export function FileUpload({
                     )}
                     <div className="truncate">
                       <p className="font-medium truncate max-w-[200px] sm:max-w-xs">{fileItem.name}</p>
-                      <p className="text-[10px] text-muted-foreground">{fileItem.size}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {fileItem.size}
+                        {fileItem.isUploading && typeof fileItem.progress === 'number' ? ` • ${fileItem.progress}%` : ''}
+                      </p>
+                      {fileItem.errorMessage && (
+                        <p className="text-[10px] text-destructive mt-0.5 truncate max-w-[220px] sm:max-w-sm" title={fileItem.errorMessage}>
+                          {fileItem.errorMessage}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center space-x-2 flex-shrink-0">
@@ -298,8 +325,13 @@ export function FileUpload({
                         <CheckCircle2 className="w-3 h-3" /> Saved
                       </Badge>
                     )}
+                    {!fileItem.isUploading && fileItem.errorMessage && (
+                      <Badge variant="destructive" className="text-[10px] gap-1">
+                        <AlertCircle className="w-3 h-3" /> Failed
+                      </Badge>
+                    )}
                     <Badge variant="secondary" className="text-[10px]">
-                      {fileItem.type.split('/')[1]?.toUpperCase() || 'FILE'}
+                      {storageService.getAttachmentMetadata(fileItem.name).fileType}
                     </Badge>
                     <Button
                       variant="ghost"
