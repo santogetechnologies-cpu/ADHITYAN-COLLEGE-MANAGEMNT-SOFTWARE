@@ -69,7 +69,7 @@ export default function CreateAssignment() {
   const [availableClasses, setAvailableClasses] = useState<{ id: string; name: string; subject: string }[]>([]);
   const [classSubjectPairs, setClassSubjectPairs] = useState<Array<{ className: string; subject: string }>>([]);
   const [assignedSubjectsFallback, setAssignedSubjectsFallback] = useState<string[]>([]);
-  const [departmentsList, setDepartmentsList] = useState<Array<{ id: string; name: string; duration?: number }>>([]);
+  const [departmentsList, setDepartmentsList] = useState<Array<{ id: string; name: string; code?: string; duration?: number }>>([]);
   const [deptSubjectsMap, setDeptSubjectsMap] = useState<DepartmentSubjectsMap>({});
   const [semSubjectsMap, setSemSubjectsMap] = useState<SemesterSubjectsMap>({});
   const [manualSubjects, setManualSubjects] = useState<string[]>([]);
@@ -97,7 +97,7 @@ export default function CreateAssignment() {
     try {
       const [assignmentData, deptsRes, deptSubjs, semSubjs] = await Promise.all([
         db.getTeacherAssignedClassesAndSubjects(user.id, user.name),
-        supabase.from('departments').select('id, name, duration').order('name'),
+        supabase.from('departments').select('id, name, code, duration').order('name'),
         departmentSubjectsService.getAll().catch(() => ({} as DepartmentSubjectsMap)),
         departmentSubjectsService.getAllSemesterSubjects().catch(() => ({} as SemesterSubjectsMap)),
       ]);
@@ -138,15 +138,17 @@ export default function CreateAssignment() {
 
         const clsCourseKey = normalizeAcademicCourseKey(clsName);
         const matchedDept = depts.find(
-          (d) => normalizeAcademicCourseKey(d.name) === clsCourseKey
+          (d) =>
+            normalizeAcademicCourseKey(d.name) === clsCourseKey ||
+            (Boolean(d.code) && normalizeAcademicCourseKey(d.code) === clsCourseKey)
         );
         if (matchedDept) {
           const semNum = extractSemesterNumber(clsName, 1) || 1;
           const semLabel = `Semester ${semNum}`;
-          const semList = semSubjs?.[matchedDept.id]?.[semLabel] || [];
-          const deptList = deptSubjs?.[matchedDept.id] || [];
-          const combined = Array.from(new Set([...semList, ...deptList])).filter(Boolean);
-          if (combined.length > 0) return combined;
+          const semList = (semSubjs?.[matchedDept.id]?.[semLabel] || []).filter(Boolean);
+          if (semList.length > 0) return semList;
+          const deptList = (deptSubjs?.[matchedDept.id] || []).filter(Boolean);
+          if (deptList.length > 0) return deptList;
         }
         return assignmentData.assignedSubjects || [];
       };
@@ -188,16 +190,20 @@ export default function CreateAssignment() {
       }
       const clsCourseKey = normalizeAcademicCourseKey(clsName);
       const matchedDept = departmentsList.find(
-        (d) => normalizeAcademicCourseKey(d.name) === clsCourseKey
+        (d) =>
+          normalizeAcademicCourseKey(d.name) === clsCourseKey ||
+          (Boolean(d.code) && normalizeAcademicCourseKey(d.code) === clsCourseKey)
       );
       if (matchedDept) {
         const semNum = extractSemesterNumber(clsName, 1) || 1;
         const semLabel = `Semester ${semNum}`;
-        for (const s of semSubjectsMap?.[matchedDept.id]?.[semLabel] || []) {
-          if (s) collected.add(s);
-        }
-        for (const s of deptSubjectsMap?.[matchedDept.id] || []) {
-          if (s) collected.add(s);
+        const semList = (semSubjectsMap?.[matchedDept.id]?.[semLabel] || []).filter(Boolean);
+        if (semList.length > 0) {
+          for (const s of semList) collected.add(s);
+        } else {
+          for (const s of deptSubjectsMap?.[matchedDept.id] || []) {
+            if (s) collected.add(s);
+          }
         }
       }
     }
@@ -245,16 +251,20 @@ export default function CreateAssignment() {
 
       const clsCourseKey = normalizeAcademicCourseKey(clsName);
       const matchedDept = departmentsList.find(
-        (d) => normalizeAcademicCourseKey(d.name) === clsCourseKey
+        (d) =>
+          normalizeAcademicCourseKey(d.name) === clsCourseKey ||
+          (Boolean(d.code) && normalizeAcademicCourseKey(d.code) === clsCourseKey)
       );
       if (matchedDept) {
         const semNum = extractSemesterNumber(clsName, 1) || 1;
         const semLabel = `Semester ${semNum}`;
-        const semSubjs = (semSubjectsMap?.[matchedDept.id]?.[semLabel] || []).map((s) => s.trim().toLowerCase());
-        const deptSubjs = (deptSubjectsMap?.[matchedDept.id] || []).map((s) => s.trim().toLowerCase());
-        const combined = Array.from(new Set([...semSubjs, ...deptSubjs])).filter(Boolean);
-        if (combined.length > 0) {
-          return combined.includes(targetSubj);
+        const semSubjs = (semSubjectsMap?.[matchedDept.id]?.[semLabel] || []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+        if (semSubjs.length > 0) {
+          return semSubjs.includes(targetSubj);
+        }
+        const deptSubjs = (deptSubjectsMap?.[matchedDept.id] || []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+        if (deptSubjs.length > 0) {
+          return deptSubjs.includes(targetSubj);
         }
       }
 

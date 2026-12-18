@@ -639,7 +639,30 @@ export const db = {
         }
       }
 
-      let list = data || [];
+      let list = (data || []).map((a: any) => {
+        let normalizedAttachments: string[] = [];
+        if (Array.isArray(a?.attachments)) {
+          normalizedAttachments = a.attachments.map((x: any) => String(x || '').trim()).filter(Boolean);
+        } else if (typeof a?.attachments === 'string' && a.attachments.trim()) {
+          const raw = a.attachments.trim();
+          if (raw.startsWith('[')) {
+            try {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) {
+                normalizedAttachments = parsed.map((x: any) => String(x || '').trim()).filter(Boolean);
+              }
+            } catch { /* ignored */ }
+          } else if (raw.startsWith('{') && raw.endsWith('}')) {
+            normalizedAttachments = raw.slice(1, -1).split(',').map((s: string) => s.replace(/^"|"$/g, '').trim()).filter(Boolean);
+          } else {
+            normalizedAttachments = [raw];
+          }
+        }
+        if (normalizedAttachments.length === 0 && typeof a?.attachment_url === 'string' && a.attachment_url.trim()) {
+          normalizedAttachments = [a.attachment_url.trim()];
+        }
+        return { ...a, attachments: normalizedAttachments };
+      });
 
       if (teacherId) {
         list = list.filter((a: any) => a.teacher_id === teacherId);
