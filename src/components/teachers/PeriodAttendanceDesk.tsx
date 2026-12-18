@@ -28,7 +28,11 @@ import { matchesStudentClass } from '@/config/academicClassRegistry';
 import { areClassNamesEquivalent } from '@/lib/promotionHelpers';
 import { useToast } from '@/hooks/use-toast';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { timetableTimingService, formatTimeRange12h, type CommonClassTiming } from '@/services/timetableTimingService';
+import { timetableTimingService, type CommonClassTiming } from '@/services/timetableTimingService';
+import {
+  resolveTeacherSubjectsForClass,
+  resolveTeacherPeriodsForClassSubject,
+} from '@/lib/teacherTimetablePeriod';
 
 interface StudentRosterItem {
   id: string;
@@ -59,29 +63,6 @@ function normalizeRosterStatus(raw?: string | null): 'Present' | 'Absent' | 'Lat
   return 'Present';
 }
 
-const toMinutes = (timeStr?: string | null): number => {
-  if (!timeStr) return -1;
-  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return -1;
-  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
-};
-
-const getDayOfWeekFromIso = (isoDate: string): string => {
-  const parts = String(isoDate || '').split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return '';
-  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-  return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dt.getDay()] || '';
-};
-
-const extractPeriodNumber = (label: string | undefined, fallbackIndex: number): number => {
-  const m = String(label || '').match(/(\d+)/);
-  if (m) {
-    const parsed = parseInt(m[1], 10);
-    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
-  }
-  return fallbackIndex + 1;
-};
-
 export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskProps = {}) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -96,7 +77,7 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
   const [className, setClassName] = useState<string>(initialClassName || '');
   const [subjectTitle, setSubjectTitle] = useState<string>('');
   const [sessionDate, setSessionDate] = useState<string>(() => getLocalDateIso());
-  const [periodNumber, setPeriodNumber] = useState<number>(1);
+  const [periodNumber, setPeriodNumber] = useState<number>(0);
   const [periodTimings, setPeriodTimings] = useState<CommonClassTiming[]>([]);
   const [rosterError, setRosterError] = useState<string | null>(null);
 
@@ -157,12 +138,26 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
       setAssignedClasses(assignmentData.assignedClasses);
       setAssignedSubjects(assignmentData.assignedSubjects);
 
-      if (assignmentData.assignedClasses.length > 0) {
-        setClassName(prev => assignmentData.assignedClasses.includes(prev) ? prev : assignmentData.assignedClasses[0]);
-      }
-      if (assignmentData.assignedSubjects.length > 0) {
-        setSubjectTitle(prev => assignmentData.assignedSubjects.includes(prev) ? prev : assignmentData.assignedSubjects[0]);
-      }
+      const nextClass = assignmentData.assignedClasses.length > 0
+        ? (assignmentData.assignedClasses.includes(className) ? className : assignmentData.assignedClasses[0])
+        : '';
+      setClassName(nextClass);
+
+      const nextSubjects = resolveTeacherSubjectsForClass(assignmentData.assignedSlots, nextClass, user.id);
+      const nextSubject = nextSubjects.length > 0
+        ? (nextSubjects.some((s) => s.toLowerCase() === subjectTitle.trim().toLowerCase()) ? subjectTitle : nextSubjects[0])
+        : '';
+      setSubjectTitle(nextSubject);
+
+      const nextPeriods = resolveTeacherPeriodsForClassSubject({
+        slots: assignmentData.assignedSlots,
+        periodTimings,
+        className: nextClass,
+        subject: nextSubject,
+        sessionDate,
+        teacherId: user.id,
+      });
+      setPeriodNumber((prev) => (nextPeriods.some((p) => p.num === prev) ? prev : (nextPeriods[0]?.num ?? 0)));
     } catch (err) {
       console.warn('loadTeacherAssignments warning:', err);
     } finally {
@@ -197,101 +192,43 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
     };
   }, [loadTeacherAssignments]);
 
-  // Derive subjects assigned specifically for the selected class from timetable slots
+  // Derive subjects assigned specifically to this teacher for the selected class from Admin timetable
   const subjectsForSelectedClass = useMemo(() => {
-    if (!className) return assignedSubjects;
-    const slotSubjects = Array.from(
-      new Set(
-        assignedSlots
-          .filter((s) => areClassNamesEquivalent(s.class_name, className))
-          .map((s) => s.subject)
-          .filter(Boolean)
-      )
-    );
-    return slotSubjects;
-  }, [assignedSlots, assignedSubjects, className]);
+    return resolveTeacherSubjectsForClass(assignedSlots, className, user?.id);
+  }, [assignedSlots, className, user?.id]);
 
   useEffect(() => {
-    if (subjectsForSelectedClass.length > 0 && !subjectsForSelectedClass.includes(subjectTitle)) {
+    if (subjectsForSelectedClass.length === 0) {
+      if (subjectTitle !== '') setSubjectTitle('');
+      return;
+    }
+    if (!subjectsForSelectedClass.some((s) => s.toLowerCase() === subjectTitle.trim().toLowerCase())) {
       setSubjectTitle(subjectsForSelectedClass[0]);
     }
   }, [subjectsForSelectedClass, subjectTitle]);
 
-  // Derive period numbers and timings from the Admin-published timetable + class timings
+  // Derive ONLY periods assigned to this teacher for (className, subjectTitle, sessionDate) from Admin timetable
   const periodOptions = useMemo(() => {
-    const subjLow = subjectTitle.trim().toLowerCase();
-    const dayName = getDayOfWeekFromIso(sessionDate).toLowerCase();
-
-    const classSubjectSlots = assignedSlots.filter((s) => {
-      if (className && !areClassNamesEquivalent(s.class_name, className)) return false;
-      if (subjLow && String(s.subject || '').trim().toLowerCase() !== subjLow) return false;
-      return true;
+    return resolveTeacherPeriodsForClassSubject({
+      slots: assignedSlots,
+      periodTimings,
+      className,
+      subject: subjectTitle,
+      sessionDate,
+      teacherId: user?.id,
     });
+  }, [assignedSlots, className, subjectTitle, sessionDate, periodTimings, user?.id]);
 
-    const dayMatchedSlots = dayName
-      ? classSubjectSlots.filter((s) => String(s.day_of_week || '').trim().toLowerCase() === dayName)
-      : [];
-    const relevantSlots = dayMatchedSlots.length > 0 ? dayMatchedSlots : classSubjectSlots;
-
-    const slotMatchesTiming = (slot: TimetableSlot, pt: CommonClassTiming): boolean => {
-      const sStart = toMinutes(slot.start_time);
-      const sEnd = toMinutes(slot.end_time);
-      const pStart = toMinutes(pt.startTime);
-      const pEnd = toMinutes(pt.endTime);
-      if (sStart < 0 || pStart < 0) return false;
-      if (sStart === pStart) return true;
-      return sEnd > 0 && pEnd > 0 && sStart < pEnd && sEnd > pStart;
-    };
-
-    if (periodTimings.length > 0) {
-      return periodTimings.map((pt, idx) => {
-        const num = extractPeriodNumber(pt.label, idx);
-        const isScheduled = relevantSlots.some((s) => slotMatchesTiming(s, pt));
-        const timeText = formatTimeRange12h(pt.startTime, pt.endTime);
-        return {
-          num,
-          startTime: pt.startTime,
-          endTime: pt.endTime,
-          isScheduled,
-          label: `${pt.label}${timeText ? ` (${timeText})` : ''}${isScheduled ? ' • Scheduled' : ''}`,
-        };
-      });
-    }
-
-    if (relevantSlots.length > 0) {
-      const uniqueByTime = Array.from(
-        new Map(
-          [...relevantSlots]
-            .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time))
-            .map((s) => [`${s.start_time}-${s.end_time}`, s])
-        ).values()
-      );
-      return uniqueByTime.map((s, idx) => {
-        const num = idx + 1;
-        const timeText = formatTimeRange12h(s.start_time, s.end_time);
-        return {
-          num,
-          startTime: s.start_time,
-          endTime: s.end_time,
-          isScheduled: true,
-          label: `Period ${num}${timeText ? ` (${timeText})` : ''} • Scheduled`,
-        };
-      });
-    }
-
-    return [];
-  }, [assignedSlots, className, subjectTitle, sessionDate, periodTimings]);
-
-  // Auto-select the scheduled period from Admin timetable when class, subject, or date changes
+  // Reset or update selected period whenever class, subject, or date changes
   useEffect(() => {
-    if (periodOptions.length === 0) return;
-    const firstScheduled = periodOptions.find((opt) => opt.isScheduled);
-    if (firstScheduled) {
-      setPeriodNumber(firstScheduled.num);
-    } else if (!periodOptions.some((opt) => opt.num === periodNumber)) {
+    if (periodOptions.length === 0) {
+      if (periodNumber !== 0) setPeriodNumber(0);
+      return;
+    }
+    if (!periodOptions.some((opt) => opt.num === periodNumber)) {
       setPeriodNumber(periodOptions[0].num);
     }
-  }, [className, subjectTitle, sessionDate, periodOptions]);
+  }, [className, subjectTitle, sessionDate, periodOptions, periodNumber]);
 
   // 2. Load Attendance & Check Duplicate Submission for selected (class, subject, date, period)
   const checkSessionAndLoadRoster = useCallback(async () => {
@@ -307,7 +244,9 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
     try {
       // Load existing session (if any) and current active class students in parallel
       const [existing, directStudents] = await Promise.all([
-        db.getClassAttendanceSession(className, sessionDate, periodNumber, subjectTitle),
+        periodNumber > 0
+          ? db.getClassAttendanceSession(className, sessionDate, periodNumber, subjectTitle)
+          : Promise.resolve({ session: null, records: [] }),
         db.getStudentsByClass(className),
       ]);
 
@@ -425,6 +364,15 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
       toast({
         title: "Missing Information",
         description: "Please select an assigned class and subject before recording roll call.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    if (periodNumber <= 0 || !periodOptions.some((opt) => opt.num === periodNumber)) {
+      toast({
+        title: "Invalid or Unassigned Period",
+        description: "You can only submit attendance for periods assigned to you in the Admin timetable.",
         variant: "destructive"
       });
       return;
@@ -573,7 +521,7 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
             <Button
               size="sm"
               onClick={handleSubmitAttendance}
-              disabled={submitting || roster.length === 0}
+              disabled={submitting || roster.length === 0 || !subjectTitle || periodOptions.length === 0 || !periodOptions.some((opt) => opt.num === periodNumber)}
               className="h-8 text-xs font-bold rounded-xl shadow-xs transition-all bg-[#1D61E7] hover:bg-blue-700 text-white"
             >
               {submitting ? (
@@ -628,36 +576,58 @@ export function PeriodAttendanceDesk({ initialClassName }: PeriodAttendanceDeskP
 
           <div>
             <Label className="text-[11px] font-bold text-slate-500">Assigned Subject</Label>
-            <Select value={subjectTitle} onValueChange={setSubjectTitle}>
-              <SelectTrigger className="h-8 text-xs mt-1">
-                <SelectValue placeholder="Select assigned subject" />
+            <Select
+              value={subjectTitle}
+              onValueChange={setSubjectTitle}
+              disabled={subjectsForSelectedClass.length === 0}
+            >
+              <SelectTrigger aria-label="Assigned Subject" className="h-8 text-xs mt-1">
+                <SelectValue
+                  placeholder={subjectsForSelectedClass.length === 0 ? 'No subjects assigned to you.' : 'Select assigned subject'}
+                />
               </SelectTrigger>
               <SelectContent>
-                {subjectsForSelectedClass.map(sub => (
-                  <SelectItem key={sub} value={sub}>{sub}</SelectItem>
-                ))}
+                {subjectsForSelectedClass.length === 0 ? (
+                  <SelectItem value="__none__" disabled>No subjects assigned to you.</SelectItem>
+                ) : (
+                  subjectsForSelectedClass.map(sub => (
+                    <SelectItem key={sub} value={sub}>{sub}</SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
+            {subjectsForSelectedClass.length === 0 && (
+              <p className="text-[11px] text-amber-700 mt-1">No subjects assigned to you.</p>
+            )}
           </div>
 
           <div>
             <Label className="text-[11px] font-bold text-slate-500">Period Slot (Admin Timetable)</Label>
             <Select
-              value={String(periodNumber)}
+              value={periodNumber > 0 ? String(periodNumber) : ''}
               onValueChange={(val) => setPeriodNumber(Number(val))}
               disabled={periodOptions.length === 0}
             >
-              <SelectTrigger className="h-8 text-xs mt-1">
-                <SelectValue placeholder={periodOptions.length === 0 ? 'No timetable periods found' : 'Select period'} />
+              <SelectTrigger aria-label="Period Slot" className="h-8 text-xs mt-1">
+                <SelectValue
+                  placeholder={periodOptions.length === 0 ? 'No periods assigned for this subject.' : 'Select period'}
+                />
               </SelectTrigger>
               <SelectContent>
-                {periodOptions.map((opt) => (
-                  <SelectItem key={opt.num} value={String(opt.num)}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
+                {periodOptions.length === 0 ? (
+                  <SelectItem value="__none__" disabled>No periods assigned for this subject.</SelectItem>
+                ) : (
+                  periodOptions.map((opt) => (
+                    <SelectItem key={opt.num} value={String(opt.num)}>
+                      {opt.label}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
+            {periodOptions.length === 0 && (
+              <p className="text-[11px] text-amber-700 mt-1">No periods assigned for this subject.</p>
+            )}
           </div>
 
           <div>

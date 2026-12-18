@@ -16,6 +16,8 @@ import {
   calculateWorkingDayAttendance,
   calculateCohortWorkingDayAttendance,
 } from '@/services/semesterWorkingDaysService';
+import { timetableTimingService } from '@/services/timetableTimingService';
+import { resolveTeacherPeriodsForClassSubject } from '@/lib/teacherTimetablePeriod';
 
 async function ensureBrowserAuthSession(): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -6167,6 +6169,40 @@ export const db = {
 
       const admin = await getAdminClient();
       const checkClient = admin || client;
+
+      // Backend/service-layer validation: teachers may only submit attendance for their own assigned (class, subject, period)
+      if (sessionData.teacher_id && sessionData.class_name && normalizedSubject && sessionData.period_number) {
+        try {
+          const { data: callerProf } = await checkClient
+            .from('profiles')
+            .select('role')
+            .eq('id', sessionData.teacher_id)
+            .maybeSingle();
+
+          if (callerProf?.role === 'teacher') {
+            const [teacherSlots, timings] = await Promise.all([
+              this.getTeacherTimetables(sessionData.teacher_id, sessionData.teacher_name),
+              timetableTimingService.getClassTimings().catch(() => []),
+            ]);
+            const validPeriods = resolveTeacherPeriodsForClassSubject({
+              slots: teacherSlots,
+              periodTimings: (timings || []).filter((t) => t.kind === 'period'),
+              className: sessionData.class_name,
+              subject: normalizedSubject,
+              sessionDate: sessionData.session_date,
+              teacherId: sessionData.teacher_id,
+            });
+            if (!validPeriods.some((p) => p.num === Number(sessionData.period_number))) {
+              return {
+                success: false,
+                error: 'Unauthorized: You are not assigned to this class, subject, and period in the Admin timetable.',
+              };
+            }
+          }
+        } catch {
+          // Non-fatal if profiles lookup is mocked/unavailable in unit tests; RLS still enforces on Supabase
+        }
+      }
 
       // Verify enrolled students' raw profiles.class_name & profiles.status against RLS att_records_insert
       let rlsDiagnosticHint = '';
