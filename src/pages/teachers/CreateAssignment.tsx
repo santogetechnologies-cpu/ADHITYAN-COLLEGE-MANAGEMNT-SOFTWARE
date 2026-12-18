@@ -62,6 +62,7 @@ export default function CreateAssignment() {
   const [dueTime, setDueTime] = useState('23:59');
   const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<string[]>([]);
+  const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
 
@@ -454,10 +455,40 @@ export default function CreateAssignment() {
       });
       return;
     }
+    if (selectedClasses.length === 0) {
+      toast({
+        title: "Validation Error",
+        description: "Please select at least one assigned class.",
+        variant: "destructive"
+      });
+      return;
+    }
+    if (!subject.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "Please select a subject.",
+        variant: "destructive"
+      });
+      return;
+    }
+    if (isUploadingFiles) {
+      toast({
+        title: "Upload In Progress",
+        description: "Please wait for file uploads to complete before creating the assignment.",
+        variant: "destructive"
+      });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      const selectedClassNames = selectedClasses.map(id => availableClasses.find(c => c.id === id)?.name || id);
+      const selectedClassNames = selectedClasses
+        .map(id => availableClasses.find(c => c.id === id)?.name)
+        .filter((name): name is string => Boolean(name));
+
+      if (selectedClassNames.length === 0) {
+        throw new Error('Selected class could not be resolved.');
+      }
       
       const dueDateTime = dueDate ? new Date(dueDate) : new Date();
       const [hours, minutes] = dueTime.split(':').map(Number);
@@ -465,9 +496,9 @@ export default function CreateAssignment() {
         dueDateTime.setHours(hours, minutes, 0, 0);
       }
 
-      await db.createAssignment({
+      const created = await db.createAssignment({
         title: title.trim(),
-        subject: subject.charAt(0).toUpperCase() + subject.slice(1),
+        subject: subject.trim().charAt(0).toUpperCase() + subject.trim().slice(1),
         description: description.trim(),
         type: assignmentType,
         due_date: dueDateTime.toISOString(),
@@ -477,11 +508,17 @@ export default function CreateAssignment() {
         attachments,
       });
 
-      // Dispatch real-time notifications to enrolled students
+      if (!created?.id) {
+        throw new Error('Assignment was not saved to the database. Please check your permissions and try again.');
+      }
+
+      // Dispatch real-time notifications only to enrolled students in the selected classes
       try {
         const students = (await db.getAllProfiles()).filter(p => p.role === 'student');
-        const relevantStudents = students.filter(s => s.class_name && selectedClassNames.includes(s.class_name));
-        for (const stu of (relevantStudents.length > 0 ? relevantStudents : students.slice(0, 10))) {
+        const relevantStudents = students.filter(
+          s => s.class_name && selectedClassNames.some(cls => areClassNamesEquivalent(s.class_name!, cls))
+        );
+        for (const stu of relevantStudents) {
           await db.createNotification({
             user_id: stu.id,
             title: `New Assignment: ${title.trim()}`,
@@ -501,10 +538,10 @@ export default function CreateAssignment() {
       });
 
       handleBack();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: "Creation Failed",
-        description: "Could not create assignment in Supabase.",
+        description: err?.message || "Could not create assignment in Supabase.",
         variant: "destructive"
       });
     } finally {
@@ -869,32 +906,56 @@ export default function CreateAssignment() {
               <CardContent className="space-y-4">
                 <FileUpload
                   bucket="attachments"
-                  folder="assignments"
+                  folder={user?.id ? `${user.id}/assignments` : 'assignments'}
                   autoUpload={true}
                   maxFiles={3}
+                  onUploadStateChange={setIsUploadingFiles}
                   onUploadComplete={(items) => {
-                    const urls = items.map(i => i.publicUrl);
-                    setAttachments(prev => Array.from(new Set([...prev, ...urls])));
+                    const storageRefs = items.map(i => i.storageRef);
+                    setAttachments(prev => Array.from(new Set([...prev, ...storageRefs])));
                   }}
                 />
                 {attachments.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-border">
                     <Label className="text-xs font-semibold">Attached Files & Links</Label>
                     <div className="space-y-2">
-                      {attachments.map((attachment, index) => (
-                        <div key={index} className="flex items-center justify-between p-2 border rounded-lg text-xs bg-muted/30">
-                          <span className="truncate max-w-[280px]">{attachment}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 w-6 p-0"
-                            onClick={() => removeAttachment(index)}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      ))}
+                      {attachments.map((attachment, index) => {
+                        const meta = storageService.getAttachmentMetadata(attachment);
+                        return (
+                          <div key={index} className="flex items-center justify-between gap-2 p-2 border rounded-lg text-xs bg-muted/30">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="truncate max-w-[220px] font-medium" title={meta.fileName}>
+                                {meta.fileName}
+                              </span>
+                              <Badge variant="secondary" className="text-[10px] shrink-0">
+                                {meta.fileType}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-[11px]"
+                                onClick={() => void handleOpenAttachment(attachment)}
+                              >
+                                <ExternalLink className="w-3 h-3 mr-1" />
+                                Preview
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 w-6 p-0"
+                                onClick={() => removeAttachment(index)}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -988,11 +1049,16 @@ export default function CreateAssignment() {
           <Button variant="outline" type="button" onClick={handleBack}>
             Cancel
           </Button>
-          <Button type="submit" className="min-w-32" disabled={isSubmitting}>
+          <Button type="submit" className="min-w-32" disabled={isSubmitting || isUploadingFiles}>
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 Creating...
+              </>
+            ) : isUploadingFiles ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Uploading...
               </>
             ) : (
               'Create Assignment'

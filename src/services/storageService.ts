@@ -8,22 +8,45 @@ export interface BucketConfig {
   maxBytes: number;
   maxMB: number;
   allowedTypes: string[];
+  allowedExtensions: string[];
 }
+
+export const ATTACHMENT_ALLOWED_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/gif',
+  'text/plain',
+];
+
+export const ATTACHMENT_ALLOWED_EXTENSIONS = [
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.xls',
+  '.xlsx',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.txt',
+];
 
 export const BUCKET_CONFIGS: Record<StorageBucket, BucketConfig> = {
   attachments: {
     maxBytes: 20 * 1024 * 1024,
     maxMB: 20,
-    allowedTypes: [
-      'image/png',
-      'image/jpeg',
-      'image/jpg',
-      'image/gif',
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'text/plain',
-    ],
+    allowedTypes: ATTACHMENT_ALLOWED_TYPES,
+    allowedExtensions: ATTACHMENT_ALLOWED_EXTENSIONS,
   },
   documents: {
     maxBytes: 50 * 1024 * 1024,
@@ -34,9 +57,13 @@ export const BUCKET_CONFIGS: Record<StorageBucket, BucketConfig> = {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       'image/png',
       'image/jpeg',
+      'text/plain',
     ],
+    allowedExtensions: ['.pdf', '.xls', '.xlsx', '.doc', '.docx', '.ppt', '.pptx', '.png', '.jpeg', '.jpg', '.txt'],
   },
   avatars: {
     maxBytes: 10 * 1024 * 1024,
@@ -48,27 +75,57 @@ export const BUCKET_CONFIGS: Record<StorageBucket, BucketConfig> = {
       'image/webp',
       'image/gif',
     ],
+    allowedExtensions: ['.png', '.jpeg', '.jpg', '.webp', '.gif'],
   },
 };
 
+function getFileExtension(fileName: string): string {
+  const clean = String(fileName || '').trim().toLowerCase();
+  const idx = clean.lastIndexOf('.');
+  return idx >= 0 ? clean.slice(idx) : '';
+}
+
 export const storageService = {
-  validateFile(bucket: StorageBucket, file: File): { valid: boolean; error?: string } {
+  validateFile(bucket: StorageBucket, file: File, maxMBOverride?: number): { valid: boolean; error?: string } {
     const config = BUCKET_CONFIGS[bucket];
     if (!config) {
       return { valid: false, error: `Invalid storage bucket "${bucket}"` };
     }
 
-    if (file.size > config.maxBytes) {
+    const effectiveMaxMB = maxMBOverride && maxMBOverride > 0 ? maxMBOverride : config.maxMB;
+    const effectiveMaxBytes = effectiveMaxMB * 1024 * 1024;
+    if (file.size > effectiveMaxBytes) {
       return {
         valid: false,
-        error: `File size exceeds the ${config.maxMB}MB limit for bucket "${bucket}" (${(file.size / (1024 * 1024)).toFixed(1)}MB).`,
+        error: `File "${file.name}" exceeds the ${effectiveMaxMB}MB limit (${(file.size / (1024 * 1024)).toFixed(1)}MB).`,
       };
     }
 
-    if (config.allowedTypes.length > 0 && !config.allowedTypes.includes(file.type)) {
+    const ext = getFileExtension(file.name);
+    const mime = String(file.type || '').trim().toLowerCase();
+    const hasAllowedExt = !ext ? false : config.allowedExtensions.includes(ext);
+    const isGenericMime = !mime || mime === 'application/octet-stream';
+    const hasAllowedMime = mime ? config.allowedTypes.includes(mime) : false;
+
+    if (!hasAllowedExt && !hasAllowedMime) {
       return {
         valid: false,
-        error: `File type "${file.type || 'unknown'}" is not supported for ${bucket}. Supported formats: ${config.allowedTypes.map(t => t.split('/')[1]).join(', ')}`,
+        error: `File "${file.name}" (${mime || ext || 'unknown'}) is not supported for ${bucket}. Allowed: ${config.allowedExtensions.join(', ')}`,
+      };
+    }
+
+    // Reject files whose MIME is explicitly known and disallowed (e.g., executable spoofed as .pdf? No, if MIME is non-generic and not allowed)
+    if (!isGenericMime && !hasAllowedMime) {
+      return {
+        valid: false,
+        error: `File type "${mime}" for "${file.name}" is not allowed for ${bucket}. Allowed: ${config.allowedExtensions.join(', ')}`,
+      };
+    }
+
+    if (ext && !config.allowedExtensions.includes(ext)) {
+      return {
+        valid: false,
+        error: `File extension "${ext}" for "${file.name}" is not supported for ${bucket}. Allowed: ${config.allowedExtensions.join(', ')}`,
       };
     }
 
@@ -78,22 +135,26 @@ export const storageService = {
   async uploadFile(
     bucket: StorageBucket,
     file: File,
-    folder: string = 'general'
-  ): Promise<{ path: string; publicUrl: string; signedUrl?: string }> {
+    folder: string = 'general',
+    options?: { maxSizeMB?: number; onProgress?: (percent: number) => void }
+  ): Promise<{ path: string; storageRef: string; publicUrl: string; signedUrl?: string }> {
+    options?.onProgress?.(10);
     const uploadTarget = await compressImageFile(file, {
       maxDimension: bucket === 'avatars' ? 512 : 1920,
       quality: bucket === 'avatars' ? 0.85 : 0.86,
     });
 
-    const validation = this.validateFile(bucket, uploadTarget);
+    const validation = this.validateFile(bucket, uploadTarget, options?.maxSizeMB);
     if (!validation.valid) {
-      throw new AppError({ message: validation.error || 'Invalid file for upload' });
+      throw new AppError({ message: validation.error || `File "${file.name}" failed validation` });
     }
 
     try {
+      options?.onProgress?.(35);
       const sanitizedName = uploadTarget.name.replace(/[^a-zA-Z0-9._-]/g, '_');
       const timestamp = Date.now();
-      const filePath = `${folder}/${timestamp}_${sanitizedName}`;
+      const cleanFolder = String(folder || 'general').replace(/^\/+|\/+$/g, '');
+      const filePath = cleanFolder ? `${cleanFolder}/${timestamp}_${sanitizedName}` : `${timestamp}_${sanitizedName}`;
 
       const { data, error } = await supabase.storage
         .from(bucket)
@@ -104,63 +165,131 @@ export const storageService = {
         });
 
       if (error) throw error;
+      if (!data?.path) {
+        throw new Error('Supabase Storage did not return an uploaded file path.');
+      }
+
+      options?.onProgress?.(80);
+      const storageRef = `${bucket}/${data.path}`;
 
       if (bucket === 'avatars') {
         const { data: publicData } = supabase.storage
           .from(bucket)
           .getPublicUrl(data.path);
-
+        options?.onProgress?.(100);
         return {
           path: data.path,
+          storageRef,
           publicUrl: publicData.publicUrl,
         };
       }
 
-      // Private buckets (attachments, documents) require signed URLs to avoid HTTP 400 on /object/public/
+      // Private buckets (attachments, documents) always use fresh signed URLs for previewing
       const { data: signedData, error: signedErr } = await supabase.storage
         .from(bucket)
-        .createSignedUrl(data.path, 60 * 60 * 24 * 7);
+        .createSignedUrl(data.path, 3600);
 
+      options?.onProgress?.(100);
       if (signedErr || !signedData?.signedUrl) {
-        const { data: publicData } = supabase.storage.from(bucket).getPublicUrl(data.path);
         return {
           path: data.path,
-          publicUrl: publicData.publicUrl,
+          storageRef,
+          publicUrl: storageRef,
         };
       }
 
       return {
         path: data.path,
+        storageRef,
         publicUrl: signedData.signedUrl,
         signedUrl: signedData.signedUrl,
       };
     } catch (error) {
-      throw handleSupabaseError(error, `Failed to upload file to ${bucket}`);
+      throw handleSupabaseError(error, `Failed to upload "${file.name}" to ${bucket}`);
     }
   },
 
-  async resolveAttachmentUrl(rawUrl: string): Promise<string> {
+  async resolveAttachmentUrl(rawUrl: string, expiresIn = 3600): Promise<string> {
     const clean = String(rawUrl || '').trim();
     if (!clean) return clean;
+    if (clean.startsWith('data:')) return clean;
     try {
-      const publicMatch = clean.match(/\/storage\/v1\/object\/(?:public|sign)\/(attachments|documents|admission-documents|naac-evidence|staff_documents|student_documents)\/([^?]+)/i);
-      if (publicMatch) {
-        const bucket = publicMatch[1];
-        const objPath = decodeURIComponent(publicMatch[2]);
-        const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, 3600);
+      const storageUrlMatch = clean.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/(attachments|documents|admission-documents|naac-evidence|staff_documents|student_documents)\/([^?]+)/i);
+      if (storageUrlMatch) {
+        const bucket = storageUrlMatch[1];
+        const objPath = decodeURIComponent(storageUrlMatch[2]);
+        const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, expiresIn);
         if (!error && data?.signedUrl) return data.signedUrl;
       }
       if (!/^https?:\/\//i.test(clean) && /^(attachments|documents)\//i.test(clean)) {
         const slashIdx = clean.indexOf('/');
         const bucket = clean.slice(0, slashIdx);
         const objPath = clean.slice(slashIdx + 1);
-        const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, 3600);
+        const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, expiresIn);
         if (!error && data?.signedUrl) return data.signedUrl;
       }
     } catch {
       // fallback to original URL
     }
     return clean;
+  },
+
+  getAttachmentMetadata(rawRef: string): { fileName: string; fileType: string; extension: string } {
+    const clean = String(rawRef || '').trim();
+    if (!clean) return { fileName: 'Attachment', fileType: 'FILE', extension: '' };
+    if (clean.startsWith('data:')) {
+      const mimeMatch = clean.match(/^data:([^;]+);/i);
+      const mime = (mimeMatch?.[1] || '').toLowerCase();
+      const typeLabel = mime.includes('pdf') ? 'PDF' : mime.startsWith('image/') ? 'IMAGE' : 'FILE';
+      return { fileName: `Uploaded ${typeLabel}`, fileType: typeLabel, extension: '' };
+    }
+
+    const withoutQuery = clean.split('?')[0];
+    let rawName = withoutQuery.split('/').pop() || withoutQuery;
+    try {
+      rawName = decodeURIComponent(rawName);
+    } catch {
+      // Keep rawName if malformed URI
+    }
+    // Strip leading "<13-digit-timestamp>_" added by uploadFile
+    const displayName = rawName.replace(/^\d{10,14}_/, '') || rawName;
+    const ext = getFileExtension(displayName).replace(/^\./, '').toUpperCase();
+    const fileType = ['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP'].includes(ext) ? 'IMAGE' : ext || 'LINK';
+    return { fileName: displayName, fileType, extension: ext.toLowerCase() };
+  },
+
+  async downloadAttachment(rawRef: string, preferredFileName?: string): Promise<void> {
+    const resolved = await this.resolveAttachmentUrl(rawRef, 3600);
+    if (!resolved) throw new Error('Attachment URL is missing.');
+    const meta = this.getAttachmentMetadata(rawRef);
+    const fileName = preferredFileName || meta.fileName || 'attachment';
+
+    const triggerLink = (href: string, downloadName: string) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = downloadName;
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    };
+
+    if (resolved.startsWith('data:')) {
+      triggerLink(resolved, fileName);
+      return;
+    }
+
+    try {
+      const res = await fetch(resolved);
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      triggerLink(blobUrl, fileName);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+    } catch {
+      // Cross-origin fallback: open signed URL directly
+      window.open(resolved, '_blank', 'noopener,noreferrer');
+    }
   },
 
   async getSignedUrl(bucket: StorageBucket, path: string, expiresIn = 3600): Promise<string> {

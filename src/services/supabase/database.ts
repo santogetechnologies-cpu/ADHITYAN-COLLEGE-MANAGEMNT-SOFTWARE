@@ -706,7 +706,7 @@ export const db = {
       return data;
     } catch (err) {
       console.error('createAssignment error:', err);
-      return null;
+      throw err;
     }
   },
 

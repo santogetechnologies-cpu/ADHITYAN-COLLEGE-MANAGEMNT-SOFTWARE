@@ -24,10 +24,12 @@ import {
   X,
   FileCheck2,
   Paperclip,
-  Check
+  Check,
+  Download
 } from 'lucide-react';
 import { db } from '@/services/supabase/database';
 import { supabase } from '@/lib/supabase';
+import { storageService, ATTACHMENT_ALLOWED_EXTENSIONS } from '@/services/storageService';
 import { Assignment, AssignmentSubmission } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
@@ -54,8 +56,9 @@ export function AssignmentsHomework() {
   const [submissionModalOpen, setSubmissionModalOpen] = useState(false);
   const [submissionText, setSubmissionText] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
-  const [uploadedFile, setUploadedFile] = useState<{ name: string; size: string; dataUrl: string } | null>(null);
+  const [uploadedFile, setUploadedFile] = useState<{ name: string; size: string; dataUrl: string; file?: File } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeAttachmentAction, setActiveAttachmentAction] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // View submission modal (Student)
@@ -279,33 +282,72 @@ export function AssignmentsHomework() {
     return item.status === activeTab;
   });
 
-  // Handle file selection from local device (PDF, Image, Doc)
+  const handleViewAttachment = async (rawRef: string, key: string) => {
+    if (!rawRef) return;
+    setActiveAttachmentAction(`view:${key}`);
+    try {
+      const resolved = await storageService.resolveAttachmentUrl(rawRef, 3600);
+      if (resolved.startsWith('data:')) {
+        const res = await fetch(resolved);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        window.open(resolved, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err: any) {
+      toast({
+        title: 'Unable to Open File',
+        description: err?.message || 'Could not generate a fresh download link.',
+        variant: 'destructive',
+      });
+    } finally {
+      setActiveAttachmentAction(null);
+    }
+  };
+
+  const handleDownloadAttachment = async (rawRef: string, key: string, preferredName?: string) => {
+    if (!rawRef) return;
+    setActiveAttachmentAction(`download:${key}`);
+    try {
+      await storageService.downloadAttachment(rawRef, preferredName);
+    } catch (err: any) {
+      toast({
+        title: 'Download Failed',
+        description: err?.message || 'Could not download attachment.',
+        variant: 'destructive',
+      });
+    } finally {
+      setActiveAttachmentAction(null);
+    }
+  };
+
+  // Handle file selection from local device (PDF, Image, Doc, PPT, XLS, TXT)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 15 * 1024 * 1024) {
+    const validation = storageService.validateFile('attachments', file, 15);
+    if (!validation.valid) {
       toast({
-        title: 'File Too Large',
-        description: 'Please select a file smaller than 15 MB.',
+        title: 'File Rejected',
+        description: validation.error || 'Unsupported file or exceeds 15 MB limit.',
         variant: 'destructive',
       });
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const sizeStr = file.size > 1024 * 1024 
-        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
-        : `${Math.round(file.size / 1024)} KB`;
-      setUploadedFile({
-        name: file.name,
-        size: sizeStr,
-        dataUrl: reader.result as string,
-      });
-      setAttachmentUrl(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    const sizeStr = file.size > 1024 * 1024 
+      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.round(file.size / 1024)} KB`;
+    setUploadedFile({
+      name: file.name,
+      size: sizeStr,
+      dataUrl: '',
+      file,
+    });
+    setAttachmentUrl('');
   };
 
   const handleOpenSubmit = (assignment: Assignment) => {
@@ -339,7 +381,16 @@ export function AssignmentsHomework() {
 
     setIsSubmitting(true);
     try {
-      const finalAttachment = uploadedFile?.dataUrl || attachmentUrl.trim() || undefined;
+      let finalAttachment: string | undefined = uploadedFile?.dataUrl || attachmentUrl.trim() || undefined;
+      if (uploadedFile?.file) {
+        const uploaded = await storageService.uploadFile(
+          'attachments',
+          uploadedFile.file,
+          `${user.id}/submissions`,
+          { maxSizeMB: 15 }
+        );
+        finalAttachment = uploaded.storageRef;
+      }
 
       const res = await db.submitAssignment({
         assignment_id: selectedAssignment.id,
@@ -543,6 +594,74 @@ export function AssignmentsHomework() {
                         </div>
                       </div>
 
+                      {/* Teacher Attachments Section */}
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                          <span className="flex items-center gap-1.5">
+                            <Paperclip className="w-3.5 h-3.5 text-[#1D61E7]" />
+                            Attachments
+                          </span>
+                          {Array.isArray(assignment.attachments) && assignment.attachments.length > 0 && (
+                            <span className="text-slate-400 font-normal">
+                              {assignment.attachments.length} {assignment.attachments.length === 1 ? 'file' : 'files'}
+                            </span>
+                          )}
+                        </div>
+
+                        {Array.isArray(assignment.attachments) && assignment.attachments.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {assignment.attachments.map((att, idx) => {
+                              const meta = storageService.getAttachmentMetadata(att);
+                              const attKey = `${assignment.id}-${idx}`;
+                              const isViewing = activeAttachmentAction === `view:${attKey}`;
+                              const isDownloading = activeAttachmentAction === `download:${attKey}`;
+                              return (
+                                <div
+                                  key={attKey}
+                                  className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <FileText className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                                    <span className="font-medium text-slate-800 truncate" title={meta.fileName}>
+                                      {meta.fileName}
+                                    </span>
+                                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+                                      {meta.fileType}
+                                    </Badge>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={isViewing || isDownloading}
+                                      onClick={() => void handleViewAttachment(att, attKey)}
+                                      className="h-7 px-2 text-[11px] font-semibold text-[#1D61E7] hover:bg-blue-50 rounded-lg"
+                                    >
+                                      {isViewing ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <ExternalLink className="w-3 h-3 mr-1" />}
+                                      View
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={isViewing || isDownloading}
+                                      onClick={() => void handleDownloadAttachment(att, attKey, meta.fileName)}
+                                      className="h-7 px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-200/60 rounded-lg"
+                                    >
+                                      {isDownloading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
+                                      Download
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-slate-400 italic">No files attached</p>
+                        )}
+                      </div>
+
                       {/* Graded Remarks if available */}
                       {submission?.score !== null && submission?.score !== undefined && (
                         <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1">
@@ -651,7 +770,7 @@ export function AssignmentsHomework() {
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileChange}
-                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                accept={ATTACHMENT_ALLOWED_EXTENSIONS.join(',')}
                 className="hidden"
               />
 
@@ -783,38 +902,42 @@ export function AssignmentsHomework() {
                 </div>
               )}
 
-              {submissions[viewSubmissionAssignment.id].attachment_url && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-900">Attached File / Document</div>
-                  {submissions[viewSubmissionAssignment.id].attachment_url?.startsWith('data:') ? (
-                    <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-xl flex items-center justify-between">
-                      <div className="flex items-center space-x-2 text-slate-800 font-medium">
-                        <FileText className="w-4 h-4 text-[#1D61E7]" />
-                        <span>Submitted Document Attachment</span>
+              {submissions[viewSubmissionAssignment.id].attachment_url && (() => {
+                const subUrl = submissions[viewSubmissionAssignment.id].attachment_url!;
+                const meta = storageService.getAttachmentMetadata(subUrl);
+                return (
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-900">Attached File / Document</div>
+                    <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-xl flex items-center justify-between gap-2">
+                      <div className="flex items-center space-x-2 text-slate-800 font-medium min-w-0">
+                        <FileText className="w-4 h-4 text-[#1D61E7] shrink-0" />
+                        <span className="truncate">{meta.fileName}</span>
+                        <Badge variant="secondary" className="text-[10px] shrink-0">{meta.fileType}</Badge>
                       </div>
-                      <a
-                        href={submissions[viewSubmissionAssignment.id].attachment_url}
-                        download={`assignment-${viewSubmissionAssignment.title.replace(/\s+/g, '_')}`}
-                        className="text-xs font-bold text-[#1D61E7] hover:underline"
-                      >
-                        Download File
-                      </a>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleViewAttachment(subUrl, `sub-view-${viewSubmissionAssignment.id}`)}
+                          className="h-7 px-2 text-xs font-bold text-[#1D61E7]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 mr-1" /> View
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleDownloadAttachment(subUrl, `sub-dl-${viewSubmissionAssignment.id}`, meta.fileName)}
+                          className="h-7 px-2 text-xs font-bold text-slate-700"
+                        >
+                          <Download className="w-3.5 h-3.5 mr-1" /> Download
+                        </Button>
+                      </div>
                     </div>
-                  ) : (
-                    <a
-                      href={submissions[viewSubmissionAssignment.id].attachment_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center space-x-1.5 text-[#1D61E7] hover:underline"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span className="truncate max-w-sm">
-                        {submissions[viewSubmissionAssignment.id].attachment_url}
-                      </span>
-                    </a>
-                  )}
-                </div>
-              )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -878,24 +1001,38 @@ export function AssignmentsHomework() {
                     </div>
                   )}
 
-                  {sub.attachment_url && (
-                    <div className="p-2 bg-white border border-slate-200 rounded-xl flex items-center justify-between">
-                      <div className="flex items-center space-x-1.5 text-xs text-slate-700">
-                        <Paperclip className="w-3.5 h-3.5 text-[#1D61E7]" />
-                        <span>Student Attached File</span>
+                  {sub.attachment_url && (() => {
+                    const meta = storageService.getAttachmentMetadata(sub.attachment_url);
+                    return (
+                      <div className="p-2 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                        <div className="flex items-center space-x-1.5 text-xs text-slate-700 min-w-0">
+                          <Paperclip className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                          <span className="truncate">{meta.fileName}</span>
+                          <Badge variant="secondary" className="text-[10px] shrink-0">{meta.fileType}</Badge>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void handleViewAttachment(sub.attachment_url!, `grade-view-${sub.id}`)}
+                            className="h-7 px-2 text-xs font-semibold text-[#1D61E7]"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 mr-1" /> View
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void handleDownloadAttachment(sub.attachment_url!, `grade-dl-${sub.id}`, meta.fileName)}
+                            className="h-7 px-2 text-xs font-semibold text-slate-700"
+                          >
+                            <Download className="w-3.5 h-3.5 mr-1" /> Download
+                          </Button>
+                        </div>
                       </div>
-                      <a
-                        href={sub.attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        download={sub.attachment_url.startsWith('data:') ? 'student-submission' : undefined}
-                        className="inline-flex items-center space-x-1 text-[#1D61E7] hover:underline text-xs font-semibold"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Open / Download Attachment</span>
-                      </a>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
                     <div className="sm:col-span-1 space-y-1">
