@@ -599,7 +599,7 @@ export function AssignmentsHomework() {
                         <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
                           <span className="flex items-center gap-1.5">
                             <Paperclip className="w-3.5 h-3.5 text-[#1D61E7]" />
-                            Attachments
+                            Teacher&apos;s Attached Files
                           </span>
                           {Array.isArray(assignment.attachments) && assignment.attachments.length > 0 && (
                             <span className="text-slate-400 font-normal">
@@ -630,17 +630,19 @@ export function AssignmentsHomework() {
                                     </Badge>
                                   </div>
                                   <div className="flex items-center gap-1 shrink-0">
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      disabled={isViewing || isDownloading}
-                                      onClick={() => void handleViewAttachment(att, attKey)}
-                                      className="h-7 px-2 text-[11px] font-semibold text-[#1D61E7] hover:bg-blue-50 rounded-lg"
-                                    >
-                                      {isViewing ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <ExternalLink className="w-3 h-3 mr-1" />}
-                                      View
-                                    </Button>
+                                    {meta.isPreviewable && (
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={isViewing || isDownloading}
+                                        onClick={() => void handleViewAttachment(att, attKey)}
+                                        className="h-7 px-2 text-[11px] font-semibold text-[#1D61E7] hover:bg-blue-50 rounded-lg"
+                                      >
+                                        {isViewing ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <ExternalLink className="w-3 h-3 mr-1" />}
+                                        View
+                                      </Button>
+                                    )}
                                     <Button
                                       type="button"
                                       variant="ghost"

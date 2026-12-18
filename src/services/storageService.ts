@@ -228,20 +228,25 @@ export const storageService = {
         const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objPath, expiresIn);
         if (!error && data?.signedUrl) return data.signedUrl;
       }
+      // Bare relative path (e.g. "teacher-1/assignments/1700_file.pdf" or "assignments/1700_file.pdf")
+      if (!/^https?:\/\//i.test(clean) && clean.includes('/') && !/\s/.test(clean)) {
+        const { data, error } = await supabase.storage.from('attachments').createSignedUrl(clean, expiresIn);
+        if (!error && data?.signedUrl) return data.signedUrl;
+      }
     } catch {
       // fallback to original URL
     }
     return clean;
   },
 
-  getAttachmentMetadata(rawRef: string): { fileName: string; fileType: string; extension: string } {
+  getAttachmentMetadata(rawRef: string): { fileName: string; fileType: string; extension: string; isPreviewable: boolean } {
     const clean = String(rawRef || '').trim();
-    if (!clean) return { fileName: 'Attachment', fileType: 'FILE', extension: '' };
+    if (!clean) return { fileName: 'Attachment', fileType: 'FILE', extension: '', isPreviewable: false };
     if (clean.startsWith('data:')) {
       const mimeMatch = clean.match(/^data:([^;]+);/i);
       const mime = (mimeMatch?.[1] || '').toLowerCase();
-      const typeLabel = mime.includes('pdf') ? 'PDF' : mime.startsWith('image/') ? 'IMAGE' : 'FILE';
-      return { fileName: `Uploaded ${typeLabel}`, fileType: typeLabel, extension: '' };
+      const typeLabel = mime.includes('pdf') ? 'PDF' : mime.startsWith('image/') ? (mime.split('/')[1]?.toUpperCase() || 'PNG') : 'FILE';
+      return { fileName: `Uploaded ${typeLabel}`, fileType: typeLabel, extension: '', isPreviewable: mime.includes('pdf') || mime.startsWith('image/') };
     }
 
     const withoutQuery = clean.split('?')[0];
@@ -254,14 +259,20 @@ export const storageService = {
     // Strip leading "<13-digit-timestamp>_" added by uploadFile
     const displayName = rawName.replace(/^\d{10,14}_/, '') || rawName;
     const ext = getFileExtension(displayName).replace(/^\./, '').toUpperCase();
-    const fileType = ['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP'].includes(ext) ? 'IMAGE' : ext || 'LINK';
-    return { fileName: displayName, fileType, extension: ext.toLowerCase() };
+    const extLower = ext.toLowerCase();
+    const fileType = ext || 'LINK';
+    const isPreviewable = !extLower || ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'txt'].includes(extLower);
+    return { fileName: displayName, fileType, extension: extLower, isPreviewable };
   },
 
   async downloadAttachment(rawRef: string, preferredFileName?: string): Promise<void> {
-    const resolved = await this.resolveAttachmentUrl(rawRef, 3600);
-    if (!resolved) throw new Error('Attachment URL is missing.');
-    const meta = this.getAttachmentMetadata(rawRef);
+    const clean = String(rawRef || '').trim();
+    if (!clean) throw new Error('Attachment URL is missing.');
+    const resolved = await this.resolveAttachmentUrl(clean, 3600);
+    if (!resolved || (!/^https?:\/\//i.test(resolved) && !resolved.startsWith('data:'))) {
+      throw new Error('Unable to generate a secure download link for this file. Please check your permissions or try again.');
+    }
+    const meta = this.getAttachmentMetadata(clean);
     const fileName = preferredFileName || meta.fileName || 'attachment';
 
     const triggerLink = (href: string, downloadName: string) => {
@@ -279,17 +290,24 @@ export const storageService = {
       return;
     }
 
+    let res: Response;
     try {
-      const res = await fetch(resolved);
-      if (!res.ok) throw new Error(`Download failed (${res.status})`);
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      triggerLink(blobUrl, fileName);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+      res = await fetch(resolved);
     } catch {
-      // Cross-origin fallback: open signed URL directly
-      window.open(resolved, '_blank', 'noopener,noreferrer');
+      // Cross-origin fallback for external third-party URLs only
+      if (!resolved.includes('/storage/v1/object/')) {
+        window.open(resolved, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      throw new Error('Network error while downloading the file from secure storage.');
     }
+    if (!res.ok) {
+      throw new Error(`Failed to download file (${res.status} ${res.statusText || 'Unauthorized'}).`);
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    triggerLink(blobUrl, fileName);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
   },
 
   async getSignedUrl(bucket: StorageBucket, path: string, expiresIn = 3600): Promise<string> {

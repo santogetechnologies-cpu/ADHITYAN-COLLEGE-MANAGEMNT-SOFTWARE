@@ -284,6 +284,7 @@ describe('Teacher Assignment Creation -> Upload -> Student Viewing End-to-End', 
 
     await waitFor(() => {
       expect(screen.getByText('Intro to Anaesthesia')).toBeInTheDocument();
+      expect(screen.getByText("Teacher's Attached Files")).toBeInTheDocument();
       expect(screen.getByText('Machine_Guide.pdf')).toBeInTheDocument();
       expect(screen.getByText('Notes.docx')).toBeInTheDocument();
     });
@@ -303,13 +304,41 @@ describe('Teacher Assignment Creation -> Upload -> Student Viewing End-to-End', 
       );
     });
 
-    fireEvent.click(viewButtons[1]);
+    // Student clicks Download -> generates fresh signed URL & downloads blob with original filename
+    const mockFetchBlob = vi.fn(async () => ({
+      ok: true,
+      blob: async () => new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+    }));
+    vi.stubGlobal('fetch', mockFetchBlob);
+    if (!URL.createObjectURL) (URL as any).createObjectURL = vi.fn(() => 'blob:mock-url');
+    if (!URL.revokeObjectURL) (URL as any).revokeObjectURL = vi.fn();
+
+    const downloadButtons = screen.getAllByRole('button', { name: /Download/i });
+    fireEvent.click(downloadButtons[0]);
     await waitFor(() => {
-      expect(mockCreateSignedUrl).toHaveBeenCalledWith(
-        'teacher-1/assignments/1700000000001_Notes.docx',
-        3600
+      expect(mockFetchBlob).toHaveBeenCalledWith(
+        expect.stringContaining('Machine_Guide.pdf?token=fresh-signed')
       );
     });
+
+    // Download failure shows meaningful error toast
+    mockFetchBlob.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      statusText: 'Forbidden',
+    } as any);
+    fireEvent.click(downloadButtons[1]);
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Download Failed',
+          description: expect.stringContaining('403'),
+          variant: 'destructive',
+        })
+      );
+    });
+    vi.unstubAllGlobals();
+    vi.stubGlobal('open', vi.fn());
 
     unmount();
 
