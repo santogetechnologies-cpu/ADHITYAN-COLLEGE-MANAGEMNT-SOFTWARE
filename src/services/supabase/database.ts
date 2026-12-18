@@ -32,13 +32,16 @@ function isAuth401Error(err: any): boolean {
   return status === 401 || err?.code === 'PGRST301' || msg.includes('jwt expired') || msg.includes('invalid jwt');
 }
 
+let failedAdminActionToken: string | null = null;
+const inFlightAdminActions = new Map<string, Promise<any>>();
+
 async function callAdminBackendAction(action: string, payload: Record<string, any>): Promise<any> {
   const isNodeTest = typeof window === 'undefined' && typeof process !== 'undefined';
   const freshToken = typeof window === 'undefined'
     ? (await supabase.auth.getSession()).data.session?.access_token
     : await getFreshAccessToken();
   if (isNodeTest && !freshToken) process.env.ALLOW_MOCK_TEST_TOKENS = '1';
-  const token = freshToken || (isNodeTest ? 'mock-test-role:admin:ed0ef274-5dd5-4775-accb-97119899cc00' : '');
+  let token = freshToken || (isNodeTest ? 'mock-test-role:admin:ed0ef274-5dd5-4775-accb-97119899cc00' : '');
   if (!token) return null;
 
   // If in Node.js test environment, call handleAdminUserOperation directly
@@ -52,22 +55,55 @@ async function callAdminBackendAction(action: string, payload: Record<string, an
     }
   }
 
-  // In browser environment, use fetch
-  if (typeof fetch !== 'undefined') {
-    try {
-      const res = await fetch(apiUrl('/api/admin/users'), {
+  // Avoid repeating guaranteed-401 requests when the current token was already rejected and could not be refreshed
+  if (failedAdminActionToken && token === failedAdminActionToken) {
+    return null;
+  }
+
+  // Deduplicate concurrent identical requests (e.g. parallel get_child_telemetry calls on dashboard load)
+  const dedupeKey = `${action}:${JSON.stringify(payload)}:${token}`;
+  const existing = inFlightAdminActions.get(dedupeKey);
+  if (existing) {
+    return existing;
+  }
+
+  const run = (async () => {
+    if (typeof fetch === 'undefined') return null;
+    const sendRequest = (bearerToken: string) =>
+      fetch(apiUrl('/api/admin/users'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearerToken}` },
         body: JSON.stringify({ action, ...payload }),
       });
+
+    try {
+      let res = await sendRequest(token);
+      if (res.status === 401) {
+        const refreshed = await forceRefreshAccessToken();
+        if (refreshed && refreshed !== token) {
+          token = refreshed;
+          res = await sendRequest(token);
+        }
+      }
       if (res.ok) {
+        failedAdminActionToken = null;
         return await res.json();
+      }
+      if (res.status === 401) {
+        failedAdminActionToken = token;
       }
     } catch (e) {
       console.warn('callAdminBackendAction fetch error:', e);
     }
+    return null;
+  })();
+
+  inFlightAdminActions.set(dedupeKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlightAdminActions.delete(dedupeKey);
   }
-  return null;
 }
 
 async function getAdminClient() {
@@ -575,7 +611,7 @@ export const db = {
         .select('*')
         .order('due_date', { ascending: true });
 
-      if (studentId) {
+      if ((error || !data || data.length === 0) && studentId) {
         try {
           const tele = await callAdminBackendAction('get_child_telemetry', { studentId });
           if (tele?.success && Array.isArray(tele.assignments)) {

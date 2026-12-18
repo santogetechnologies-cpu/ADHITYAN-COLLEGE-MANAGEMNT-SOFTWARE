@@ -168,19 +168,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const promise = (async () => {
       try {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', authUser.id)
-          .maybeSingle();
-
-        let studentData: any = null;
-        if (!profile || profile.role === 'student') {
-          const { data: byUid } = await supabase
+        const [{ data: profile }, { data: byUid }] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', authUser.id)
+            .maybeSingle(),
+          supabase
             .from('students')
             .select('id, current_semester, class_name, department, student_id, roll_number, status, entry_academic_year')
             .eq('user_id', authUser.id)
-            .maybeSingle();
+            .maybeSingle(),
+        ]);
+
+        let studentData: any = null;
+        if (!profile || profile.role === 'student') {
           if (byUid) {
             studentData = byUid;
           } else if (authUser.email) {

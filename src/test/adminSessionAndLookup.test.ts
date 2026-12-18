@@ -18,6 +18,9 @@ describe('sessionToken & callAdminApi resilience', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+    mockGetSession.mockReset();
+    mockRefreshSession.mockReset();
+    mockSignOut.mockReset();
     mockSignOut.mockResolvedValue({ error: null });
   });
 
@@ -76,5 +79,86 @@ describe('sessionToken & callAdminApi resilience', () => {
     const recovered = await forceRefreshAccessToken();
     expect(recovered).toBe('recovered-jwt');
     expect(mockSignOut).not.toHaveBeenCalled();
+  });
+
+  it('retries callAdminBackendAction once on 401 with refreshed token and skips repeated calls for dead tokens', async () => {
+    const futureSec = Math.floor(Date.now() / 1000) + 3600;
+    let currentToken: string | null = 'stale-jwt';
+
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      const auth = (init?.headers as Record<string, string>)?.Authorization || '';
+      if (auth === 'Bearer fresh-jwt') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            attendance: [{ id: 'att-1', student_id: 'stu-1', date: '2026-01-10', status: 'present' }],
+          }),
+        };
+      }
+      return { ok: false, status: 401 };
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+    vi.doMock('@/services/supabase/client', () => ({
+      supabase: {
+        auth: {
+          getSession: (...args: any[]) => mockGetSession(...args),
+          refreshSession: (...args: any[]) => mockRefreshSession(...args),
+          signOut: (...args: any[]) => mockSignOut(...args),
+        },
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              order: async () => ({ data: [], error: null }),
+            }),
+          }),
+        }),
+      },
+    }));
+
+    mockGetSession.mockImplementation(async () => ({
+      data: {
+        session: currentToken ? { access_token: currentToken, expires_at: futureSec } : null,
+      },
+    }));
+    mockSignOut.mockImplementation(async () => {
+      currentToken = null;
+      return { error: null };
+    });
+
+    mockRefreshSession
+      .mockImplementationOnce(async () => {
+        currentToken = 'fresh-jwt';
+        return {
+          data: { session: { access_token: 'fresh-jwt', expires_at: futureSec } },
+          error: null,
+        };
+      })
+      .mockImplementationOnce(async () => ({
+        data: { session: null },
+        error: { message: 'session not found', status: 401 },
+      }));
+
+    const { db } = await import('@/services/supabase/database');
+
+    // First call: 401 with stale-jwt -> refreshes to fresh-jwt -> 200 OK
+    const rows = await db.getStudentAttendance('stu-1');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe('att-1');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    // Second call: 401 with dead-jwt -> refresh fails with terminal error -> signs out locally & caches dead-jwt
+    currentToken = 'dead-jwt';
+    await db.getStudentAttendance('stu-1');
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+
+    // Third call with same dead-jwt (if session were still present): does not fire another 401 fetch
+    currentToken = 'dead-jwt';
+    await db.getStudentAttendance('stu-1');
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+
+    vi.unstubAllGlobals();
   });
 });

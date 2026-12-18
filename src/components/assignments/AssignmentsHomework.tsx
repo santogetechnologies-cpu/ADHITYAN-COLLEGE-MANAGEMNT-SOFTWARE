@@ -75,7 +75,7 @@ export function AssignmentsHomework() {
       let studentDept = user?.department || '';
       let studentSem: any = (user as any)?.current_semester ?? (user as any)?.semester;
 
-      if (!isTeacherOrAdmin && user?.id) {
+      if (!isTeacherOrAdmin && user?.id && (!studentClass || !studentDept)) {
         try {
           const { data: stuRow } = await supabase
             .from('students')
@@ -103,61 +103,73 @@ export function AssignmentsHomework() {
       let teacherAssignedClasses: string[] = [];
       let teacherAssignedSubjects: string[] = [];
       let teacherPairs: Array<{ className: string; subject: string }> = [];
+      let assignmentList: Assignment[] = [];
+      let submissionList: AssignmentSubmission[] = [];
 
       if (!isTeacherOrAdmin) {
         const courseTarget = studentClass || studentDept || '';
-        if (courseTarget) {
-          const [deptSubjs, ttSlots] = await Promise.all([
-            departmentSubjectsService.getSubjectsForCourse(courseTarget, semLabel).catch(() => []),
-            db
-              .getTimetables({
-                courseName: studentDept || studentClass,
-                className: studentClass,
-                yearSemester: semLabel,
-                semester: semNum,
-              })
-              .catch(() => []),
-          ]);
-          const mergedSet = new Set<string>();
-          for (const s of deptSubjs || []) {
-            if (String(s || '').trim()) mergedSet.add(String(s).trim());
-          }
-          for (const slot of ttSlots || []) {
-            if (String(slot?.subject || '').trim()) mergedSet.add(String(slot.subject).trim());
-          }
-          classSubjectsForStudent = Array.from(mergedSet);
-        }
-        setConfiguredSubjects(classSubjectsForStudent);
-      } else if (isTeacherOnly && user?.id) {
-        const assignInfo = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
-        teacherAssignedClasses = assignInfo.assignedClasses || [];
-        teacherAssignedSubjects = assignInfo.assignedSubjects || [];
-        teacherPairs = (assignInfo.assignedSlots || [])
-          .filter((s: any) => s.class_name && s.subject)
-          .map((s: any) => ({ className: String(s.class_name), subject: String(s.subject) }));
-        setConfiguredSubjects(teacherAssignedSubjects);
-      }
-
-      const fetchAssignmentsPromise = !isTeacherOrAdmin
-        ? (!studentClass && !studentDept
+        const [deptSubjs, ttSlots, rawAssignments, rawSubmissions] = await Promise.all([
+          courseTarget
+            ? departmentSubjectsService.getSubjectsForCourse(courseTarget, semLabel).catch(() => [])
+            : Promise.resolve([]),
+          courseTarget
+            ? db
+                .getTimetables({
+                  courseName: studentDept || studentClass,
+                  className: studentClass,
+                  yearSemester: semLabel,
+                  semester: semNum,
+                })
+                .catch(() => [])
+            : Promise.resolve([]),
+          !studentClass && !studentDept
             ? Promise.resolve([])
             : db.getAssignments({
                 className: studentClass,
                 department: studentDept,
                 semester: semNum,
                 studentId: user?.id,
-                allowedSubjects: classSubjectsForStudent.length > 0 ? classSubjectsForStudent : undefined,
-              }))
-        : isTeacherOnly
-          ? db.getAssignments({ teacherId: user?.id })
-          : db.getAssignments();
+              }),
+          user?.id ? db.getAssignmentSubmissions(user.id) : Promise.resolve([]),
+        ]);
 
-      const [assignmentList, submissionList] = await Promise.all([
-        fetchAssignmentsPromise,
-        isTeacherOrAdmin
-          ? db.getAssignmentSubmissions()
-          : (user?.id ? db.getAssignmentSubmissions(user.id) : Promise.resolve([]))
-      ]);
+        const mergedSet = new Set<string>();
+        for (const s of deptSubjs || []) {
+          if (String(s || '').trim()) mergedSet.add(String(s).trim());
+        }
+        for (const slot of ttSlots || []) {
+          if (String(slot?.subject || '').trim()) mergedSet.add(String(slot.subject).trim());
+        }
+        classSubjectsForStudent = Array.from(mergedSet);
+        setConfiguredSubjects(classSubjectsForStudent);
+
+        if (classSubjectsForStudent.length > 0) {
+          const allowedSet = new Set(classSubjectsForStudent.map((s) => s.trim().toLowerCase()).filter(Boolean));
+          assignmentList = (rawAssignments || []).filter((a: any) =>
+            allowedSet.has(String(a.subject || '').trim().toLowerCase())
+          );
+        } else {
+          assignmentList = rawAssignments || [];
+        }
+        submissionList = rawSubmissions || [];
+      } else {
+        if (isTeacherOnly && user?.id) {
+          const assignInfo = await db.getTeacherAssignedClassesAndSubjects(user.id, user.name);
+          teacherAssignedClasses = assignInfo.assignedClasses || [];
+          teacherAssignedSubjects = assignInfo.assignedSubjects || [];
+          teacherPairs = (assignInfo.assignedSlots || [])
+            .filter((s: any) => s.class_name && s.subject)
+            .map((s: any) => ({ className: String(s.class_name), subject: String(s.subject) }));
+          setConfiguredSubjects(teacherAssignedSubjects);
+        }
+
+        const [rawAssignments, rawSubmissions] = await Promise.all([
+          isTeacherOnly ? db.getAssignments({ teacherId: user?.id }) : db.getAssignments(),
+          db.getAssignmentSubmissions(),
+        ]);
+        assignmentList = rawAssignments || [];
+        submissionList = rawSubmissions || [];
+      }
 
       let scopedAssignments = assignmentList || [];
       if (isTeacherOnly) {

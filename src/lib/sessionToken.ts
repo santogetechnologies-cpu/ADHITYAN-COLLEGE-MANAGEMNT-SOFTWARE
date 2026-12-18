@@ -36,15 +36,25 @@ export async function waitForAuthReady(timeoutMs = 4_000): Promise<void> {
 
 function isTerminalRefreshError(error: any): boolean {
   const msg = String(error?.message || error?.error_description || '').toLowerCase();
+  const code = String(error?.code || '').toLowerCase();
   const status = Number(error?.status || 0);
+  if (
+    code.includes('invalid_grant') ||
+    code.includes('refresh_token') ||
+    code.includes('session_not_found')
+  ) {
+    return true;
+  }
   if (status === 400 || status === 401 || status === 403) {
     return (
       msg.includes('invalid_grant') ||
       msg.includes('invalid refresh token') ||
       msg.includes('refresh_token_not_found') ||
+      msg.includes('already used') ||
       msg.includes('token has expired') ||
       msg.includes('revoked') ||
-      msg.includes('session not found')
+      msg.includes('session not found') ||
+      msg.includes('auth session missing')
     );
   }
   return (
@@ -90,7 +100,7 @@ async function refreshAccessTokenSingleFlight(
           return fallbackToken;
         }
 
-        if (isTerminalRefreshError(error) && fallbackExpiresAtMs > 0 && fallbackExpiresAtMs <= Date.now()) {
+        if (isTerminalRefreshError(error) && fallbackExpiresAtMs > 0) {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
         return null;

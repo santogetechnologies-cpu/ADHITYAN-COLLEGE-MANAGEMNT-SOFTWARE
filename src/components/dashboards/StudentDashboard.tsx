@@ -135,9 +135,14 @@ export function StudentDashboard() {
   const loadDashboardData = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const [results, attendance, assignments, submissions, schedules, checkins, feesList, notifications, transportRes, semClassTeacher] = await Promise.all([
+      const [results, attSummary, assignments, submissions, schedules, checkins, feesList, notifications, transportRes, semClassTeacher, todayMoods] = await Promise.all([
         db.getExamResults(user.id),
-        db.getStudentAttendance(user.id),
+        db.getStudentAttendanceSummary(
+          user.id,
+          user.class_name,
+          user.department,
+          (user as any).current_semester
+        ),
         db.getAssignments({ className: user.class_name, department: user.department, semester: (user as any).current_semester, studentId: user.id }),
         db.getAssignmentSubmissions(user.id),
         db.getExamSchedules(),
@@ -146,6 +151,7 @@ export function StudentDashboard() {
         db.getNotifications(user.id),
         db.getStudentTransportAssignment(user.id),
         db.getSemesterClassTeacher(user.department, user.class_name, (user as any).current_semester),
+        db.getTodayStudentMoodCheckin(user.id),
       ]);
       setClassTeacherName(semClassTeacher);
 
@@ -187,12 +193,6 @@ export function StudentDashboard() {
       }
 
       // 2. Attendance rate % calculated against Semester Working Days (day-deduplicated)
-      const attSummary = await db.getStudentAttendanceSummary(
-        user.id,
-        user.class_name,
-        user.department,
-        (user as any).current_semester
-      );
       if (attSummary && attSummary.totalConducted > 0) {
         setAttendanceRate(attSummary.percentage);
       } else {
@@ -223,7 +223,6 @@ export function StudentDashboard() {
 
       // 5. Time-based Student Mood Check-in status (Completely Separate from Attendance)
       const currentSession = timeInfo.session; // 'morning' | 'afternoon' | 'evening'
-      const todayMoods = await db.getTodayStudentMoodCheckin(user.id);
       const activeMoodRecord = todayMoods[currentSession];
 
       if (activeMoodRecord) {
