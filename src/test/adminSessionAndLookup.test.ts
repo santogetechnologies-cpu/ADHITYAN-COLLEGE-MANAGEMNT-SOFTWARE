@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockGetSession = vi.fn();
 const mockRefreshSession = vi.fn();
 const mockSignOut = vi.fn();
+const mockFunctionsInvoke = vi.fn();
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
@@ -10,6 +11,9 @@ vi.mock('@/lib/supabase', () => ({
       getSession: (...args: any[]) => mockGetSession(...args),
       refreshSession: (...args: any[]) => mockRefreshSession(...args),
       signOut: (...args: any[]) => mockSignOut(...args),
+    },
+    functions: {
+      invoke: (...args: any[]) => mockFunctionsInvoke(...args),
     },
   },
 }));
@@ -22,6 +26,7 @@ describe('sessionToken & callAdminApi resilience', () => {
     mockRefreshSession.mockReset();
     mockSignOut.mockReset();
     mockSignOut.mockResolvedValue({ error: null });
+    mockFunctionsInvoke.mockReset();
   });
 
   it('returns active session token without unnecessary refresh', async () => {
@@ -160,5 +165,70 @@ describe('sessionToken & callAdminApi resilience', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
     vi.unstubAllGlobals();
+  });
+
+  it('forwards fresh Bearer token in adminUserService.createUser and retries on 401 via forceRefreshAccessToken', async () => {
+    const expiredSec = Math.floor(Date.now() / 1000) - 60;
+    const futureSec = Math.floor(Date.now() / 1000) + 3600;
+    let currentToken = 'stale-admin-jwt';
+
+    mockGetSession.mockImplementation(async () => ({
+      data: { session: { access_token: currentToken, expires_at: expiredSec } },
+    }));
+    mockRefreshSession.mockImplementation(async () => {
+      currentToken = 'fresh-admin-jwt';
+      return {
+        data: { session: { access_token: 'fresh-admin-jwt', expires_at: futureSec } },
+        error: null,
+      };
+    });
+
+    mockFunctionsInvoke.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'Unauthorized', context: { status: 401 } },
+    });
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        user: { id: 'u-1', email: 'newuser@college.edu', name: 'New User', role: 'teacher' },
+      }),
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    // Simulate non-localhost production host so admin-create-user is called first, then admin-api fallback
+    const origHostname = window.location.hostname;
+    Object.defineProperty(window, 'location', {
+      value: { ...window.location, hostname: 'adhityan-college-managemnt-software.vercel.app' },
+      configurable: true,
+    });
+
+    try {
+      const { adminUserService } = await import('@/services/adminUserService');
+      const created = await adminUserService.createUser({
+        email: 'newuser@college.edu',
+        password: 'Password@123',
+        name: 'New User',
+        role: 'teacher',
+        login_id: 'TCH-099',
+      });
+
+      expect(created.email).toBe('newuser@college.edu');
+      expect(mockRefreshSession).toHaveBeenCalled();
+      expect(mockFunctionsInvoke).toHaveBeenCalledWith(
+        'admin-create-user',
+        expect.objectContaining({
+          headers: { Authorization: 'Bearer fresh-admin-jwt' },
+        })
+      );
+    } finally {
+      Object.defineProperty(window, 'location', {
+        value: { ...window.location, hostname: origHostname },
+        configurable: true,
+      });
+      vi.unstubAllGlobals();
+    }
   });
 });

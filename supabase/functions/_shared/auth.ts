@@ -6,7 +6,7 @@
 // which any signed-in user can edit about themselves
 // (supabase.auth.updateUser({ data: { role: 'admin' } })).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { json } from "./http.ts";
+import { json, logEvent } from "./http.ts";
 
 /** Roles that exist in the single-institution deployment. Anything else fails closed. */
 export const KNOWN_ROLES = [
@@ -33,25 +33,43 @@ export function serviceClient(): SupabaseClient {
 export type AuthResult = { ok: true; caller: Caller; admin: SupabaseClient } | { ok: false; response: Response };
 
 export async function authenticate(req: Request): Promise<AuthResult> {
+  const requestId = req.headers.get("x-request-id")?.trim() || undefined;
   const header = req.headers.get("Authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const isBearer = header.startsWith("Bearer ");
+  const token = isBearer ? header.slice(7).trim() : "";
   if (!token) {
+    logEvent("warn", "auth", "missing_bearer_token", {
+      requestId,
+      hasAuthHeader: header.length > 0,
+      isBearer,
+    });
     return { ok: false, response: json(req, 401, { error: "Missing authorization token.", code: "UNAUTHORIZED" }) };
   }
+  const tokenSegments = token.split(".").length;
   const admin = serviceClient();
   const { data: { user }, error } = await admin.auth.getUser(token);
   if (error || !user) {
+    logEvent("warn", "auth", "invalid_or_expired_jwt", {
+      requestId,
+      tokenSegments,
+      looksLikeJwt: tokenSegments === 3,
+      authErrorStatus: (error as any)?.status ?? null,
+      authErrorMessage: error?.message ?? "no_user",
+    });
     return { ok: false, response: json(req, 401, { error: "Invalid or expired session.", code: "SESSION_EXPIRED" }) };
   }
   const { data: profile } = await admin
     .from("profiles").select("id, role, status, email, name").eq("id", user.id).maybeSingle();
   if (!profile || !profile.role) {
+    logEvent("warn", "auth", "missing_profile_or_role", { requestId, userId: user.id });
     return { ok: false, response: json(req, 403, { error: "No institutional profile for this account.", code: "NO_PROFILE" }) };
   }
   if ((profile.status ?? "active") !== "active") {
+    logEvent("warn", "auth", "inactive_account", { requestId, userId: user.id, role: profile.role });
     return { ok: false, response: json(req, 403, { error: "Account is not active.", code: "ACCOUNT_INACTIVE" }) };
   }
   if (!(KNOWN_ROLES as readonly string[]).includes(profile.role)) {
+    logEvent("warn", "auth", "unknown_role", { requestId, userId: user.id, role: profile.role });
     return { ok: false, response: json(req, 403, { error: "Unrecognised role.", code: "UNKNOWN_ROLE" }) };
   }
   return {
