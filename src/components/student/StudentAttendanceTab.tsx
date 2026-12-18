@@ -69,6 +69,7 @@ export function StudentAttendanceTab() {
   });
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'absent' | 'late' | 'leave'>('all');
+  const [selectedDate, setSelectedDate] = useState<string>('');
   const [activeSubTab, setActiveSubTab] = useState<'history' | 'subjects' | 'monthly'>('history');
 
   const studentName = user?.name || 'Student';
@@ -144,16 +145,36 @@ export function StudentAttendanceTab() {
     return () => window.removeEventListener('semester_working_days_updated', onWorkingDaysUpdated);
   }, [loadAttendance]);
 
+  const dateScopedRecords = useMemo(() => {
+    const sorted = [...attendanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    if (!selectedDate) return sorted;
+    return sorted.filter((r) => String(r.date || '').slice(0, 10) === selectedDate);
+  }, [attendanceRecords, selectedDate]);
+
+  const dateScopedCounts = useMemo(() => {
+    let present = 0;
+    let absent = 0;
+    let late = 0;
+    let leave = 0;
+    for (const r of dateScopedRecords) {
+      const s = (r.status || '').toLowerCase();
+      if (s === 'present') present += 1;
+      else if (s === 'absent') absent += 1;
+      else if (s === 'late') late += 1;
+      else if (s === 'leave' || s === 'excused') leave += 1;
+    }
+    return { all: dateScopedRecords.length, present, absent, late, leave };
+  }, [dateScopedRecords]);
+
   // Filtered Records for Ledger Table
   const filteredRecords = useMemo(() => {
-    const list = [...attendanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    if (statusFilter === 'all') return list;
-    if (statusFilter === 'present') return list.filter(r => (r.status || '').toLowerCase() === 'present');
-    if (statusFilter === 'absent') return list.filter(r => (r.status || '').toLowerCase() === 'absent');
-    if (statusFilter === 'late') return list.filter(r => (r.status || '').toLowerCase() === 'late');
-    if (statusFilter === 'leave') return list.filter(r => ['leave', 'excused'].includes((r.status || '').toLowerCase()));
-    return list;
-  }, [attendanceRecords, statusFilter]);
+    if (statusFilter === 'all') return dateScopedRecords;
+    if (statusFilter === 'present') return dateScopedRecords.filter(r => (r.status || '').toLowerCase() === 'present');
+    if (statusFilter === 'absent') return dateScopedRecords.filter(r => (r.status || '').toLowerCase() === 'absent');
+    if (statusFilter === 'late') return dateScopedRecords.filter(r => (r.status || '').toLowerCase() === 'late');
+    if (statusFilter === 'leave') return dateScopedRecords.filter(r => ['leave', 'excused'].includes((r.status || '').toLowerCase()));
+    return dateScopedRecords;
+  }, [dateScopedRecords, statusFilter]);
 
   const getStatusBadge = (status: string) => {
     const s = (status || '').toLowerCase();
@@ -366,7 +387,7 @@ export function StudentAttendanceTab() {
         {/* TAB 1: ATTENDANCE HISTORY LEDGER */}
         <TabsContent value="history" className="space-y-4">
           <Card className="bg-white border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
-            <CardHeader className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <CardHeader className="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base font-bold text-slate-900">
                   Chronological Attendance Ledger
@@ -376,58 +397,88 @@ export function StudentAttendanceTab() {
                 </CardDescription>
               </div>
 
-              {/* Status Filter Buttons */}
-              <div className="flex items-center space-x-1.5 bg-slate-100 p-1 rounded-xl self-start sm:self-center overflow-x-auto">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    statusFilter === 'all'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  All ({attendanceRecords.length})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('present')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    statusFilter === 'present'
-                      ? 'bg-white text-emerald-700 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Present ({summaryData.totalPresent})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('absent')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    statusFilter === 'absent'
-                      ? 'bg-white text-rose-700 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Absent ({summaryData.totalAbsent})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('late')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    statusFilter === 'late'
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Late ({summaryData.totalLate})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('leave')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    statusFilter === 'leave'
-                      ? 'bg-white text-amber-700 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Leave ({summaryData.totalLeave})
-                </button>
+              <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+                {/* Date-wise Filter */}
+                <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-xl">
+                  <CalendarIcon className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                  <input
+                    type="date"
+                    aria-label="Check attendance by date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(new Date().toISOString().slice(0, 10))}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-[#1D61E7] hover:bg-blue-50 shadow-2xs"
+                  >
+                    Today
+                  </button>
+                  {selectedDate && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDate('')}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-white/80"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {/* Status Filter Buttons */}
+                <div className="flex items-center space-x-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+                  <button
+                    onClick={() => setStatusFilter('all')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      statusFilter === 'all'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    All ({selectedDate ? dateScopedCounts.all : attendanceRecords.length})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('present')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      statusFilter === 'present'
+                        ? 'bg-white text-emerald-700 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Present ({selectedDate ? dateScopedCounts.present : summaryData.totalPresent})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('absent')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      statusFilter === 'absent'
+                        ? 'bg-white text-rose-700 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Absent ({selectedDate ? dateScopedCounts.absent : summaryData.totalAbsent})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('late')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      statusFilter === 'late'
+                        ? 'bg-white text-blue-700 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Late ({selectedDate ? dateScopedCounts.late : summaryData.totalLate})
+                  </button>
+                  <button
+                    onClick={() => setStatusFilter('leave')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      statusFilter === 'leave'
+                        ? 'bg-white text-amber-700 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Leave ({selectedDate ? dateScopedCounts.leave : summaryData.totalLeave})
+                  </button>
+                </div>
               </div>
             </CardHeader>
 
@@ -439,12 +490,18 @@ export function StudentAttendanceTab() {
                   </div>
                   <div className="space-y-1">
                     <h4 className="text-sm font-bold text-slate-800">
-                      {statusFilter === 'all' ? 'No Attendance Records Found' : `No ${statusFilter} records found`}
+                      {selectedDate
+                        ? `No attendance records found for ${new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                        : statusFilter === 'all'
+                          ? 'No Attendance Records Found'
+                          : `No ${statusFilter} records found`}
                     </h4>
                     <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                      {statusFilter === 'all'
-                        ? 'Attendance entries updated by your faculty during daily lecture sessions will appear here.'
-                        : `There are currently no attendance entries categorized under "${statusFilter}".`}
+                      {selectedDate
+                        ? 'Try selecting another date or click Clear to view all attendance entries.'
+                        : statusFilter === 'all'
+                          ? 'Attendance entries updated by your faculty during daily lecture sessions will appear here.'
+                          : `There are currently no attendance entries categorized under "${statusFilter}".`}
                     </p>
                   </div>
                 </div>

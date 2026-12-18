@@ -68,8 +68,11 @@ export function useRealtimeSubscription<T extends { [key: string]: any }>(
     onReconnectRef.current = onReconnect;
   });
 
+/** Global switch: auto-refresh via realtime subscriptions is turned off across all sections; users refresh manually via Refresh buttons. */
+const AUTO_REFRESH_ENABLED = false;
+
   useEffect(() => {
-    if (!enabled || !table) return;
+    if (!AUTO_REFRESH_ENABLED || !enabled || !table) return;
     if (typeof (supabase as any)?.channel !== 'function') return;
 
     let hasInitiallySubscribed = false;
