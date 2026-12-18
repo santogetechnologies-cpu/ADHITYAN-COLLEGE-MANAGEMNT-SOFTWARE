@@ -89,7 +89,7 @@ export const campusOpsService = {
           status: stRow.status || 'withdrawn',
         }]);
       }
-    } catch { }
+    } catch { /* best-effort semester sync */ }
     return out;
   },
   reinstate: async (student: string, reason: string) => {
@@ -108,7 +108,7 @@ export const campusOpsService = {
           status: stRow.status || 'active',
         }]);
       }
-    } catch { }
+    } catch { /* best-effort semester sync */ }
     return out;
   },
   transfer: async (student: string, department: string, className: string, reason: string, semester?: number | null) => {

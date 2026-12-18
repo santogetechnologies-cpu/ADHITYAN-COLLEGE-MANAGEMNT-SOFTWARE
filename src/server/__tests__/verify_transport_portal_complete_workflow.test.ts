@@ -260,7 +260,7 @@ async function runTransportWorkflowSuite() {
       if (testMaintId) await adminClient.from('vehicle_maintenance').delete().eq('id', testMaintId);
       if (testStopId) await adminClient.from('transport_stops').delete().eq('id', testStopId);
       if (testVehicleId) await adminClient.from('transport_vehicles').delete().eq('id', testVehicleId);
-    } catch {}
+    } catch { /* cleanup best-effort */ }
     process.exit(1);
   }
 }

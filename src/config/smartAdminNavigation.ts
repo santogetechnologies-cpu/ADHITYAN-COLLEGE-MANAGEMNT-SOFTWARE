@@ -730,7 +730,7 @@ export function recordRecentModule(pathname: string): void {
     const existing = getStoredRecentModules().map(m => m.id);
     const updated = [matched.id, ...existing.filter(id => id !== matched.id)].slice(0, 6);
     localStorage.setItem(RECENT_MODULES_STORAGE_KEY, JSON.stringify(updated));
-  } catch {}
+  } catch { /* ignore storage errors */ }
 }
 
 export function getStoredFavourites(): string[] {

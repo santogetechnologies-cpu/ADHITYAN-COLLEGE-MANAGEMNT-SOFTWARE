@@ -292,7 +292,7 @@ async function runStoreWorkflowSuite() {
       if (testProductId) await adminClient.from('store_products').delete().eq('id', testProductId);
       if (testInventoryItemId) await adminClient.from('inventory_items').delete().eq('id', testInventoryItemId);
       if (testTransactionId) await adminClient.from('inventory_transactions').delete().eq('id', testTransactionId);
-    } catch {}
+    } catch { /* cleanup best-effort */ }
     process.exit(1);
   }
 }

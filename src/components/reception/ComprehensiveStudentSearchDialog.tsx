@@ -154,7 +154,7 @@ export function ComprehensiveStudentSearchDialog({
         .in('student_id', studentIdList);
 
       const parentIds = (allLinks || []).map(l => l.parent_id);
-      let parentProfileMap = new Map<string, any>();
+      const parentProfileMap = new Map<string, any>();
       if (parentIds.length > 0) {
         const { data: pData } = await supabase
           .from('profiles')

@@ -75,7 +75,7 @@ export function TeacherAIAssistant() {
     try {
       const saved = localStorage.getItem(`teacher_ai_chat_${user?.id}`);
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch { /* ignore invalid cached chat */ }
     return [
       {
         id: '1',

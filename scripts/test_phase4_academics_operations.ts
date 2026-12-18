@@ -79,7 +79,7 @@ async function runPhase4Tests() {
     try {
       const { error } = await supabase.from('timetables').insert(testSlot);
       if (!error) slotPersisted = true;
-    } catch {}
+    } catch { /* optional insert check */ }
 
     assert(!!testSlot.id && testSlot.subject === 'Advanced Dialysis Modalities', 'Timetable: Created class period slot specification');
 
@@ -87,7 +87,7 @@ async function runPhase4Tests() {
     if (slotPersisted) {
       try {
         await supabase.from('timetables').delete().eq('id', testSlotId);
-      } catch {}
+      } catch { /* cleanup best-effort */ }
     }
 
     // -------------------------------------------------------------------------
@@ -111,7 +111,7 @@ async function runPhase4Tests() {
     try {
       const { error } = await supabase.from('exams').insert(testExam);
       if (!error) examPersisted = true;
-    } catch {}
+    } catch { /* optional insert check */ }
 
     assert(!!testExam.id && testExam.max_marks === 100, 'Exams Desk: Created semester examination schedule with pass thresholds');
 
@@ -119,7 +119,7 @@ async function runPhase4Tests() {
     if (examPersisted) {
       try {
         await supabase.from('exams').delete().eq('id', testExamId);
-      } catch {}
+      } catch { /* cleanup best-effort */ }
     }
 
     // -------------------------------------------------------------------------

@@ -76,7 +76,7 @@ Hemodialysis removes metabolic waste and excess fluid across a semipermeable dia
 3. **Convection (Solvent Drag):** Solutes pulled along with moving water during ultrafiltration.
 4. **Osmosis:** Movement of water across the membrane driven by osmotic pressure.
 
-> **Key Dialysis Parameters:** Dialysate flow rate ($Q_d \approx 500-800$ mL/min), Blood flow rate ($Q_b \approx 250-400$ mL/min), and Heparin anticoagulation.`;
+> **Key Dialysis Parameters:** Dialysate flow rate ($Q_d \\approx 500-800$ mL/min), Blood flow rate ($Q_b \\approx 250-400$ mL/min), and Heparin anticoagulation.`;
   }
 
   if (query.includes('autoclave') || query.includes('sterilization')) {

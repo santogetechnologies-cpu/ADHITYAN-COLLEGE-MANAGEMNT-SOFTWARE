@@ -34,7 +34,7 @@ async function runComprehensiveReceptionistWorkflowTests() {
   let testAppointmentId = '';
   let testEnquiryId = '';
   let testCalendarEventId = '';
-  let testCandidateEmail = `candidate_walkin_${Date.now()}@adithyan.test`;
+  const testCandidateEmail = `candidate_walkin_${Date.now()}@adithyan.test`;
   let testStudentAuthId = '';
   let testParentAuthId = '';
   let createdReceiptId = '';

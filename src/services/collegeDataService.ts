@@ -369,7 +369,7 @@ class CollegeDataService {
         duration: newDept.duration,
         head_of_department: newDept.head_of_department
       });
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.departmentsCache.get(cid) || [];
     this.departmentsCache.set(cid, [...currentList, newDept]);
@@ -397,7 +397,7 @@ class CollegeDataService {
         head_of_department: updated.head_of_department,
         updated_at: updated.updated_at
       }).eq('id', deptId);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const nextList = currentList.map(d => d.id === deptId ? updated : d);
     this.departmentsCache.set(cid, nextList);
@@ -409,7 +409,7 @@ class CollegeDataService {
     const cid = collegeId || this.activeCollegeId;
     try {
       await supabase.from('departments').delete().eq('id', deptId);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.departmentsCache.get(cid) || [];
     this.departmentsCache.set(cid, currentList.filter(d => d.id !== deptId));
@@ -453,7 +453,7 @@ class CollegeDataService {
         this.settingsCache.set(cid, mapped);
         return mapped;
       }
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const baseline: InstitutionalSettings = {
       id: '00000000-0000-0000-0000-000000000001',
@@ -503,7 +503,7 @@ class CollegeDataService {
           updated_at: updated.updated_at
         })
         .eq('id', updated.id);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     this.settingsCache.set(cid, updated);
     this.notifyChange('settings', 'update', updated);
@@ -599,7 +599,7 @@ class CollegeDataService {
       if (!error && data) {
         studentProfile.id = data.id;
       }
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.studentsCache.get(cid) || [];
     this.studentsCache.set(cid, [studentProfile, ...currentList.filter(s => s.id !== studentProfile.id)]);
@@ -624,7 +624,7 @@ class CollegeDataService {
         this.notifyChange('students', 'update', data);
         return data as Profile;
       }
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.studentsCache.get(cid) || [];
     const existing = currentList.find(s => s.id === studentId);
@@ -639,7 +639,7 @@ class CollegeDataService {
     const cid = collegeId || this.activeCollegeId;
     try {
       await supabase.from('profiles').delete().eq('id', studentId);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.studentsCache.get(cid) || [];
     this.studentsCache.set(cid, currentList.filter(s => s.id !== studentId));
@@ -664,7 +664,7 @@ class CollegeDataService {
       if (!error && data && data.length > 0) {
         list = data as FeeStructure[];
       }
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     // Merge with in-memory cached fee structures for local resilience
     const cached = this.feeStructuresCache.get(cid) || [];
@@ -704,7 +704,7 @@ class CollegeDataService {
       if (!error && data) {
         payload.id = data.id;
       }
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.feeStructuresCache.get(cid) || [];
     this.feeStructuresCache.set(cid, [...currentList.filter(s => s.id !== payload.id), payload]);
@@ -717,7 +717,7 @@ class CollegeDataService {
     const payload = { ...updates, updated_at: new Date().toISOString() };
     try {
       await supabase.from('fee_structures').update(payload).eq('id', structureId);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.feeStructuresCache.get(cid) || [];
     const updatedList = currentList.map(s => s.id === structureId ? { ...s, ...payload } : s);
@@ -731,7 +731,7 @@ class CollegeDataService {
     const cid = collegeId || this.activeCollegeId;
     try {
       await supabase.from('fee_structures').delete().eq('id', structureId);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     const currentList = this.feeStructuresCache.get(cid) || [];
     this.feeStructuresCache.set(cid, currentList.filter(s => s.id !== structureId));
@@ -765,7 +765,7 @@ class CollegeDataService {
 
     try {
       await supabase.from('fee_receipts').insert(fullReceipt);
-    } catch (err) {}
+    } catch (err) { console.warn('CollegeDataService sync note:', err); }
 
     this.notifyChange('fees', 'create', fullReceipt);
     return fullReceipt;

@@ -27,6 +27,8 @@ export function EditableText({
   const [isOpen, setIsOpen] = useState(false);
 
   const content = getContent(id, defaultText);
+  const [editText, setEditText] = useState(content.text);
+  const [color, setColor] = useState((content as any).styling?.color || '');
 
   // If hidden and not in customizer mode, don't render
   if (content.isHidden && !isCustomizerMode) {
@@ -38,9 +40,6 @@ export function EditableText({
   for (const [key, value] of Object.entries(variables)) {
     displayText = displayText.replace(new RegExp(`{${key}}`, 'g'), value);
   }
-
-  const [editText, setEditText] = useState(content.text);
-  const [color, setColor] = useState((content as any).styling?.color || '');
 
   const handleSave = async (e: React.MouseEvent) => {
     e.stopPropagation();

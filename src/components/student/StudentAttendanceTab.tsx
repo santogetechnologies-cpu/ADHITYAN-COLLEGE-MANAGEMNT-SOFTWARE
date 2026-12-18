@@ -146,7 +146,7 @@ export function StudentAttendanceTab() {
 
   // Filtered Records for Ledger Table
   const filteredRecords = useMemo(() => {
-    let list = [...attendanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const list = [...attendanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     if (statusFilter === 'all') return list;
     if (statusFilter === 'present') return list.filter(r => (r.status || '').toLowerCase() === 'present');
     if (statusFilter === 'absent') return list.filter(r => (r.status || '').toLowerCase() === 'absent');

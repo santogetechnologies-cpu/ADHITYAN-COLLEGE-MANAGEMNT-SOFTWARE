@@ -559,7 +559,7 @@ export const adminUserService = {
               });
             }
           }
-        } catch {}
+        } catch { /* ignore invalid JSON metadata */ }
       }
 
       const { data: approvedApps } = await supabase

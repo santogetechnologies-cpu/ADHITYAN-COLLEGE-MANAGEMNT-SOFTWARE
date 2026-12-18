@@ -42,7 +42,7 @@ class VisualCustomizationService {
         this.cache.set(key, parsed);
         return parsed;
       }
-    } catch {}
+    } catch { /* ignore storage read error */ }
 
     // Try remote database fetch from app_settings (requires authenticated session per RLS)
     try {
@@ -106,7 +106,7 @@ class VisualCustomizationService {
     // Update LocalStorage
     try {
       localStorage.setItem(`${VISUAL_STORAGE_KEY_PREFIX}${key}`, JSON.stringify(payload));
-    } catch {}
+    } catch { /* ignore storage quota error */ }
 
     // Persist to database app_settings via Admin-authorized RPC
     try {

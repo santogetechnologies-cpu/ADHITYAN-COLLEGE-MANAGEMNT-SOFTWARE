@@ -33,7 +33,6 @@ export function SuperAdminCommandHeader({
   activeCollege,
   activeVersion,
   hasUnsavedChanges,
-  hasPendingDraft = false,
   isSaving,
   onSaveDraft,
   onPublishLive,
@@ -43,7 +42,7 @@ export function SuperAdminCommandHeader({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
-      <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+      <div className="w-full px-4 sm:px-6 lg:px-8 min-h-16 py-2.5 flex items-center justify-between gap-4 flex-wrap lg:flex-nowrap">
         
         {/* Left: Back to Dashboard + Branding */}
         <div className="flex items-center space-x-3 min-w-0">
@@ -79,24 +78,14 @@ export function SuperAdminCommandHeader({
         </div>
 
         {/* Center / Status telemetry */}
-        <div className="hidden md:flex items-center space-x-3">
-          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-medium text-emerald-800">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Supabase Gateway Active</span>
-          </div>
-
+        <div className="hidden md:flex items-center shrink-0">
           {hasUnsavedChanges ? (
-            <div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-800">
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-800">
               <AlertCircle className="w-3 h-3 text-amber-600" />
               <span>Unsaved Draft Edits</span>
             </div>
-          ) : hasPendingDraft ? (
-            <div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-medium text-indigo-800">
-              <AlertCircle className="w-3 h-3 text-indigo-600" />
-              <span>Draft Saved — Ready to Publish</span>
-            </div>
           ) : (
-            <div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
+            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
               <CheckCircle2 className="w-3 h-3 text-slate-500" />
               <span>Synchronized with Live</span>
             </div>
@@ -104,7 +93,7 @@ export function SuperAdminCommandHeader({
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             variant="outline"
             size="sm"

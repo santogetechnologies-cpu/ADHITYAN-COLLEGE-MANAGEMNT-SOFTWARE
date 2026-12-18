@@ -245,7 +245,7 @@ export const examService = {
           if (examRow && ((examRow as any).results_published === true || (examRow as any).status === 'Results Published')) {
             await (supabase as any).rpc('exam_publish_results', { p_exam_id: examId, p_publish: true, p_reason: null });
           }
-        } catch { }
+        } catch { /* best-effort publish sync */ }
       }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('exam-results-updated'));

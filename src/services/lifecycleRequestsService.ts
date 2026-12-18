@@ -75,7 +75,7 @@ export const lifecycleRequestsService = {
       uploadTarget.size >= 1048576
         ? `${(uploadTarget.size / 1048576).toFixed(1)} MB`
         : `${Math.max(1, Math.round(uploadTarget.size / 1024))} KB`;
-    const safe = uploadTarget.name.replace(/[^\w.\-]+/g, '_');
+    const safe = uploadTarget.name.replace(/[^\w.-]+/g, '_');
     const path = `lifecycle/${studentId}/${Date.now()}_${safe}`;
 
     for (const bucket of ['naac-evidence', 'documents']) {

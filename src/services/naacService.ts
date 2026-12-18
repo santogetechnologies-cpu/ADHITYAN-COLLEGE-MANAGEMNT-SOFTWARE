@@ -160,7 +160,7 @@ export const naacService = {
     }
 
     const uploadTarget = await compressImageFile(file, { maxDimension: 1920, quality: 0.86 });
-    const safe = uploadTarget.name.replace(/[^\w.\-]+/g, '_');
+    const safe = uploadTarget.name.replace(/[^\w.-]+/g, '_');
     const path = `criterion-${meta.criterion}/${Date.now()}_${safe}`;
     const up = await supabase.storage.from(BUCKET).upload(path, uploadTarget, {
       upsert: false,
@@ -217,7 +217,7 @@ export const naacService = {
   ): Promise<void> {
     const uploadTarget = await compressImageFile(newFile, { maxDimension: 1920, quality: 0.86 });
     if (uploadTarget.size > 50 * 1024 * 1024) throw new Error('File is larger than 50 MB.');
-    const safe = uploadTarget.name.replace(/[^\w.\-]+/g, '_');
+    const safe = uploadTarget.name.replace(/[^\w.-]+/g, '_');
     const newPath = `criterion-${criterion}/${Date.now()}_${safe}`;
     const up = await supabase.storage.from(BUCKET).upload(newPath, uploadTarget, {
       upsert: false,

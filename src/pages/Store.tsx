@@ -385,36 +385,28 @@ const Store = () => {
       {/* Top Banner / Navigation */}
       <div className="border-b bg-card shadow-sm sticky top-0 z-30">
         <div className="container mx-auto px-4 py-3 sm:py-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center space-x-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
               <Button 
                 variant="outline" 
                 size="sm"
                 onClick={handleBack}
-                className="h-9"
+                className="h-9 shrink-0"
               >
                 <ArrowLeft className="h-4 w-4 mr-1.5" />
                 Dashboard
               </Button>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                    <InstitutionName /> Store
-                  </h1>
-                  {isStoreAdmin && (
-                    <Badge variant="outline" className="hidden sm:inline-flex items-center gap-1 bg-primary/10 text-primary border-primary/20 text-xs">
-                      <ShieldCheck className="w-3 h-3" />
-                      Store Management Active
-                    </Badge>
-                  )}
-                </div>
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+                  <InstitutionName /> Store
+                </h1>
                 <p className="text-xs sm:text-sm text-muted-foreground">
-                  Paramedical uniforms, clinical equipment, diagnostic kits, textbooks & records
+                  Paramedical uniforms, clinical equipment, diagnostic kits, textbooks &amp; records
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 self-end sm:self-auto">
+            <div className="flex items-center flex-wrap gap-2 self-end sm:self-auto shrink-0">
               {isStoreAdmin && (
                 <>
                   <Button 

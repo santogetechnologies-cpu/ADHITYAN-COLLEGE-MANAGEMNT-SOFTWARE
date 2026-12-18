@@ -94,7 +94,7 @@ export function DiscontinuationSection({ students, loading, onRefresh }: Discont
     setDuesConfirm(null);
   };
 
-  const submitDiscontinue = async (force = false) => {
+  const submitDiscontinue = async () => {
     if (!target || busy) return;
     if (remarks.trim().length < 3) {
       toast({
@@ -111,7 +111,7 @@ export function DiscontinuationSection({ students, loading, onRefresh }: Discont
         reasonType,
         remarks.trim(),
         effectiveDate,
-        force
+        false
       );
       toast({
         title: 'Student Discontinued',
@@ -335,18 +335,11 @@ export function DiscontinuationSection({ students, loading, onRefresh }: Discont
           <AlertDialogHeader>
             <AlertDialogTitle>Pending Fee Dues Detected</AlertDialogTitle>
             <AlertDialogDescription>
-              {target?.name} currently has ₹{(duesConfirm ?? 0).toLocaleString('en-IN')} in pending fee dues. Do you want to proceed with discontinuation while keeping the dues on record?
+              {target?.name} currently has ₹{(duesConfirm ?? 0).toLocaleString('en-IN')} in pending fee dues. Discontinuation is not allowed while pending fee dues exist.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => submitDiscontinue(true)}
-              disabled={busy}
-              className="bg-rose-600 hover:bg-rose-700"
-            >
-              Discontinue Anyway
-            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

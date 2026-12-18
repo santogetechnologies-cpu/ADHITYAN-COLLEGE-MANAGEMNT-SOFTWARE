@@ -56,7 +56,7 @@ async function runParentPortalCompleteWorkflowTests() {
   let createdExamResultId = '';
   let createdTimetableId = '';
   let createdMessageId = '';
-  let createdConcernId = '';
+  const createdConcernId = '';
   let createdFeeReceiptNo = '';
 
   const assignedClassName = `Semester 1 - Cohort ${testSuffix}`;
