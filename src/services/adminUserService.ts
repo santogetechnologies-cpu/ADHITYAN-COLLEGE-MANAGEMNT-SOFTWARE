@@ -6,6 +6,36 @@ import { apiUrl } from '@/lib/apiBase';
 import { getFreshAccessToken, forceRefreshAccessToken } from '@/lib/sessionToken';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 
+async function getValidAccessToken(): Promise<string | null> {
+  return (await getFreshAccessToken()) || (await forceRefreshAccessToken());
+}
+
+async function postAdminApi(payload: Record<string, any>): Promise<{ response: Response; json: any } | null> {
+  let token = await getValidAccessToken();
+  if (!token) return null;
+
+  const send = (bearer: string) =>
+    fetch(apiUrl('/api/admin/users'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+  let response = await send(token);
+  if (response.status === 401) {
+    const refreshed = await forceRefreshAccessToken();
+    if (refreshed && refreshed !== token) {
+      token = refreshed;
+      response = await send(token);
+    }
+  }
+  const json = await response.json().catch(() => ({} as any));
+  return { response, json };
+}
+
 export interface AdminManagedUser {
   id: string;
   email: string;
@@ -138,48 +168,56 @@ export const adminUserService = {
         typeof window !== 'undefined' &&
         (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-      const tryLocalAdminApi = async (): Promise<AdminManagedUser | null> => {
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        if (!token) return null;
-
-        const response = await fetch(apiUrl('/api/admin/users'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: 'create_user', user: userData }),
-        });
-
-        const res = await response.json().catch(() => ({} as any));
-        if (response.ok && res.user) {
-          return res.user;
+      const tryAdminApiCreate = async (): Promise<AdminManagedUser | null> => {
+        const result = await postAdminApi({ action: 'create_user', user: userData });
+        if (!result) return null;
+        const { response, json } = result;
+        if (response.ok && json.user) {
+          return json.user;
         }
-        if (!response.ok && res.error) {
-          throw new Error(res.error);
+        if (!response.ok && json.error) {
+          throw new Error(json.error);
         }
         return null;
       };
 
       // In local dev (localhost), prefer the local /api/admin/users endpoint to avoid remote Edge Function CORS preflight blocks
       if (isLocalhost) {
-        const localUser = await tryLocalAdminApi();
+        const localUser = await tryAdminApiCreate();
         if (localUser) return localUser;
       }
 
-      // Attempt dedicated Supabase Edge Function 'admin-create-user'
-      const { data: edgeData, error: edgeError } = await supabase.functions.invoke('admin-create-user', {
-        body: userData,
-      });
+      // Attempt dedicated Supabase Edge Function 'admin-create-user' with an explicitly refreshed Bearer token
+      let token = await getValidAccessToken();
+      if (!token) {
+        throw new Error('Your administrative session has expired or is missing. Please sign in again.');
+      }
+
+      const invokeCreateEdge = (bearer: string) =>
+        supabase.functions.invoke('admin-create-user', {
+          headers: { Authorization: `Bearer ${bearer}` },
+          body: userData,
+        });
+
+      let { data: edgeData, error: edgeError } = await invokeCreateEdge(token);
+      const edgeStatus = (edgeError as any)?.context?.status ?? (edgeError as any)?.status;
+      if (edgeError && edgeStatus === 401) {
+        const refreshed = await forceRefreshAccessToken();
+        if (refreshed && refreshed !== token) {
+          token = refreshed;
+          const retry = await invokeCreateEdge(token);
+          edgeData = retry.data;
+          edgeError = retry.error;
+        }
+      }
 
       if (!edgeError && edgeData?.user) {
         return edgeData.user;
       }
 
-      // Fallback to /api/admin/users if Edge Function failed
+      // Fallback to /api/admin/users (admin-api) if Edge Function failed
       if (!isLocalhost) {
-        const fallbackUser = await tryLocalAdminApi();
+        const fallbackUser = await tryAdminApiCreate();
         if (fallbackUser) return fallbackUser;
       }
 
@@ -193,27 +231,13 @@ export const adminUserService = {
   async updateUser(userId: string, updates: UpdateUserData): Promise<void> {
     try {
       // 1. Try updating via admin API endpoint (updates Auth metadata and profile)
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (token) {
-        try {
-          const response = await fetch(apiUrl('/api/admin/users'), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ action: 'update_user', userId, updates }),
-          });
-
-          if (response.ok) {
-            const res = await response.json();
-            if (res.success) return;
-          }
-        } catch {
-          // Fallback to direct supabase update
+      try {
+        const result = await postAdminApi({ action: 'update_user', userId, updates });
+        if (result && result.response.ok && result.json?.success) {
+          return;
         }
+      } catch {
+        // Fallback to direct supabase update
       }
 
       // 2. Fallback to direct Supabase profile update
@@ -287,27 +311,13 @@ export const adminUserService = {
 
   async deleteUser(userId: string): Promise<void> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (token) {
-        try {
-          const response = await fetch(apiUrl('/api/admin/users'), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ action: 'delete_user', userId }),
-          });
-
-          if (response.ok) {
-            const res = await response.json();
-            if (res.success) return;
-          }
-        } catch {
-          // Fallback to direct supabase deletion
+      try {
+        const result = await postAdminApi({ action: 'delete_user', userId });
+        if (result && result.response.ok && result.json?.success) {
+          return;
         }
+      } catch {
+        // Fallback to direct supabase deletion
       }
 
       const { error } = await supabase
@@ -323,22 +333,10 @@ export const adminUserService = {
 
   async resetUserPassword(userId: string, newPassword: string): Promise<void> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (token) {
-        const response = await fetch(apiUrl('/api/admin/users'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: 'reset_password', userId, newPassword }),
-        });
-
-        const res = await response.json();
-        if (response.ok && res.success) return;
-        throw new Error(res.error || 'Password reset failed');
+      const result = await postAdminApi({ action: 'reset_password', userId, newPassword });
+      if (result) {
+        if (result.response.ok && result.json?.success) return;
+        throw new Error(result.json?.error || 'Password reset failed');
       }
 
       throw new Error('Administrative session required to reset user password.');
@@ -349,27 +347,13 @@ export const adminUserService = {
 
   async listParentLinks(parentId?: string): Promise<any[]> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (token) {
-        try {
-          const response = await fetch(apiUrl('/api/admin/users'), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ action: 'list_parent_links', parentId }),
-          });
-
-          if (response.ok) {
-            const res = await response.json();
-            if (res.success && res.links) return res.links;
-          }
-        } catch {
-          // Fallback
+      try {
+        const result = await postAdminApi({ action: 'list_parent_links', parentId });
+        if (result && result.response.ok && result.json?.success && result.json?.links) {
+          return result.json.links;
         }
+      } catch {
+        // Fallback
       }
 
       let query = supabase.from('parent_student_links').select('*');
@@ -396,21 +380,9 @@ export const adminUserService = {
    */
   async checkStudentIdAvailability(studentId: string): Promise<{ available: boolean; message: string }> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (token) {
-        const res = await fetch(apiUrl('/api/admin/users'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: 'check_student_id_availability', student_id: studentId }),
-        });
-        if (res.ok) {
-          const json = await res.json();
-          return json;
-        }
+      const result = await postAdminApi({ action: 'check_student_id_availability', student_id: studentId });
+      if (result && result.response.ok) {
+        return result.json;
       }
 
       // Client-side fallback check against profiles table
@@ -451,10 +423,9 @@ export const adminUserService = {
     const cleanId = studentId.trim();
     if (!cleanId) throw new Error('Enter a Student ID to fetch admission details.');
 
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-
     if (typeof window === 'undefined') {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
       const { handleAdminUserOperation } = await import('../server/adminBackend');
       const res = await handleAdminUserOperation(token || 'mock-test-role:admin:ed0ef274-5dd5-4775-accb-97119899cc00', {
         action: 'lookup_approved_student_by_id',
@@ -466,20 +437,12 @@ export const adminUserService = {
       return res.body.student;
     }
 
-    if (!token) throw new Error('Administrative session required.');
-    const res = await fetch(apiUrl('/api/admin/users'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ action: 'lookup_approved_student_by_id', student_id: cleanId }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Admission record lookup failed.');
+    const result = await postAdminApi({ action: 'lookup_approved_student_by_id', student_id: cleanId });
+    if (!result) throw new Error('Administrative session required.');
+    if (!result.response.ok || !result.json?.success) {
+      throw new Error(result.json?.error || 'Admission record lookup failed.');
     }
-    return json.student;
+    return result.json.student;
   },
 
   /**
@@ -615,28 +578,16 @@ export const adminUserService = {
     phone?: string;
   }): Promise<any> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) throw new Error('Administrative session required to provision student accounts.');
-
-      const res = await fetch(apiUrl('/api/admin/users'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          action: 'provision_student_account',
-          ...params,
-          password: params.password || 'Student@2026'
-        }),
+      const result = await postAdminApi({
+        action: 'provision_student_account',
+        ...params,
+        password: params.password || 'Student@2026',
       });
-
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Failed to provision student portal account.');
+      if (!result) throw new Error('Administrative session required to provision student accounts.');
+      if (!result.response.ok || !result.json?.success) {
+        throw new Error(result.json?.error || 'Failed to provision student portal account.');
       }
-      return json.user;
+      return result.json.user;
     } catch (error) {
       throw handleSupabaseError(error, 'Student provisioning error');
     }
@@ -705,28 +656,16 @@ export const adminUserService = {
     relationship?: string;
   }): Promise<any> {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) throw new Error('Administrative session required to create parent accounts.');
-
-      const res = await fetch(apiUrl('/api/admin/users'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          action: 'create_parent_account_and_link',
-          ...params,
-          password: params.password || 'Parent@2026'
-        }),
+      const result = await postAdminApi({
+        action: 'create_parent_account_and_link',
+        ...params,
+        password: params.password || 'Parent@2026',
       });
-
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Failed to create and link parent account.');
+      if (!result) throw new Error('Administrative session required to create parent accounts.');
+      if (!result.response.ok || !result.json?.success) {
+        throw new Error(result.json?.error || 'Failed to create and link parent account.');
       }
-      return json;
+      return result.json;
     } catch (error) {
       throw handleSupabaseError(error, 'Parent account creation error');
     }
