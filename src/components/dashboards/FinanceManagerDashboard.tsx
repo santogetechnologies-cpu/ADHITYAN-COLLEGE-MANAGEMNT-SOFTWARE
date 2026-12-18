@@ -233,7 +233,21 @@ export default function FinanceManagerDashboard() {
     (k) => !overdueStudentSet.has(k) && !pendingStudentSet.has(k)
   ).length;
 
-  const activeTxs = transactions.filter(t => String(t.status || '').toLowerCase() !== 'rejected');
+  const isStoreScopedTx = (t: any) => {
+    const dept = String(t.department || '').toLowerCase();
+    const ty = String(t.type || '').toLowerCase();
+    const desc = String(t.description || '').toLowerCase();
+    return (
+      dept === 'store' ||
+      dept === 'campus store' ||
+      dept === 'store management' ||
+      ty.startsWith('store_') ||
+      desc.startsWith('[store]')
+    );
+  };
+
+  const collegeTxs = transactions.filter(t => !isStoreScopedTx(t));
+  const activeTxs = collegeTxs.filter(t => String(t.status || '').toLowerCase() !== 'rejected');
   const isIncomeTx = (t: any) => {
     const ty = String(t.type || '').toLowerCase();
     return (
@@ -1357,13 +1371,13 @@ export default function FinanceManagerDashboard() {
                 onSelect={(st) => {
                   const matchingOpen = st
                     ? studentFees.filter((f: any) =>
-                        f.status !== 'paid' &&
-                        f.status !== 'cancelled' &&
-                        f.status !== 'waived' &&
-                        Number(f.total_due) > 0 &&
-                        ((st.id && (f.student_record_id === st.id || f.student_id === st.id)) ||
-                          (st.user_id && f.student_id === st.user_id) ||
-                          (st.student_id && f.student_code === st.student_id)))
+                      f.status !== 'paid' &&
+                      f.status !== 'cancelled' &&
+                      f.status !== 'waived' &&
+                      Number(f.total_due) > 0 &&
+                      ((st.id && (f.student_record_id === st.id || f.student_id === st.id)) ||
+                        (st.user_id && f.student_id === st.user_id) ||
+                        (st.student_id && f.student_code === st.student_id)))
                     : [];
                   const autoFee: any = matchingOpen.length === 1 ? matchingOpen[0] : null;
                   setPaymentForm(prev => ({

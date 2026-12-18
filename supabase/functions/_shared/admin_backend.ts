@@ -48,6 +48,7 @@ const ACTION_ROLES: Record<string, string[]> = {
   save_sports_store: TEACHER_ROLES,
   save_hr_attendance: HR_ATTENDANCE_ROLES,
   save_hr_setting: [...KNOWN_ROLES],
+  save_store_finance_setting: ["admin", "principal", "store_manager", "storekeeper"],
   update_sports_registration_status: TEACHER_ROLES,
   list_teachers: [...KNOWN_ROLES],
   // teaching
@@ -711,6 +712,27 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         }
         if (!allowed.includes(callerRole || '')) {
           return { status: 403, body: { error: `Access denied for updating ${key}.` } };
+        }
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert(
+            {
+              key,
+              value: body.value ?? {},
+              updated_by: callerUser.id,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' }
+          );
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { success: true } };
+      }
+
+      case 'save_store_finance_setting': {
+        const key = String(body.key || '').trim();
+        const STORE_KEYS = ['store_finance_ledger', 'store_vendors'];
+        if (!STORE_KEYS.includes(key)) {
+          return { status: 400, body: { error: `Invalid Store setting key: ${key}` } };
         }
         const { error: upErr } = await supabaseAdmin
           .from('app_settings')

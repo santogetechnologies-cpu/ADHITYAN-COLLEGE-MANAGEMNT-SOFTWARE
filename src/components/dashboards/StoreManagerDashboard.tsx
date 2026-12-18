@@ -31,6 +31,10 @@ import { InventoryItem, InventoryTransaction, StoreProduct, StoreOrder } from '@
 import { useToast } from '@/hooks/use-toast';
 import { StudentSearchSelect } from '@/components/shared/StudentSearchSelect';
 import { askConfirm, askText } from '@/lib/dialogs';
+import { StoreFinanceSection } from '@/components/store/StoreFinanceSection';
+import { storeFinanceService, type StoreFinanceLedger } from '@/services/storeFinanceService';
+import { StoreProductImageUpload, uploadStoreProductImage } from '@/components/store/StoreProductImageUpload';
+import { useAuth } from '@/context/AuthContext';
 
 interface StoreVendor {
   id: string;
@@ -43,6 +47,7 @@ interface StoreVendor {
 }
 
 export default function StoreManagerDashboard() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -52,6 +57,7 @@ export default function StoreManagerDashboard() {
   const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
   const [storeOrders, setStoreOrders] = useState<StoreOrder[]>([]);
   const [vendors, setVendors] = useState<StoreVendor[]>([]);
+  const [storeFinanceLedger, setStoreFinanceLedger] = useState<StoreFinanceLedger>({ bills: [], transactions: [] });
 
   // Filters
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
@@ -86,8 +92,9 @@ export default function StoreManagerDashboard() {
   const [addStoreProductDialogOpen, setAddStoreProductDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
   const [newStoreProduct, setNewStoreProduct] = useState({
-    name: '', category: 'Clinical Equipment', price: '' as string | number, stock: '' as string | number, description: ''
+    name: '', category: 'Clinical Equipment', price: '' as string | number, stock: '' as string | number, description: '', image_url: ''
   });
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
 
   // Forms
   const [newPO, setNewPO] = useState({ item_name: '', quantity: '' as string | number, supplier: '', category: 'General' });
@@ -98,18 +105,20 @@ export default function StoreManagerDashboard() {
 
   const loadStoreData = useCallback(async () => {
     try {
-      const [items, txs, prods, orders, vends] = await Promise.all([
+      const [items, txs, prods, orders, vends, finLedger] = await Promise.all([
         db.getInventoryItems(),
         db.getInventoryTransactions(),
         db.getStoreProducts(),
         db.getStoreOrders(),
         db.getStoreVendors(),
+        storeFinanceService.getLedger(),
       ]);
       setInventoryItems(items || []);
       setTransactions(txs || []);
       setStoreProducts(prods || []);
       setStoreOrders(orders || []);
       setVendors(vends || []);
+      setStoreFinanceLedger(finLedger || { bills: [], transactions: [] });
     } catch (err) {
       console.error('Failed to load store data:', err);
     } finally {
@@ -339,18 +348,21 @@ export default function StoreManagerDashboard() {
 
   const openAddProductModal = () => {
     setEditingProduct(null);
-    setNewStoreProduct({ name: '', category: 'Clinical Equipment', price: '', stock: '', description: '' });
+    setProductImageFile(null);
+    setNewStoreProduct({ name: '', category: 'Clinical Equipment', price: '', stock: '', description: '', image_url: '' });
     setAddStoreProductDialogOpen(true);
   };
 
   const openEditProductModal = (prod: StoreProduct) => {
     setEditingProduct(prod);
+    setProductImageFile(null);
     setNewStoreProduct({
       name: prod.name,
       category: prod.category || 'Clinical Equipment',
       price: Number(prod.price),
       stock: Number(prod.stock),
       description: prod.description || '',
+      image_url: prod.image_url || '',
     });
     setAddStoreProductDialogOpen(true);
   };
@@ -365,6 +377,11 @@ export default function StoreManagerDashboard() {
     }
     setSubmitting(true);
     try {
+      let resolvedImageUrl = newStoreProduct.image_url?.trim() || '';
+      if (productImageFile) {
+        resolvedImageUrl = await uploadStoreProductImage(productImageFile, user?.id);
+      }
+
       if (editingProduct) {
         const ok = await db.updateStoreProduct(editingProduct.id, {
           name: newStoreProduct.name.trim(),
@@ -372,6 +389,7 @@ export default function StoreManagerDashboard() {
           price: Number(newStoreProduct.price),
           stock: Number(newStoreProduct.stock),
           description: newStoreProduct.description.trim(),
+          image_url: resolvedImageUrl || '/placeholder.svg',
         });
         if (ok) toast({ title: 'Product Updated', description: `${newStoreProduct.name.trim()} updated.` });
       } else {
@@ -381,9 +399,11 @@ export default function StoreManagerDashboard() {
           price: Number(newStoreProduct.price),
           stock: Number(newStoreProduct.stock),
           description: newStoreProduct.description.trim(),
+          ...(resolvedImageUrl ? { image_url: resolvedImageUrl } : {}),
         } as any);
         if (res) toast({ title: 'Store Product Created', description: `${res.name} added to catalog.` });
       }
+      setProductImageFile(null);
       setAddStoreProductDialogOpen(false);
       await loadStoreData();
     } catch (err: any) {
@@ -625,8 +645,9 @@ export default function StoreManagerDashboard() {
       </div>
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-5 h-auto p-1">
+        <TabsList className="grid w-full grid-cols-2 md:grid-cols-6 h-auto p-1">
           <TabsTrigger value="overview" className="py-2 text-xs">Overview &amp; Alerts</TabsTrigger>
+          <TabsTrigger value="store_finance" className="py-2 text-xs">Store Finance</TabsTrigger>
           <TabsTrigger value="orders" className="py-2 text-xs">Campus Orders ({storeOrders.length})</TabsTrigger>
           <TabsTrigger value="products" className="py-2 text-xs">Store Catalog ({storeProducts.length})</TabsTrigger>
           <TabsTrigger value="inventory" className="py-2 text-xs">Inventory Audit ({inventoryItems.length})</TabsTrigger>
@@ -889,6 +910,15 @@ export default function StoreManagerDashboard() {
               {filteredProducts.map((prod) => (
                 <div key={prod.id} className="p-4 border rounded-lg flex flex-col justify-between space-y-3">
                   <div>
+                    {prod.image_url && !prod.image_url.includes('placeholder.svg') && (
+                      <div className="mb-3 h-36 w-full overflow-hidden rounded-lg border bg-slate-50">
+                        <img
+                          src={prod.image_url}
+                          alt={prod.name}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
                     <div className="flex justify-between items-center">
                       <Badge variant="outline" className="text-xs">{prod.category}</Badge>
                       <span className={`text-xs font-semibold ${prod.stock <= 0 ? 'text-destructive' : 'text-emerald-600'}`}>
@@ -971,6 +1001,17 @@ export default function StoreManagerDashboard() {
               </table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* STORE FINANCE TAB */}
+        <TabsContent value="store_finance" className="space-y-4">
+          <StoreFinanceSection
+            ledger={storeFinanceLedger}
+            products={storeProducts}
+            orders={storeOrders}
+            vendors={vendors}
+            onLedgerChange={setStoreFinanceLedger}
+          />
         </TabsContent>
 
         {/* VENDORS TAB */}
@@ -1233,6 +1274,13 @@ export default function StoreManagerDashboard() {
               <div><Label>Stock *</Label><Input type="number" min="0" required placeholder="0" value={newStoreProduct.stock} onChange={e => setNewStoreProduct({ ...newStoreProduct, stock: e.target.value })} /></div>
               <div><Label>Description</Label><Input value={newStoreProduct.description} onChange={e => setNewStoreProduct({ ...newStoreProduct, description: e.target.value })} /></div>
             </div>
+            <StoreProductImageUpload
+              existingImageUrl={newStoreProduct.image_url}
+              selectedFile={productImageFile}
+              onFileSelect={setProductImageFile}
+              onRemoveImage={() => setNewStoreProduct({ ...newStoreProduct, image_url: '' })}
+              onValidationError={(msg) => toast({ title: 'Invalid Image', description: msg, variant: 'destructive' })}
+            />
             <DialogFooter><Button type="button" variant="outline" onClick={() => setAddStoreProductDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={submitting}>{editingProduct ? 'Save Changes' : 'Publish Product'}</Button></DialogFooter>
           </form>
         </DialogContent>

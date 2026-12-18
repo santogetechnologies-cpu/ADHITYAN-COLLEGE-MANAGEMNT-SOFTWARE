@@ -26,6 +26,7 @@ import { db } from '@/services/supabase/database';
 import { LibraryCirculation, LibraryBook, Profile } from '@/types/database.types';
 import { InstitutionName } from '@/lib/institution';
 import { toast } from 'sonner';
+import { BooksCatalogueGallery } from '@/components/library/BooksCatalogueGallery';
 
 const IS_UUID = (v?: string | null): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -475,23 +476,27 @@ export default function LibrarianDashboard() {
             <div>
               <CardTitle className="text-base font-bold text-slate-900">
                 {activeTab === 'catalog'
-                  ? `Library Book Catalog (${filteredCatalog.length})`
+                  ? `Books Catalogue (${books.length})`
                   : `Library Book Circulation Ledger (${filtered.length})`}
               </CardTitle>
               <CardDescription className="text-xs text-slate-500">
-                Track active issues, renewals, return dates, borrower authorizations, and overdue fines.
+                {activeTab === 'catalog'
+                  ? 'Browse available, issued, and out-of-stock books with cover artwork and detailed catalog information.'
+                  : 'Track active issues, renewals, return dates, borrower authorizations, and overdue fines.'}
               </CardDescription>
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <Input
-                placeholder="Search by accession # / title / borrower..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-8 text-xs bg-slate-50/50"
-              />
-            </div>
+            {activeTab !== 'catalog' && (
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Input
+                  placeholder="Search by accession # / title / borrower..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 h-8 text-xs bg-slate-50/50"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -517,49 +522,7 @@ export default function LibrarianDashboard() {
 
         <CardContent className="p-0">
           {activeTab === 'catalog' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold tracking-wider">
-                  <tr>
-                    <th className="p-3">Book Code</th>
-                    <th className="p-3">Title &amp; Author</th>
-                    <th className="p-3">ISBN</th>
-                    <th className="p-3">Genre</th>
-                    <th className="p-3">Copies</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredCatalog.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-6 text-center text-slate-500">No catalog books found.</td>
-                    </tr>
-                  ) : filteredCatalog.map((b) => (
-                    <tr key={b.id} className="hover:bg-slate-50/70">
-                      <td className="p-3 font-mono font-bold text-slate-900">{b.book_code || '-'}</td>
-                      <td className="p-3">
-                        <div className="font-semibold text-slate-900">{b.title}</div>
-                        <div className="text-[10px] text-slate-500">{b.author}</div>
-                      </td>
-                      <td className="p-3 font-mono text-slate-600">{b.isbn || '-'}</td>
-                      <td className="p-3">{b.category}</td>
-                      <td className="p-3 font-mono">{b.available_copies ?? 0} / {b.total_copies ?? 1}</td>
-                      <td className="p-3">
-                        <Badge className={`text-[10px] ${(b.available_copies ?? 0) > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                          {(b.available_copies ?? 0) > 0 ? 'Available' : (b.status || 'Issued')}
-                        </Badge>
-                      </td>
-                      <td className="p-3 text-right">
-                        <Button size="sm" variant="outline" onClick={() => openEditBookModal(b)} className="h-7 px-2 text-[11px]">
-                          <Pencil className="w-3 h-3 mr-1" /> Edit
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <BooksCatalogueGallery books={books} />
           ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">

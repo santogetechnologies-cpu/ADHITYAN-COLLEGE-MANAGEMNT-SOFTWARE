@@ -36,6 +36,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { CartDialog } from '@/components/store/CartDialog';
 import { useToast } from '@/hooks/use-toast';
+import { StoreProductImageUpload, uploadStoreProductImage } from '@/components/store/StoreProductImageUpload';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { StoreProduct, StoreOrder } from '@/types/database.types';
@@ -104,6 +105,7 @@ const Store = () => {
   const isStoreAdmin = ['admin', 'store_manager', 'storekeeper'].includes(user?.role || '');
   const [addProductOpen, setAddProductOpen] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
   const [newProductForm, setNewProductForm] = useState({
     name: '',
     category: 'Clinical Equipment',
@@ -314,18 +316,24 @@ const Store = () => {
     }
     setCreatingProduct(true);
     try {
+      let resolvedImageUrl = newProductForm.image_url.trim();
+      if (productImageFile) {
+        resolvedImageUrl = await uploadStoreProductImage(productImageFile, user?.id);
+      }
+
       const created = await db.createStoreProduct({
         name: newProductForm.name.trim(),
         category: newProductForm.category,
         price: Number(newProductForm.price),
         stock: Number(newProductForm.stock),
         description: newProductForm.description.trim(),
-        image_url: newProductForm.image_url.trim() || undefined,
+        image_url: resolvedImageUrl || undefined,
         rating: 4.8
       });
 
       if (created) {
         toast({ title: 'Product Published', description: `${created.name} is now live in the campus store!` });
+        setProductImageFile(null);
         setAddProductOpen(false);
         setNewProductForm({
           name: '',
@@ -834,26 +842,24 @@ const Store = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Initial Stock *</Label>
-                <Input 
-                  type="number"
-                  min="0"
-                  value={newProductForm.stock}
-                  onChange={(e) => setNewProductForm({ ...newProductForm, stock: Number(e.target.value) })}
-                  required
-                />
-              </div>
-              <div>
-                <Label>Image URL (Optional)</Label>
-                <Input 
-                  placeholder="https://images.unsplash..."
-                  value={newProductForm.image_url}
-                  onChange={(e) => setNewProductForm({ ...newProductForm, image_url: e.target.value })}
-                />
-              </div>
+            <div>
+              <Label>Initial Stock *</Label>
+              <Input
+                type="number"
+                min="0"
+                value={newProductForm.stock}
+                onChange={(e) => setNewProductForm({ ...newProductForm, stock: Number(e.target.value) })}
+                required
+              />
             </div>
+
+            <StoreProductImageUpload
+              existingImageUrl={newProductForm.image_url}
+              selectedFile={productImageFile}
+              onFileSelect={setProductImageFile}
+              onRemoveImage={() => setNewProductForm({ ...newProductForm, image_url: '' })}
+              onValidationError={(msg) => toast({ title: 'Invalid Image', description: msg, variant: 'destructive' })}
+            />
 
             <div>
               <Label>Description</Label>

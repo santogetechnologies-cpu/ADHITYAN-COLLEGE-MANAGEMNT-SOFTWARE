@@ -295,7 +295,8 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
     'list_sports_registrations',
     'get_sports_store',
     'list_teachers',
-    'save_hr_setting'
+    'save_hr_setting',
+    'save_store_finance_setting'
   ].includes(action);
 
   const isAdmissionAndParentOperation = [
@@ -848,6 +849,30 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               key,
               value: body.value ?? {},
               updated_by: callerUser.id,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' }
+          );
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+        return { status: 200, body: { success: true } };
+      }
+
+      case 'save_store_finance_setting': {
+        if (!['admin', 'principal', 'store_manager', 'storekeeper'].includes(callerRole || '')) {
+          return { status: 403, body: { error: 'Access denied: Store Manager or Administrator privileges required.' } };
+        }
+        const key = String(body.key || '').trim();
+        const STORE_KEYS = ['store_finance_ledger', 'store_vendors'];
+        if (!STORE_KEYS.includes(key)) {
+          return { status: 400, body: { error: `Invalid Store setting key: ${key}` } };
+        }
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert(
+            {
+              key,
+              value: body.value ?? {},
+              updated_by: callerUser?.id || null,
               updated_at: new Date().toISOString(),
             },
             { onConflict: 'key' }
