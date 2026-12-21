@@ -3511,7 +3511,10 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           return { status: 400, body: { error: pwdError.message, code: pwdError.code || 'PASSWORD_RESET_FAILED' } };
         }
         // The user must choose their own password at next sign-in.
-        await supabaseAdmin.from('profiles').update({ requires_password_change: true }).eq('id', userId);
+        const { error: flagErr } = await supabaseAdmin.from('profiles').update({ requires_password_change: true }).eq('id', userId);
+        if (flagErr) {
+          return { status: 500, body: { error: `Password updated, but failed to set password-change flag: ${flagErr.message}`, code: 'FLAG_UPDATE_FAILED' } };
+        }
 
         return { status: 200, body: { success: true, message: 'Password reset. The user will be asked to choose a new password at next sign-in.' } };
       }

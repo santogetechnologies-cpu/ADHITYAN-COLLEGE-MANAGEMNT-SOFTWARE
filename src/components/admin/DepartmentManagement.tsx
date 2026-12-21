@@ -117,7 +117,7 @@ export default function DepartmentManagement() {
       return;
     }
 
-    createMutation.mutate({ ...values, name: trimmedName } as any, {
+    createMutation.mutate({ ...values, name: trimmedName, sectionsCount: Math.max(1, values.duration || 1) * 2 } as any, {
       ...createMutationToast({
         successTitle: 'Department Created',
         successDescription: () => `"${trimmedName}" saved to Supabase.`,
@@ -411,7 +411,7 @@ export default function DepartmentManagement() {
             <DialogHeader>
               <DialogTitle>Add New Department</DialogTitle>
               <DialogDescription>
-                Enter a new department name and configure its duration and semesters.
+                Enter a new department name and configure its duration.
               </DialogDescription>
             </DialogHeader>
 
@@ -428,40 +428,21 @@ export default function DepartmentManagement() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <Label htmlFor="create-duration">Duration (Years)</Label>
-                  <Select 
-                    value={createForm.watch('duration').toString()} 
-                    onValueChange={(value) => createForm.setValue('duration', parseInt(value))}
-                  >
-                    <SelectTrigger id="create-duration">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[1, 2, 3, 4, 5, 6].map(year => (
-                        <SelectItem key={year} value={year.toString()}>{year} Year{year > 1 ? 's' : ''}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="create-sections">Semester</Label>
-                  <Select 
-                    value={createForm.watch('sectionsCount').toString()} 
-                    onValueChange={(value) => createForm.setValue('sectionsCount', parseInt(value))}
-                  >
-                    <SelectTrigger id="create-sections">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 6 }, (_, i) => i + 1).map(count => (
-                        <SelectItem key={count} value={count.toString()}>{count} Semester{count > 1 ? 's' : ''}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="space-y-1">
+                <Label htmlFor="create-duration">Duration (Years)</Label>
+                <Select 
+                  value={createForm.watch('duration').toString()} 
+                  onValueChange={(value) => createForm.setValue('duration', parseInt(value))}
+                >
+                  <SelectTrigger id="create-duration">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[1, 2, 3, 4, 5, 6].map(year => (
+                      <SelectItem key={year} value={year.toString()}>{year} Year{year > 1 ? 's' : ''}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <Button type="submit" disabled={createMutation.isPending} className="w-full mt-2">

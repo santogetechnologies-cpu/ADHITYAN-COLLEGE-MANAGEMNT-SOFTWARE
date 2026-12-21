@@ -63,6 +63,7 @@ interface AuthContextType {
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
   verifyResetOtp: (email: string, token: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (password: string) => Promise<{ success: boolean; error?: string }>;
+  acknowledgePasswordChange: () => Promise<{ success: boolean; error?: string }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserProfile: (updates: Partial<User>) => Promise<boolean>;
   isLoading: boolean;
@@ -452,6 +453,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const acknowledgePasswordChange = async (): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const { data: rpcData, error: rpcError } = await (supabase as any).rpc('acknowledge_password_change');
+      if (rpcError) {
+        return { success: false, error: rpcError.message || 'Could not clear password change requirement.' };
+      }
+      if (rpcData && typeof rpcData === 'object' && rpcData.success === false) {
+        return { success: false, error: rpcData.error || 'Could not clear password change requirement.' };
+      }
+
+      if (user?.id) {
+        const { data: verifiedProfile, error: verifyErr } = await supabase
+          .from('profiles')
+          .select('requires_password_change, is_first_login')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (!verifyErr && verifiedProfile?.requires_password_change === true) {
+          return {
+            success: false,
+            error: 'Password change flag could not be cleared in the database. Please try again.',
+          };
+        }
+      }
+
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              requires_password_change: false,
+              is_first_login: false,
+            }
+          : null
+      );
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Could not acknowledge password change.' };
+    }
+  };
+
   const changePassword = async (
     currentPassword: string,
     newPassword: string
@@ -540,6 +581,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword,
       verifyResetOtp,
       updatePassword,
+      acknowledgePasswordChange,
       changePassword,
       updateUserProfile,
       isLoading,

@@ -4,11 +4,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
-import { supabase } from '@/lib/supabase';
 
 /** Blocks the app until a user whose password was reset by an administrator chooses their own. */
 export function ForcePasswordChange() {
-  const { updatePassword, logout } = useAuth();
+  const { updatePassword, acknowledgePasswordChange, logout } = useAuth();
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -20,11 +19,15 @@ export function ForcePasswordChange() {
     if (pw !== pw2) return setErr('The two passwords do not match.');
     setBusy(true);
     const r = await updatePassword(pw);
-    if (!r.success) { setBusy(false); return setErr(r.error || 'Could not change the password.'); }
-    const { error } = await (supabase as any).rpc('acknowledge_password_change');
+    if (!r.success) {
+      setBusy(false);
+      return setErr(r.error || 'Could not change the password.');
+    }
+    const ack = await acknowledgePasswordChange();
     setBusy(false);
-    if (error) return setErr(error.message);
-    window.location.reload();
+    if (!ack.success) {
+      return setErr(ack.error || 'Could not clear mandatory password change flag.');
+    }
   };
 
   return (
