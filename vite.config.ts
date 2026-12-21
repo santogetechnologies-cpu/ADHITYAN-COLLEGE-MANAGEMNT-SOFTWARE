@@ -1,7 +1,18 @@
 try {
-  // Automatically load .env into process.env in Node 20+
+  // Automatically load .env (or supabase/.env fallback) into process.env in Node 20+
   if (typeof process !== 'undefined' && typeof (process as any).loadEnvFile === 'function') {
-    (process as any).loadEnvFile();
+    try {
+      (process as any).loadEnvFile();
+    } catch {
+      // No root .env
+    }
+    if (!process.env.SUPABASE_SECRET_KEY) {
+      try {
+        (process as any).loadEnvFile('supabase/.env');
+      } catch {
+        // No supabase/.env
+      }
+    }
   }
 } catch {
   // Ignore

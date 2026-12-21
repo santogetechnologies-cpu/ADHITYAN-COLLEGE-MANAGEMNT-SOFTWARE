@@ -258,7 +258,17 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
       return { status: 401, body: { error: 'Missing authorization token. Please sign in again.', code: 'UNAUTHORIZED' } };
     }
 
-    const adminAuthClient = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY || SUPABASE_ANON_KEY, {
+    if (!SUPABASE_SECRET_KEY) {
+      return {
+        status: 503,
+        body: {
+          error: 'Local admin backend is missing SUPABASE_SECRET_KEY in .env.',
+          code: 'MISSING_SERVER_KEY',
+        },
+      };
+    }
+
+    const adminAuthClient = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PortalSidebar, usePortalSidebarState, type PortalNavSection } from '@/components/navigation/PortalSidebar';
 import { iconForPath } from '@/components/navigation/icons';
@@ -109,8 +109,32 @@ export function ParentDashboard() {
     .slice(0, 2)
     .toUpperCase();
 
-  // Navigation tab state (16 comprehensive views)
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Navigation tab state synchronized with URL query params (?tab=...)
+  // Enables browser Back/Forward, direct links, and retaining the active tab on refresh
+  const rawTab = searchParams.get('tab') || searchParams.get('view') || 'dashboard';
+  const validTabs = useMemo(() => new Set([
+    'dashboard', 'announcements', 'my_children', 'profile', 'attendance',
+    'results', 'analytics', 'timetable', 'exams', 'hall_tickets', 'marks',
+    'fees', 'disciplinary', 'transit', 'assignments', 'hostel',
+    'notifications', 'contact', 'settings',
+  ]), []);
+  const activeTab = validTabs.has(rawTab) ? rawTab : 'dashboard';
+
+  const setActiveTab = useCallback((newTab: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (!newTab || newTab === 'dashboard') {
+        next.delete('tab');
+        next.delete('view');
+      } else {
+        next.set('tab', newTab);
+        next.delete('view');
+      }
+      return next;
+    }, { replace: false });
+  }, [setSearchParams]);
   const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
     usePortalSidebarState('adhityan_parent_sidebar_collapsed');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
