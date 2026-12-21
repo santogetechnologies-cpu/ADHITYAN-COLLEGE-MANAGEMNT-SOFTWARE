@@ -1,4 +1,5 @@
 export const MOBILE_VALIDATION_ERROR = 'Please enter a valid 10-digit mobile number.';
+export const DRIVER_PHONE_VALIDATION_ERROR = 'Driver phone number must be exactly 10 digits.';
 
 /** Strip all non-numeric characters and cap at 10 digits. */
 export function sanitizeMobileInput(value: string): string {

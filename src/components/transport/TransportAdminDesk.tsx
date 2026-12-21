@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Bus, Plus, Pencil, UserPlus, UserMinus, MapPin, Trash2, Loader2 } from 'lucide-react';
 import { campusOpsService, TransportVehicleView } from '@/services/campusOpsService';
 import TransportDriverDashboard from '@/components/dashboards/TransportDriverDashboard';
+import { sanitizeMobileInput, isValidMobile10, DRIVER_PHONE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 
 const blankVehicle = { id: null as string | null, vehicle_number: '', route_name: '', driver_name: '', driver_phone: '', capacity: 40, status: 'active' };
 
@@ -22,6 +23,7 @@ export default function TransportAdminDesk() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [vForm, setVForm] = useState<typeof blankVehicle | null>(null);
+  const [vPhoneError, setVPhoneError] = useState<string | null>(null);
   const [stopFor, setStopFor] = useState<{ vehicle: TransportVehicleView; id: string | null; name: string; time: string; order: number } | null>(null);
   const [riderFor, setRiderFor] = useState<TransportVehicleView | null>(null);
   const [student, setStudent] = useState('');
@@ -52,11 +54,11 @@ export default function TransportAdminDesk() {
         <div className="flex items-center justify-between gap-3">
           <div><h2 className="text-lg font-bold flex items-center gap-2"><Bus className="w-5 h-5" /> Buses, stops and riders</h2>
             <p className="text-sm text-slate-500">Set up routes once; allotted riders appear on the driver's list each morning.</p></div>
-          <Button onClick={() => setVForm({ ...blankVehicle })}><Plus className="w-4 h-4 mr-1.5" /> Add vehicle</Button>
+          <Button onClick={() => { setVPhoneError(null); setVForm({ ...blankVehicle }); }}><Plus className="w-4 h-4 mr-1.5" /> Add vehicle</Button>
         </div>
         {loading ? <div className="py-10 flex justify-center text-slate-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
           : error ? <div className="text-sm text-red-600 text-center py-6">{error} <Button variant="link" onClick={load}>Retry</Button></div>
-          : vehicles.length === 0 ? <EmptyState title="No vehicles yet" description="Add a bus, then its stops, then allot riders." action={{ label: 'Add the first vehicle', onClick: () => setVForm({ ...blankVehicle }) }} />
+          : vehicles.length === 0 ? <EmptyState title="No vehicles yet" description="Add a bus, then its stops, then allot riders." action={{ label: 'Add the first vehicle', onClick: () => { setVPhoneError(null); setVForm({ ...blankVehicle }); } }} />
           : <div className="grid gap-4 lg:grid-cols-2">{vehicles.map(v => (
             <Card key={v.id}>
               <CardHeader className="pb-2">
@@ -65,7 +67,7 @@ export default function TransportAdminDesk() {
                     <CardDescription>{v.driver_name}{v.driver_phone ? ` · ${v.driver_phone}` : ''}</CardDescription></div>
                   <div className="flex items-center gap-1">
                     <Badge variant="outline" className={v.riders >= v.capacity ? 'text-rose-700 border-rose-300' : ''}>{v.riders}/{v.capacity} seats</Badge>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${v.vehicle_number}`} onClick={() => setVForm({ id: v.id, vehicle_number: v.vehicle_number, route_name: v.route_name, driver_name: v.driver_name, driver_phone: v.driver_phone ?? '', capacity: v.capacity, status: v.status })}><Pencil className="w-3.5 h-3.5" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${v.vehicle_number}`} onClick={() => { setVPhoneError(null); setVForm({ id: v.id, vehicle_number: v.vehicle_number, route_name: v.route_name, driver_name: v.driver_name, driver_phone: v.driver_phone ?? '', capacity: v.capacity, status: v.status }); }}><Pencil className="w-3.5 h-3.5" /></Button>
                   </div>
                 </div>
               </CardHeader>
@@ -90,20 +92,42 @@ export default function TransportAdminDesk() {
       </TabsContent>
       <TabsContent value="driver"><TransportDriverDashboard /></TabsContent>
 
-      <Dialog open={!!vForm} onOpenChange={o => !o && setVForm(null)}>
+      <Dialog open={!!vForm} onOpenChange={o => { if (!o) { setVForm(null); setVPhoneError(null); } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>{vForm?.id ? 'Edit vehicle' : 'Add a vehicle'}</DialogTitle><DialogDescription>The driver's login is linked to the bus from User Accounts.</DialogDescription></DialogHeader>
           {vForm && <div className="grid grid-cols-2 gap-3">
             <div><Label>Vehicle number</Label><Input value={vForm.vehicle_number} onChange={e => setVForm({ ...vForm, vehicle_number: e.target.value })} /></div>
             <div><Label>Route name</Label><Input value={vForm.route_name} onChange={e => setVForm({ ...vForm, route_name: e.target.value })} /></div>
             <div><Label>Driver name</Label><Input value={vForm.driver_name} onChange={e => setVForm({ ...vForm, driver_name: e.target.value })} /></div>
-            <div><Label>Driver phone</Label><Input value={vForm.driver_phone} onChange={e => setVForm({ ...vForm, driver_phone: e.target.value })} /></div>
+            <div>
+              <Label>Driver phone</Label>
+              <Input
+                value={vForm.driver_phone}
+                maxLength={10}
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                placeholder="10-digit phone number"
+                onChange={e => {
+                  setVPhoneError(null);
+                  setVForm({ ...vForm, driver_phone: sanitizeMobileInput(e.target.value) });
+                }}
+              />
+              {vPhoneError && <p className="text-xs text-destructive mt-1">{vPhoneError}</p>}
+            </div>
             <div><Label>Seats</Label><Input type="number" min={1} placeholder="Seats" value={vForm.capacity} onChange={e => setVForm({ ...vForm, capacity: e.target.value as any })} /></div>
             <div><Label>Status</Label><select className="w-full border rounded-md h-10 px-3 text-sm bg-white" value={vForm.status} onChange={e => setVForm({ ...vForm, status: e.target.value })}>
               <option value="active">Active</option><option value="idle">Idle</option><option value="delayed">Delayed</option><option value="maintenance">Maintenance</option></select></div>
           </div>}
-          <DialogFooter><Button variant="outline" onClick={() => setVForm(null)}>Cancel</Button>
-            <Button disabled={busy} onClick={() => vForm && act(() => campusOpsService.transportSaveVehicle({ ...vForm, capacity: Number(vForm.capacity) || 1 }), 'Vehicle saved', () => setVForm(null))}>{busy ? 'Saving…' : 'Save'}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => { setVForm(null); setVPhoneError(null); }}>Cancel</Button>
+            <Button disabled={busy} onClick={() => {
+              if (!vForm) return;
+              const trimmedPhone = vForm.driver_phone.trim();
+              if (!isValidMobile10(trimmedPhone)) {
+                setVPhoneError(DRIVER_PHONE_VALIDATION_ERROR);
+                return;
+              }
+              act(() => campusOpsService.transportSaveVehicle({ ...vForm, driver_phone: trimmedPhone, capacity: Number(vForm.capacity) || 1 }), 'Vehicle saved', () => { setVForm(null); setVPhoneError(null); });
+            }}>{busy ? 'Saving…' : 'Save'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

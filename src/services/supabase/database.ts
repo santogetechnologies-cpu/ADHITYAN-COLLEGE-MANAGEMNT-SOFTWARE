@@ -18,6 +18,7 @@ import {
 } from '@/services/semesterWorkingDaysService';
 import { timetableTimingService } from '@/services/timetableTimingService';
 import { resolveTeacherPeriodsForClassSubject } from '@/lib/teacherTimetablePeriod';
+import { isValidMobile10, DRIVER_PHONE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 
 async function ensureBrowserAuthSession(): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -1675,9 +1676,13 @@ export const db = {
 
   async createTransportVehicle(vehicle: Omit<T.TransportVehicle, 'id' | 'created_at'>): Promise<T.TransportVehicle | null> {
     try {
+      const trimmedPhone = String(vehicle.driver_phone ?? '').trim();
+      if (!isValidMobile10(trimmedPhone)) {
+        throw new Error(DRIVER_PHONE_VALIDATION_ERROR);
+      }
       const admin = await getAdminClient();
       const client = admin || supabase;
-      const { data, error } = await client.from('transport_vehicles').insert(vehicle).select().single();
+      const { data, error } = await client.from('transport_vehicles').insert({ ...vehicle, driver_phone: trimmedPhone }).select().single();
       if (error) throw error;
       return data;
     } catch (err) {
@@ -1688,9 +1693,17 @@ export const db = {
 
   async updateTransportVehicle(id: string, updates: Partial<T.TransportVehicle>): Promise<boolean> {
     try {
+      const normalizedUpdates = { ...updates };
+      if (normalizedUpdates.driver_phone !== undefined) {
+        const trimmedPhone = String(normalizedUpdates.driver_phone ?? '').trim();
+        if (!isValidMobile10(trimmedPhone)) {
+          throw new Error(DRIVER_PHONE_VALIDATION_ERROR);
+        }
+        normalizedUpdates.driver_phone = trimmedPhone;
+      }
       const admin = await getAdminClient();
       const client = admin || supabase;
-      const { error } = await client.from('transport_vehicles').update({ ...updates, updated_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await client.from('transport_vehicles').update({ ...normalizedUpdates, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
       return true;
     } catch (err) {
