@@ -1,4 +1,34 @@
 import { supabase } from '@/lib/supabase';
+import { clearAuthTokenStorage } from '@/lib/sessionCleanup';
+
+export const SESSION_EXPIRED_STORAGE_KEY = 'adhityan_session_expired_notice';
+export const SESSION_EXPIRED_MESSAGE = 'Your session has expired or been revoked. Please sign in again.';
+
+export function consumeSessionExpiredNotice(): string | null {
+  if (typeof window === 'undefined' || !window.sessionStorage) return null;
+  try {
+    const msg = window.sessionStorage.getItem(SESSION_EXPIRED_STORAGE_KEY);
+    if (msg) {
+      window.sessionStorage.removeItem(SESSION_EXPIRED_STORAGE_KEY);
+      return msg;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return null;
+}
+
+function notifySessionExpired(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.setItem(SESSION_EXPIRED_STORAGE_KEY, SESSION_EXPIRED_MESSAGE);
+  } catch {
+    // Ignore storage access errors
+  }
+  window.dispatchEvent(
+    new CustomEvent('auth-session-expired', { detail: { message: SESSION_EXPIRED_MESSAGE } })
+  );
+}
 
 let inFlightRefresh: Promise<string | null> | null = null;
 let lastRefreshFailedAt = 0;
@@ -72,7 +102,8 @@ function isTerminalRefreshError(error: any): boolean {
 async function refreshAccessTokenSingleFlight(
   fallbackToken?: string | null,
   fallbackExpiresAtMs = 0,
-  bypassCooldown = false
+  bypassCooldown = false,
+  previousToken?: string | null
 ): Promise<string | null> {
   if (!bypassCooldown && Date.now() - lastRefreshFailedAt < FAILURE_COOLDOWN_MS) {
     return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
@@ -87,10 +118,18 @@ async function refreshAccessTokenSingleFlight(
           return data.session.access_token;
         }
 
-        // Another tab or auto-refresh listener may have already rotated the refresh token
+        // Another tab or auto-refresh listener may have already rotated the refresh token.
+        // Only trust storage if it actually contains a DIFFERENT token than the one that failed/expired.
         const { data: { session: latest } } = await supabase.auth.getSession();
         const latestExpMs = resolveExpiresAtMs(latest?.access_token || '', latest?.expires_at);
-        if (latest?.access_token && (latestExpMs <= 0 || latestExpMs > Date.now() + 5_000)) {
+        const isRotatedToken =
+          Boolean(latest?.access_token) &&
+          (!previousToken || latest!.access_token !== previousToken);
+        if (
+          isRotatedToken &&
+          latest?.access_token &&
+          (latestExpMs <= 0 || latestExpMs > Date.now() + 5_000)
+        ) {
           lastRefreshFailedAt = 0;
           return latest.access_token;
         }
@@ -100,8 +139,10 @@ async function refreshAccessTokenSingleFlight(
           return fallbackToken;
         }
 
-        if (isTerminalRefreshError(error) && fallbackExpiresAtMs > 0) {
+        if (isTerminalRefreshError(error)) {
+          clearAuthTokenStorage();
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          notifySessionExpired();
         }
         return null;
       } catch {
@@ -151,7 +192,7 @@ export async function getFreshAccessToken(): Promise<string | null> {
     return session.access_token;
   }
 
-  return refreshAccessTokenSingleFlight(session.access_token, expiresAtMs, false);
+  return refreshAccessTokenSingleFlight(session.access_token, expiresAtMs, false, session.access_token);
 }
 
 /** Forces a session refresh (for example after an unexpected 401 response). */
@@ -159,8 +200,8 @@ export async function forceRefreshAccessToken(): Promise<string | null> {
   await waitForAuthReady();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) {
-    return refreshAccessTokenSingleFlight(null, 0, true);
+    return refreshAccessTokenSingleFlight(null, 0, true, null);
   }
   const expiresAtMs = resolveExpiresAtMs(session.access_token, session.expires_at);
-  return refreshAccessTokenSingleFlight(null, expiresAtMs, true);
+  return refreshAccessTokenSingleFlight(null, expiresAtMs, true, session.access_token);
 }

@@ -14,6 +14,7 @@ import { studentParentAuthService } from '@/services/studentParentAuthService';
 import { FirstLoginDialog } from '@/components/auth/FirstLoginDialog';
 import { InstitutionName } from '@/lib/institution';
 import { supabase } from '@/lib/supabase';
+import { consumeSessionExpiredNotice } from '@/lib/sessionToken';
 import {
   formatAuthResetError,
   MAX_OTP_RESENDS,
@@ -75,6 +76,17 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
   const { login, logout, resetPassword, verifyResetOtp, updatePassword, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    const expiredMsg = consumeSessionExpiredNotice();
+    if (expiredMsg) {
+      toast({
+        title: 'Session Expired',
+        description: expiredMsg,
+        variant: 'destructive',
+      });
+    }
+  }, []);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;

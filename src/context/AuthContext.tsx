@@ -298,6 +298,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     );
 
+    const handleSessionExpired = () => {
+      queryClient.clear();
+      import('@/lib/sessionCleanup').then(({ clearUserLocalStorage, clearAuthTokenStorage }) => {
+        clearUserLocalStorage();
+        clearAuthTokenStorage();
+      }).catch(() => {});
+      lastLoadedProfileUidRef.current = null;
+      inFlightProfileRef.current = null;
+      setSession(null);
+      setUser(null);
+      setIsLoading(false);
+    };
+
     const handleSemesterUpdated = () => {
       supabase.auth.getSession().then(({ data }) => {
         if (isMounted && data?.session?.user) {
@@ -307,6 +320,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('student-semester-updated', handleSemesterUpdated);
+      window.addEventListener('auth-session-expired', handleSessionExpired);
     }
 
     return () => {
@@ -314,6 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
       if (typeof window !== 'undefined') {
         window.removeEventListener('student-semester-updated', handleSemesterUpdated);
+        window.removeEventListener('auth-session-expired', handleSessionExpired);
       }
     };
   }, []);
