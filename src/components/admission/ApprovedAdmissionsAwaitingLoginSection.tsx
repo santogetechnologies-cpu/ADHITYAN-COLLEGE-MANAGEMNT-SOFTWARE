@@ -617,6 +617,7 @@ export function ApprovedAdmissionsAwaitingLoginSection({
                   <Input
                     id="provision-student-password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     value={credentialsForm.password}
                     onChange={(e) =>
                       setCredentialsForm({ ...credentialsForm, password: e.target.value })

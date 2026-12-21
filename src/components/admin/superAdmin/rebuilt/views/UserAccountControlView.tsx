@@ -349,6 +349,7 @@ export function UserAccountControlView() {
                 <label className="font-semibold text-slate-700 block mb-1">New Temporary Password</label>
                 <Input
                   type="password"
+                  autoComplete="new-password"
                   placeholder="Enter strong password (min 6 chars)..."
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -403,6 +404,7 @@ export function UserAccountControlView() {
                   <label className="font-semibold text-slate-700 block mb-1">Institutional Email</label>
                   <Input
                     type="email"
+                    autoComplete="username"
                     placeholder="e.g. ramesh@adithyan.edu.in"
                     value={createForm.email}
                     onChange={e => setCreateForm({ ...createForm, email: e.target.value })}
@@ -414,6 +416,7 @@ export function UserAccountControlView() {
                   <label className="font-semibold text-slate-700 block mb-1">Temporary Password</label>
                   <Input
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Minimum 6 characters..."
                     value={createForm.password}
                     onChange={e => setCreateForm({ ...createForm, password: e.target.value })}

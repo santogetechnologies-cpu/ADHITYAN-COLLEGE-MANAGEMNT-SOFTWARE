@@ -473,6 +473,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                   onChange={(e) => setEmail(e.target.value)}
                   className="pl-10 text-sm"
                   required
+                  autoComplete="username"
                   autoCapitalize="none"
                   autoCorrect="off"
                 />
@@ -536,6 +537,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                           <Input
                             id="reset-email"
                             type="email"
+                            autoComplete="email"
                             placeholder="name@adhityan.edu.in"
                             value={resetEmail}
                             onChange={(e) => {
@@ -630,6 +632,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                           <Input
                             id="reset-new-password"
                             type="password"
+                            autoComplete="new-password"
                             placeholder="Min 8 chars (letters & numbers)"
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
@@ -641,6 +644,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                           <Input
                             id="reset-confirm-password"
                             type="password"
+                            autoComplete="new-password"
                             placeholder="Re-enter new password"
                             value={confirmResetPassword}
                             onChange={(e) => setConfirmResetPassword(e.target.value)}
@@ -669,6 +673,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                 <Input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -729,6 +734,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                   <Input
                     id="new-password"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Enter new password (min. 6 chars)"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}

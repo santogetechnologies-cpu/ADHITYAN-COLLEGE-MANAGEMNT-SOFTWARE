@@ -87,6 +87,7 @@ export function ChangePasswordCard({ compact = false }: ChangePasswordCardProps)
               <Input
                 id="cp-current"
                 type={showCurrent ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => {
                   setCurrentPassword(e.target.value);
@@ -114,6 +115,7 @@ export function ChangePasswordCard({ compact = false }: ChangePasswordCardProps)
               <Input
                 id="cp-new"
                 type={showNew ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => {
                   setNewPassword(e.target.value);
@@ -141,6 +143,7 @@ export function ChangePasswordCard({ compact = false }: ChangePasswordCardProps)
               <Input
                 id="cp-confirm"
                 type={showConfirm ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);

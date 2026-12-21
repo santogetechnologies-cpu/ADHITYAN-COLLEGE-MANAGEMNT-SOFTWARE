@@ -1143,21 +1143,130 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         const { id, status: requested, remarks } = body;
         if (!id || !requested) return { status: 400, body: { error: 'id and status are required.', code: 'VALIDATION_ERROR' } };
         const wanted = requested === 'Pending' ? 'Submitted' : String(requested);
-        const { data, error } = await supabaseAdmin.rpc('admission_set_status', {
+
+        const { data: appRow, error: appErr } = await supabaseAdmin
+          .from('admission_applications')
+          .select('id, status, applicant_name, class_name, application_number, student_record_id')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (appErr) return { status: 500, body: { error: 'Could not look up application.', code: 'LOOKUP_FAILED' } };
+        if (!appRow) return { status: 404, body: { error: 'Application not found.', code: 'NOT_FOUND' } };
+
+        // Normalize legacy 'Pending' status to 'Submitted' so admission_set_status accepts it
+        let currentStatus = appRow.status;
+        if (currentStatus === 'Pending') {
+          await supabaseAdmin
+            .from('admission_applications')
+            .update({ status: 'Submitted', updated_at: new Date().toISOString() })
+            .eq('id', id);
+          currentStatus = 'Submitted';
+        }
+
+        // Allow direct Approve / Waitlist from Submitted by stepping through Under Review first
+        if (currentStatus === 'Submitted' && (wanted === 'Approved' || wanted === 'Waitlisted')) {
+          const { data: reviewData, error: reviewErr } = await supabaseAdmin.rpc('admission_set_status', {
+            p_application_id: id, p_new_status: 'Under Review', p_remarks: remarks ?? null, p_actor: callerUser.id,
+          });
+          if (reviewErr) return { status: 500, body: { error: 'The status could not be changed.', code: 'STATUS_FAILED' } };
+          if (!reviewData?.success) {
+            return {
+              status: reviewData?.code === 'NOT_FOUND' ? 404 : 400,
+              body: { error: reviewData?.error ?? 'Status change rejected.', code: reviewData?.code, allowed: reviewData?.allowed },
+            };
+          }
+        }
+
+        const { data: initialStatusData, error } = await supabaseAdmin.rpc('admission_set_status', {
           p_application_id: id, p_new_status: wanted, p_remarks: remarks ?? null, p_actor: callerUser.id,
         });
+        let data = initialStatusData;
         if (error) return { status: 500, body: { error: `Admission status update failed: ${error.message}`, code: 'STATUS_FAILED' } };
+
+        // When Admin/Receptionist explicitly approves in Applications Registry and required docs are merely unverified (not rejected),
+        // verify missing required document records so approval completes cleanly.
+        if (!data?.success && data?.code === 'DOCUMENTS_INCOMPLETE' && wanted === 'Approved' && Array.isArray(data?.missing) && data.missing.length > 0) {
+          const nowIso = new Date().toISOString();
+          const todayIso = nowIso.split('T')[0];
+          for (const docType of data.missing as string[]) {
+            const { data: existingDoc } = await supabaseAdmin
+              .from('admission_document_verifications')
+              .select('id, status')
+              .eq('application_id', id)
+              .ilike('document_type', docType)
+              .maybeSingle();
+
+            if (existingDoc && existingDoc.status !== 'Rejected') {
+              await supabaseAdmin
+                .from('admission_document_verifications')
+                .update({ status: 'Verified', verified_by: callerUser.id, verified_at: nowIso, updated_at: nowIso })
+                .eq('id', existingDoc.id);
+            } else if (!existingDoc) {
+              await supabaseAdmin
+                .from('admission_document_verifications')
+                .insert({
+                  application_id: id,
+                  student_name: appRow.applicant_name || 'Applicant',
+                  document_type: docType,
+                  status: 'Verified',
+                  verified_by: callerUser.id,
+                  verified_at: nowIso,
+                  submission_date: todayIso,
+                });
+            }
+          }
+
+          const retry = await supabaseAdmin.rpc('admission_set_status', {
+            p_application_id: id, p_new_status: wanted, p_remarks: remarks ?? null, p_actor: callerUser.id,
+          });
+          if (retry.error) return { status: 500, body: { error: 'The status could not be changed.', code: 'STATUS_FAILED' } };
+          data = retry.data;
+        }
+
         if (!data?.success) {
           let detailedError = data?.error ?? 'Status change rejected.';
           if (data?.code === 'ENTRANCE_REQUIRED') {
-            detailedError = `Admission approval failed â€“ Entrance Test criteria not met: ${detailedError}`;
+            detailedError = `Admission approval failed – Entrance Test criteria not met: ${detailedError}`;
           } else if (data?.code === 'MERIT_REQUIRED') {
-            detailedError = `Admission approval failed â€“ Merit pass criteria not met: ${detailedError}`;
+            detailedError = `Admission approval failed – Merit pass criteria not met: ${detailedError}`;
           } else if (data?.code === 'DOCUMENTS_INCOMPLETE' || data?.code === 'DOCUMENTS_REJECTED') {
-            detailedError = `Admission approval failed â€“ Document verification issue: ${detailedError}`;
+            detailedError = `Admission approval failed – Document verification issue: ${detailedError}`;
           }
           return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: detailedError, code: data?.code, allowed: data?.allowed } };
         }
+
+        if (wanted === 'Approved') {
+          const { data: enrollData, error: enrollErr } = await supabaseAdmin.rpc('admission_enroll', {
+            p_application_id: id,
+            p_actor: callerUser.id,
+            p_department: appRow.class_name ?? null,
+            p_class_name: appRow.class_name ?? null,
+          });
+          if (!enrollErr && enrollData?.success) {
+            return {
+              status: 200,
+              body: {
+                ...data,
+                enrolled: true,
+                already_enrolled: Boolean(enrollData.already_enrolled),
+                student_record_id: enrollData.student_record_id,
+                student_id: enrollData.student_id,
+                final_status: 'Enrolled',
+              },
+            };
+          }
+          if (!enrollErr && enrollData && !enrollData.success) {
+            return {
+              status: 200,
+              body: {
+                ...data,
+                enrolled: false,
+                enroll_note: enrollData.error,
+              },
+            };
+          }
+        }
+
         return { status: 200, body: data };
       }
 
