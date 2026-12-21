@@ -710,7 +710,7 @@ export default function TimetableManagement() {
         }
 
         const slotRoom = slot.room_lab || slot.room;
-        if (slotRoom && slotRoom.toLowerCase() === roomLab.toLowerCase()) {
+        if (slotRoom && roomLab && slotRoom.toLowerCase() === roomLab.toLowerCase()) {
           return `Classroom Clash: "${roomLab}" is already occupied by ${slot.course_name || slot.class_name} (${slot.subject}) at ${slotRange12h} on ${day}.`;
         }
 
@@ -744,7 +744,7 @@ export default function TimetableManagement() {
       return;
     }
 
-    const finalRoom = (newSlot.customRoom.trim() || newSlot.roomLab).trim();
+    const finalRoom = newSlot.customRoom.trim();
     const finalSubject = newSlot.subject.trim();
     if (!finalSubject) {
       toast({
@@ -1498,47 +1498,26 @@ export default function TimetableManagement() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs font-semibold">Teacher *</Label>
-                    <Select value={newSlot.teacher} onValueChange={(v) => setNewSlot({ ...newSlot, teacher: v })}>
-                      <SelectTrigger className="mt-1 text-xs">
-                        <SelectValue placeholder="Assign teacher" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {teacherDirectory.length === 0 ? (
-                          <SelectItem value="unassigned" disabled className="text-xs text-muted-foreground">
-                            No faculty registered yet in database
+                <div>
+                  <Label className="text-xs font-semibold">Teacher *</Label>
+                  <Select value={newSlot.teacher} onValueChange={(v) => setNewSlot({ ...newSlot, teacher: v })}>
+                    <SelectTrigger className="mt-1 text-xs">
+                      <SelectValue placeholder="Assign teacher" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {teacherDirectory.length === 0 ? (
+                        <SelectItem value="unassigned" disabled className="text-xs text-muted-foreground">
+                          No faculty registered yet in database
+                        </SelectItem>
+                      ) : (
+                        teacherDirectory.map(t => (
+                          <SelectItem key={t.id} value={t.name} className="text-xs">
+                            {formatEmployeeLabel(t.employeeId, t.name)}
                           </SelectItem>
-                        ) : (
-                          teacherDirectory.map(t => (
-                            <SelectItem key={t.id} value={t.name} className="text-xs">
-                              {formatEmployeeLabel(t.employeeId, t.name)}
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label className="text-xs font-semibold">Classroom *</Label>
-                    <Select value={newSlot.roomLab} onValueChange={(v) => setNewSlot({ ...newSlot, roomLab: v })}>
-                      <SelectTrigger className="mt-1 text-xs">
-                        <SelectValue placeholder={classrooms.length === 0 ? 'No classrooms configured' : 'Select classroom'} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {classrooms.length === 0 ? (
-                          <SelectItem value="__no_classrooms__" disabled className="text-xs text-muted-foreground">
-                            No classrooms configured by Admin
-                          </SelectItem>
-                        ) : (
-                          classrooms.map(r => (
-                            <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div>
