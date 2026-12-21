@@ -92,6 +92,9 @@ const ACTION_ROLES: Record<string, string[]> = {
   save_system_config_draft: ADMIN_ONLY_CONFIG, publish_system_config: ADMIN_ONLY_CONFIG,
   rollback_system_config: ADMIN_ONLY_CONFIG, create_system_backup: ADMIN_ONLY_CONFIG,
   restore_system_backup: ADMIN_ONLY_CONFIG, get_system_audit_logs: ADMIN_ONLY_CONFIG,
+  sync_student_semester: DEFAULT_ROLES,
+  list_storage_images: ADMIN_ONLY_CONFIG,
+  replace_storage_image: ADMIN_ONLY_CONFIG,
 };
 
 export type HandlerResult = { status: number; body: any };
@@ -4333,6 +4336,166 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         return { status: 200, body: { success: true, message: 'Backup restored successfully.' } };
       }
 
+
+      case 'sync_student_semester': {
+        const rawUpdates = Array.isArray(body.updates) ? body.updates : [];
+        if (rawUpdates.length === 0) {
+          return { status: 400, body: { error: 'updates array is required.', code: 'VALIDATION_ERROR' } };
+        }
+
+        const synced: string[] = [];
+        for (const item of rawUpdates) {
+          const studentRowId = item.studentId || item.id;
+          const semester = Number(item.semester);
+          const className = String(item.className || '').trim();
+          const department = item.department ? String(item.department).trim() : undefined;
+          const userId = item.userId ? String(item.userId) : undefined;
+          const email = item.email ? String(item.email).trim().toLowerCase() : undefined;
+
+          if (!studentRowId || Number.isNaN(semester) || semester < 1 || !className) {
+            continue;
+          }
+
+          const studentPatch: Record<string, any> = {
+            current_semester: semester,
+            class_name: className,
+            updated_at: new Date().toISOString(),
+          };
+          if (department !== undefined) studentPatch.department = department;
+          if (item.status) studentPatch.status = item.status;
+
+          await supabaseAdmin.from('students').update(studentPatch).eq('id', studentRowId);
+
+          let profileRow: any = null;
+          if (userId) {
+            const { data } = await supabaseAdmin
+              .from('profiles')
+              .select('id, preferences')
+              .eq('id', userId)
+              .maybeSingle();
+            profileRow = data;
+          }
+          if (!profileRow && email) {
+            const { data } = await supabaseAdmin
+              .from('profiles')
+              .select('id, preferences')
+              .ilike('email', email)
+              .maybeSingle();
+            profileRow = data;
+          }
+
+          if (profileRow?.id) {
+            const currentYear = Math.ceil(semester / 2);
+            const nextPrefs = {
+              ...(profileRow.preferences || {}),
+              current_semester: semester,
+              semester,
+              current_year: currentYear,
+              year: currentYear,
+              year_label: `Year ${currentYear}`,
+              class_name: className,
+            };
+            const profilePatch: Record<string, any> = {
+              class_name: className,
+              preferences: nextPrefs,
+              updated_at: new Date().toISOString(),
+            };
+            if (department !== undefined) profilePatch.department = department;
+            if (item.status) profilePatch.status = item.status;
+
+            await supabaseAdmin.from('profiles').update(profilePatch).eq('id', profileRow.id);
+
+            try {
+              const { data: authTarget } = await supabaseAdmin.auth.admin.getUserById(profileRow.id);
+              if (authTarget?.user) {
+                await supabaseAdmin.auth.admin.updateUserById(profileRow.id, {
+                  user_metadata: {
+                    ...(authTarget.user.user_metadata || {}),
+                    class_name: className,
+                    current_semester: semester,
+                    semester,
+                    current_year: currentYear,
+                    year: currentYear,
+                    year_label: `Year ${currentYear}`,
+                    ...(department !== undefined ? { department } : {}),
+                  },
+                });
+              }
+            } catch {
+              // Non-fatal if auth user does not exist for legacy student rows
+            }
+          }
+
+          synced.push(studentRowId);
+        }
+
+        return { status: 200, body: { success: true, syncedCount: synced.length, synced } };
+      }
+
+      case 'list_storage_images': {
+        const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+        const { data: buckets, error: bucketErr } = await supabaseAdmin.storage.listBuckets();
+        if (bucketErr) return { status: 500, body: { error: bucketErr.message, code: 'STORAGE_LIST_FAILED' } };
+
+        const images: Array<{ bucket: string; path: string; size: number; mimeType: string; signedUrl: string }> = [];
+
+        const walk = async (bucketId: string, prefix: string) => {
+          const { data: entries, error: listErr } = await supabaseAdmin.storage.from(bucketId).list(prefix, { limit: 500 });
+          if (listErr || !entries) return;
+          for (const entry of entries) {
+            if (!entry?.name) continue;
+            const fullPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (!entry.id && !entry.metadata) {
+              await walk(bucketId, fullPath);
+              continue;
+            }
+            const ext = entry.name.split('.').pop()?.toLowerCase() || '';
+            const mime = String(entry.metadata?.mimetype || '');
+            if (!IMAGE_EXTS.has(ext) && !mime.startsWith('image/')) continue;
+            if (mime === 'image/svg+xml' || mime === 'image/gif') continue;
+            const size = Number(entry.metadata?.size || 0);
+            const { data: signed } = await supabaseAdmin.storage.from(bucketId).createSignedUrl(fullPath, 300);
+            if (signed?.signedUrl) {
+              images.push({
+                bucket: bucketId,
+                path: fullPath,
+                size,
+                mimeType: mime || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+                signedUrl: signed.signedUrl,
+              });
+            }
+          }
+        };
+
+        for (const b of buckets || []) {
+          if (b?.id) await walk(b.id, '');
+        }
+        return { status: 200, body: { success: true, images } };
+      }
+
+      case 'replace_storage_image': {
+        const { bucket, path, base64, contentType } = body;
+        if (!bucket || !path || !base64) {
+          return { status: 400, body: { error: 'bucket, path, and base64 are required.', code: 'VALIDATION_ERROR' } };
+        }
+        let binaryStr: string;
+        try {
+          binaryStr = atob(String(base64));
+        } catch {
+          return { status: 400, body: { error: 'Invalid base64 image payload.', code: 'VALIDATION_ERROR' } };
+        }
+        const bytes = Uint8Array.from(binaryStr, (c) => c.charCodeAt(0));
+        if (bytes.length === 0) {
+          return { status: 400, body: { error: 'Empty image payload.', code: 'VALIDATION_ERROR' } };
+        }
+        const { error: upErr } = await supabaseAdmin.storage.from(String(bucket)).upload(String(path), bytes, {
+          upsert: true,
+          contentType: String(contentType || 'image/jpeg'),
+          cacheControl: '3600',
+        });
+        if (upErr) return { status: 500, body: { error: upErr.message, code: 'STORAGE_REPLACE_FAILED' } };
+        return { status: 200, body: { success: true, bucket, path, newSize: bytes.length } };
+      }
 
       case 'hod_get_dashboard_overview':
       case 'hod_get_teachers':
