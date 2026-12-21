@@ -1,7 +1,19 @@
 import { supabase } from '@/lib/supabase';
 import { handleSupabaseError } from './api/errors';
 import { matchesStudentClass } from '@/config/academicClassRegistry';
+import { invalidateRequestCache } from '@/lib/requestCache';
 import type { Department, Section, Profile } from '@/types/database';
+
+function notifyDepartmentChange(action: 'create' | 'update' | 'delete', data?: any): void {
+  invalidateRequestCache('db:departments');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('college_data_updated', {
+        detail: { entity: 'departments', action, data, timestamp: Date.now() },
+      })
+    );
+  }
+}
 
 export interface DepartmentWithSections {
   id: string;
@@ -243,6 +255,8 @@ export const departmentService = {
         }
       }
 
+      notifyDepartmentChange('create', created);
+
       return {
         id: created.id,
         name: created.name,
@@ -294,6 +308,7 @@ export const departmentService = {
         .single();
 
       if (error || !data) throw error || new Error('Failed to update department');
+      notifyDepartmentChange('update', data);
       return data;
     } catch (error) {
       throw handleSupabaseError(error, 'Failed to update department');
@@ -311,6 +326,7 @@ export const departmentService = {
         .eq('id', id);
 
       if (error) throw error;
+      notifyDepartmentChange('delete', { id });
     } catch (error) {
       throw handleSupabaseError(error, 'Failed to delete department');
     }

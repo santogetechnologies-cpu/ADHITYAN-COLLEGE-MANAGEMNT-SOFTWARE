@@ -35,9 +35,16 @@ import { validateServiceRecordInput } from '@/lib/payrollValidation';
 import { StaffLeaveManager } from '../hr/StaffLeaveManager';
 import { toast } from 'sonner';
 import { InstitutionName } from '@/lib/institution';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
+
+const NON_ACADEMIC_STAFF_DEPARTMENTS = [
+  'Human Resources & Admin',
+  'Campus Finance & Accounts',
+];
 
 export default function HRManagerDashboard() {
   const { user, logout } = useAuth();
+  const { collegeCourses } = useCollegeCourses();
   const [activeTab, setActiveTab] = useState<'directory' | 'payroll' | 'leaves' | 'attendance'>('payroll');
   const [staffRecords, setStaffRecords] = useState<StaffServiceRecord[]>([]);
   const [bankVerifications, setBankVerifications] = useState<Record<string, StaffBankVerification>>({});
@@ -120,6 +127,27 @@ export default function HRManagerDashboard() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const departmentOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    const addDept = (raw?: string | null) => {
+      const name = String(raw || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!seen.has(key)) seen.set(key, name);
+    };
+    collegeCourses.forEach((c) => addDept(c.name));
+    NON_ACADEMIC_STAFF_DEPARTMENTS.forEach(addDept);
+    staffRecords.forEach((r) => addDept(r.department));
+    addDept(newStaff.department);
+    return Array.from(seen.values());
+  }, [collegeCourses, staffRecords, newStaff.department]);
+
+  useEffect(() => {
+    if (addStaffOpen && !newStaff.department && departmentOptions.length > 0) {
+      setNewStaff((prev) => ({ ...prev, department: departmentOptions[0] }));
+    }
+  }, [addStaffOpen, newStaff.department, departmentOptions]);
 
   const teachingCount = availableStaffProfiles.filter(p => p.role === 'teacher' || p.role === 'hod').length;
   const nonTeachingCount = availableStaffProfiles.filter(p => !['teacher', 'hod'].includes(p.role)).length;
@@ -515,7 +543,7 @@ export default function HRManagerDashboard() {
                   className="h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
                 >
                   <option value="All">All Departments</option>
-                  {Array.from(new Set(staffRecords.map((r) => r.department).filter(Boolean))).map((dept) => (
+                  {departmentOptions.map((dept) => (
                     <option key={dept} value={dept}>{dept}</option>
                   ))}
                 </select>
@@ -774,15 +802,14 @@ export default function HRManagerDashboard() {
                   value={newStaff.department}
                   onChange={(e) => setNewStaff({ ...newStaff, department: e.target.value })}
                   className="w-full h-8 px-2 text-xs border border-slate-200 rounded-lg bg-white"
+                  required
                 >
-                  <option value="Medical Laboratory Technology">Medical Laboratory Technology</option>
-                  <option value="Dialysis Technology">Dialysis Technology</option>
-                  <option value="Radiology & Imaging Technology">Radiology & Imaging Technology</option>
-                  <option value="Operation Theatre & Anaesthesia">Operation Theatre & Anaesthesia</option>
-                  <option value="Cardiac Care Technology">Cardiac Care Technology</option>
-                  <option value="Physician Assistant">Physician Assistant</option>
-                  <option value="Human Resources & Admin">Human Resources & Admin</option>
-                  <option value="Campus Finance & Accounts">Campus Finance & Accounts</option>
+                  {!newStaff.department && (
+                    <option value="" disabled>Select department</option>
+                  )}
+                  {departmentOptions.map((dept) => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
                 </select>
               </div>
 
