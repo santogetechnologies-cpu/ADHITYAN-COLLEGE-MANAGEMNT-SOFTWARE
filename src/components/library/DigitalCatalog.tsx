@@ -30,7 +30,7 @@ export const DigitalCatalog = () => {
   const [newCategory, setNewCategory] = useState('Textbook');
   const [newType, setNewType] = useState('Physical');
   const [newIsbn, setNewIsbn] = useState('');
-  const [newCopies, setNewCopies] = useState('25');
+  const [newCopies, setNewCopies] = useState('');
   const [newDescription, setNewDescription] = useState('');
 
   const [researchPapers, setResearchPapers] = useState<any[]>([]);
@@ -364,7 +364,8 @@ export const DigitalCatalog = () => {
                   <Input 
                     id="copies" 
                     type="number" 
-                    placeholder="25" 
+                    min={1}
+                    placeholder="0" 
                     value={newCopies}
                     onChange={(e) => setNewCopies(e.target.value)}
                   />
