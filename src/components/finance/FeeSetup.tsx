@@ -106,7 +106,7 @@ export const FeeSetup = () => {
         </TabsList>
         <TabsContent value="bill" className="mt-4"><BillFees plans={plans} heads={heads} departments={departments} classes={classes} quotas={quotas} onDone={load} /></TabsContent>
         <TabsContent value="plans" className="mt-4"><Plans plans={plans} items={items} heads={heads} headById={headById} departments={departments} classes={classes} quotas={quotas} onChange={load} /></TabsContent>
-        <TabsContent value="heads" className="mt-4"><Heads heads={heads} onChange={load} /></TabsContent>
+        <TabsContent value="heads" className="mt-4"><Heads heads={heads} onChange={load} onOptimisticToggle={(id, active) => setHeads((prev) => prev.map((x) => x.id === id ? { ...x, active } : x))} /></TabsContent>
         <TabsContent value="payments" className="mt-4"><PaymentSettings /></TabsContent>
         <TabsContent value="history" className="mt-4"><History runs={runs} planById={planById} headById={headById} onChange={load} /></TabsContent>
       </Tabs>
@@ -115,11 +115,12 @@ export const FeeSetup = () => {
 };
 
 /* ------------------------------------------------------------------ Fee types */
-function Heads({ heads, onChange }: { heads: Head[]; onChange: () => Promise<void> }) {
+function Heads({ heads, onChange, onOptimisticToggle }: { heads: Head[]; onChange: () => Promise<void>; onOptimisticToggle: (id: string, active: boolean) => void }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ code: '', name: '', category: 'other', refundable: false });
   const [busy, setBusy] = useState(false);
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
 
   const create = async () => {
     const code = f.code.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
@@ -141,9 +142,27 @@ function Heads({ heads, onChange }: { heads: Head[]; onChange: () => Promise<voi
   };
 
   const toggle = async (h: Head) => {
-    const { error } = await sb.from('fee_heads').update({ active: !h.active, updated_at: new Date().toISOString() }).eq('id', h.id);
-    if (error) toast({ title: 'Could not update', description: error.message, variant: 'destructive' });
-    await onChange();
+    if (togglingIds.has(h.id)) return;
+    const nextActive = !h.active;
+    onOptimisticToggle(h.id, nextActive);
+    setTogglingIds((prev) => {
+      const next = new Set(prev);
+      next.add(h.id);
+      return next;
+    });
+    try {
+      const { error } = await sb.from('fee_heads').update({ active: nextActive, updated_at: new Date().toISOString() }).eq('id', h.id);
+      if (error) {
+        onOptimisticToggle(h.id, h.active);
+        toast({ title: 'Could not update', description: error.message, variant: 'destructive' });
+      }
+    } finally {
+      setTogglingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(h.id);
+        return next;
+      });
+    }
   };
 
   return (
@@ -165,7 +184,7 @@ function Heads({ heads, onChange }: { heads: Head[]; onChange: () => Promise<voi
                 <TableCell className="font-mono text-xs">{h.code}</TableCell>
                 <TableCell className="text-sm capitalize">{h.category}</TableCell>
                 <TableCell className="text-sm">{h.refundable ? 'Yes' : 'No'}</TableCell>
-                <TableCell className="text-right"><Switch checked={h.active} onCheckedChange={() => toggle(h)} aria-label={`Toggle ${h.name}`} /></TableCell>
+                <TableCell className="text-right"><Switch checked={h.active} disabled={togglingIds.has(h.id)} onCheckedChange={() => void toggle(h)} aria-label={`Toggle ${h.name}`} /></TableCell>
               </TableRow>
             ))}
           </TableBody>

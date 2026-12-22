@@ -191,6 +191,20 @@ export default function ReceptionistDashboard() {
     loadStaffUsers();
   }, [loadReceptionData, loadStaffUsers]);
 
+  useEffect(() => {
+    if (visitorDialogOpen) {
+      setNewVisitor({
+        name: '',
+        purpose: '',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        status: 'checked_in',
+        contact: '',
+        host_person: '',
+        badge_number: '',
+      });
+    }
+  }, [visitorDialogOpen]);
+
   // Real-time synchronization
   useRealtimeSubscription({ table: 'reception_visitors', onChange: loadReceptionData, onReconnect: loadReceptionData });
   useRealtimeSubscription({ table: 'reception_appointments', onChange: loadReceptionData, onReconnect: loadReceptionData });
