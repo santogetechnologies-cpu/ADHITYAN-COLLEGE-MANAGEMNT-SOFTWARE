@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { Session, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { queryClient } from '@/lib/queryClient';
-import { beginAuthInit, finishAuthInit, getFreshAccessToken } from '@/lib/sessionToken';
+import { beginAuthInit, finishAuthInit, getFreshAccessToken, resetSessionExpiredFlag } from '@/lib/sessionToken';
 
 export type UserRole =
   | 'admin'
@@ -229,8 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (initialSession?.user && isMounted) {
           const expiresAtMs = (initialSession.expires_at ?? 0) * 1000;
           if (expiresAtMs > 0 && expiresAtMs <= Date.now() + 30_000) {
-            finishAuthInit();
-            const refreshedToken = await getFreshAccessToken();
+            const refreshedToken = await getFreshAccessToken({ skipAuthWait: true });
             const { data: { session: latestSession } } = await supabase.auth.getSession();
             if (latestSession?.user && isMounted) {
               setSession(latestSession);
@@ -284,6 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
+        resetSessionExpiredFlag();
         setSession(currentSession);
         if (currentSession?.user) {
           // Avoid duplicate profile fetch when INITIAL_SESSION fires alongside initAuth()

@@ -18,8 +18,12 @@ export function consumeSessionExpiredNotice(): string | null {
   return null;
 }
 
+let sessionExpiredDispatched = false;
+
 function notifySessionExpired(): void {
   if (typeof window === 'undefined') return;
+  if (sessionExpiredDispatched) return;
+  sessionExpiredDispatched = true;
   try {
     window.sessionStorage?.setItem(SESSION_EXPIRED_STORAGE_KEY, SESSION_EXPIRED_MESSAGE);
   } catch {
@@ -30,9 +34,15 @@ function notifySessionExpired(): void {
   );
 }
 
+export function resetSessionExpiredFlag(): void {
+  sessionExpiredDispatched = false;
+}
+
 let inFlightRefresh: Promise<string | null> | null = null;
 let lastRefreshFailedAt = 0;
+let lastForcedFailedAt = 0;
 const FAILURE_COOLDOWN_MS = 10_000;
+const FORCE_REFRESH_COOLDOWN_MS = 3_000;
 
 let authInitPromise: Promise<void> | null = null;
 let resolveAuthInit: (() => void) | null = null;
@@ -62,6 +72,11 @@ export async function waitForAuthReady(timeoutMs = 4_000): Promise<void> {
     authInitPromise,
     new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
   ]);
+}
+
+function isConcurrentRotationError(error: any): boolean {
+  const msg = String(error?.message || error?.error_description || '').toLowerCase();
+  return msg.includes('already used');
 }
 
 function isTerminalRefreshError(error: any): boolean {
@@ -94,10 +109,26 @@ function isTerminalRefreshError(error: any): boolean {
   );
 }
 
+async function readRotatedToken(previousToken?: string | null): Promise<string | null> {
+  const { data: { session: latest } } = await supabase.auth.getSession();
+  const latestExpMs = resolveExpiresAtMs(latest?.access_token || '', latest?.expires_at);
+  const isRotatedToken =
+    Boolean(latest?.access_token) &&
+    (!previousToken || latest!.access_token !== previousToken);
+  if (
+    isRotatedToken &&
+    latest?.access_token &&
+    (latestExpMs <= 0 || latestExpMs > Date.now() + 5_000)
+  ) {
+    return latest.access_token;
+  }
+  return null;
+}
+
 /**
  * Forces a single-flight Supabase session refresh, deduplicating concurrent refresh calls.
- * Re-reads storage if another tab already rotated the refresh token, and only clears
- * local auth state when the session is genuinely expired and unrecoverable.
+ * Re-reads storage if another tab or auto-refresh timer already rotated the refresh token,
+ * and only clears local auth state when the session is genuinely expired and unrecoverable.
  */
 async function refreshAccessTokenSingleFlight(
   fallbackToken?: string | null,
@@ -108,6 +139,9 @@ async function refreshAccessTokenSingleFlight(
   if (!bypassCooldown && Date.now() - lastRefreshFailedAt < FAILURE_COOLDOWN_MS) {
     return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
   }
+  if (bypassCooldown && Date.now() - lastForcedFailedAt < FORCE_REFRESH_COOLDOWN_MS) {
+    return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
+  }
 
   if (!inFlightRefresh) {
     inFlightRefresh = (async () => {
@@ -115,26 +149,31 @@ async function refreshAccessTokenSingleFlight(
         const { data, error } = await supabase.auth.refreshSession();
         if (!error && data.session?.access_token) {
           lastRefreshFailedAt = 0;
+          lastForcedFailedAt = 0;
+          sessionExpiredDispatched = false;
           return data.session.access_token;
         }
 
         // Another tab or auto-refresh listener may have already rotated the refresh token.
-        // Only trust storage if it actually contains a DIFFERENT token than the one that failed/expired.
-        const { data: { session: latest } } = await supabase.auth.getSession();
-        const latestExpMs = resolveExpiresAtMs(latest?.access_token || '', latest?.expires_at);
-        const isRotatedToken =
-          Boolean(latest?.access_token) &&
-          (!previousToken || latest!.access_token !== previousToken);
-        if (
-          isRotatedToken &&
-          latest?.access_token &&
-          (latestExpMs <= 0 || latestExpMs > Date.now() + 5_000)
-        ) {
-          lastRefreshFailedAt = 0;
-          return latest.access_token;
+        // For "already used" races, briefly wait and re-check storage before giving up.
+        const attempts = isConcurrentRotationError(error) ? 3 : 1;
+        for (let i = 0; i < attempts; i++) {
+          if (i > 0) {
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          const recovered = await readRotatedToken(previousToken);
+          if (recovered) {
+            lastRefreshFailedAt = 0;
+            lastForcedFailedAt = 0;
+            sessionExpiredDispatched = false;
+            return recovered;
+          }
         }
 
         lastRefreshFailedAt = Date.now();
+        if (bypassCooldown) {
+          lastForcedFailedAt = Date.now();
+        }
         if (fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000) {
           return fallbackToken;
         }
@@ -147,6 +186,9 @@ async function refreshAccessTokenSingleFlight(
         return null;
       } catch {
         lastRefreshFailedAt = Date.now();
+        if (bypassCooldown) {
+          lastForcedFailedAt = Date.now();
+        }
         return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
       } finally {
         inFlightRefresh = null;
@@ -182,11 +224,14 @@ function resolveExpiresAtMs(accessToken: string, sessionExpiresAt?: number | nul
  * refresh lock. Waits for initial AuthContext restoration on page refresh and
  * prevents simultaneous token?grant_type=refresh_token storms.
  */
-export async function getFreshAccessToken(): Promise<string | null> {
-  await waitForAuthReady();
+export async function getFreshAccessToken(options?: { skipAuthWait?: boolean }): Promise<string | null> {
+  if (!options?.skipAuthWait) {
+    await waitForAuthReady();
+  }
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return null;
 
+  sessionExpiredDispatched = false;
   const expiresAtMs = resolveExpiresAtMs(session.access_token, session.expires_at);
   if (expiresAtMs > Date.now() + 30_000) {
     return session.access_token;
@@ -196,12 +241,15 @@ export async function getFreshAccessToken(): Promise<string | null> {
 }
 
 /** Forces a session refresh (for example after an unexpected 401 response). */
-export async function forceRefreshAccessToken(): Promise<string | null> {
-  await waitForAuthReady();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) {
-    return refreshAccessTokenSingleFlight(null, 0, true, null);
+export async function forceRefreshAccessToken(options?: { skipAuthWait?: boolean }): Promise<string | null> {
+  if (!options?.skipAuthWait) {
+    await waitForAuthReady();
   }
-  const expiresAtMs = resolveExpiresAtMs(session.access_token, session.expires_at);
-  return refreshAccessTokenSingleFlight(null, expiresAtMs, true, session.access_token);
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token && !session?.refresh_token) {
+    // No active session exists — do not call refreshSession() or dispatch a false "Session Expired" event.
+    return null;
+  }
+  const expiresAtMs = resolveExpiresAtMs(session.access_token || '', session.expires_at);
+  return refreshAccessTokenSingleFlight(null, expiresAtMs, true, session.access_token || null);
 }
