@@ -11,6 +11,9 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     disconnect() {}
   } as any;
 }
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = vi.fn();
+}
 
 const { mockToast, mockDismiss, mockSupabaseFrom } = vi.hoisted(() => ({
   mockToast: vi.fn(),
