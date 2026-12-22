@@ -71,14 +71,14 @@ export function ComprehensiveStudentSearchDialog({
     try {
       const qLower = clean.toLowerCase();
 
-      // Fetch authorized student/admission/profile sources in parallel
+      // Fetch authorized student/admission/profile sources using ONLY confirmed schema columns
       const [studentsRes, admissionsRes, profilesRes] = await Promise.all([
         supabase
           .from('students')
-          .select('id, user_id, student_id, name, email, phone, department, class_name, current_semester, parent_name, parent_phone, status'),
+          .select('id, user_id, student_id, roll_number, name, email, phone, department, class_name, current_semester, status'),
         supabase
           .from('admission_applications')
-          .select('id, application_number, applicant_name, email, phone, class_name, status, parent_name, parent_phone, student_record_id, planned_student_id'),
+          .select('id, application_number, applicant_name, email, phone, class_name, status, parent_name, parent_phone, student_record_id, extra'),
         supabase
           .from('profiles')
           .select('*')
@@ -91,11 +91,18 @@ export function ComprehensiveStudentSearchDialog({
 
       if (hadStudentsErr && hadAdmissionsErr && hadProfilesErr) {
         throw new Error(
-          admissionsRes.error?.message ||
-            studentsRes.error?.message ||
+          studentsRes.error?.message ||
+            admissionsRes.error?.message ||
             profilesRes.error?.message ||
             'Unable to query student records.'
         );
+      }
+
+      if (hadStudentsErr) {
+        console.warn('Student search students query warning:', studentsRes.error?.message);
+      }
+      if (hadAdmissionsErr) {
+        console.warn('Student search admissions query warning:', admissionsRes.error?.message);
       }
 
       const studentRows = !studentsRes.error && Array.isArray(studentsRes.data) ? studentsRes.data : [];
@@ -149,34 +156,37 @@ export function ComprehensiveStudentSearchDialog({
         const linkedAdm = admissionByStudentRecordId.get(s.id);
         const linkedProf = s.user_id ? profileById.get(s.user_id) : undefined;
         const admNo = linkedAdm?.application_number || '';
+        const parentName = linkedAdm?.parent_name || '';
+        const parentPhone = linkedAdm?.parent_phone || '';
         if (
           matchesQuery(
             s.name,
             s.student_id,
+            s.roll_number,
             s.email,
             s.phone,
-            s.parent_name,
-            s.parent_phone,
+            parentName,
+            parentPhone,
             admNo,
             linkedProf?.roll_number,
             linkedProf?.login_id
           )
         ) {
           const dedupKey = s.user_id || s.student_id || s.id;
-          const guardians = s.parent_name || s.parent_phone
+          const guardians = parentName || parentPhone
             ? [{
                 parent_id: `student-guardian-${s.id}`,
                 parent_login_id: undefined,
-                name: s.parent_name || 'Parent / Guardian',
+                name: parentName || 'Parent / Guardian',
                 relationship: 'Guardian',
-                phone: s.parent_phone || undefined,
+                phone: parentPhone || undefined,
                 verified: Boolean(s.user_id),
               }]
             : [];
           upsertResult(dedupKey, {
             id: s.user_id || s.id,
             name: s.name || 'Student',
-            student_id: s.student_id || linkedProf?.student_id || 'STU-PENDING',
+            student_id: s.student_id || s.roll_number || linkedProf?.student_id || 'STU-PENDING',
             admission_number: admNo || undefined,
             email: s.email || '',
             phone: s.phone || undefined,
@@ -191,16 +201,19 @@ export function ComprehensiveStudentSearchDialog({
       // 2. Search admission_applications table (includes Submitted, Under Review, Approved, Enrolled)
       for (const a of admissionRows) {
         const linkedStudent = a.student_record_id ? studentByRecordId.get(a.student_record_id) : undefined;
+        const plannedStudentId =
+          a.extra && typeof a.extra === 'object' ? String((a.extra as any).planned_student_id || '') : '';
         if (
           matchesQuery(
             a.applicant_name,
             a.application_number,
-            a.planned_student_id,
+            plannedStudentId,
             a.email,
             a.phone,
             a.parent_name,
             a.parent_phone,
-            linkedStudent?.student_id
+            linkedStudent?.student_id,
+            linkedStudent?.roll_number
           )
         ) {
           const dedupKey =
@@ -222,7 +235,7 @@ export function ComprehensiveStudentSearchDialog({
           upsertResult(dedupKey, {
             id: linkedStudent?.user_id || a.student_record_id || a.id,
             name: a.applicant_name || linkedStudent?.name || 'Student',
-            student_id: linkedStudent?.student_id || a.planned_student_id || a.application_number || 'STU-PENDING',
+            student_id: linkedStudent?.student_id || plannedStudentId || a.application_number || 'STU-PENDING',
             admission_number: a.application_number || undefined,
             email: a.email || linkedStudent?.email || '',
             phone: a.phone || linkedStudent?.phone || undefined,
@@ -322,6 +335,9 @@ export function ComprehensiveStudentSearchDialog({
       }
 
       setResults(Array.from(matchedByKey.values()));
+      if (hadStudentsErr && matchedByKey.size === 0) {
+        setSearchError(`Unable to query enrolled students: ${studentsRes.error?.message}`);
+      }
     } catch (err: any) {
       console.error('Student search failed:', err);
       setResults([]);
