@@ -42,7 +42,6 @@ export function DepartmentsModule({
   const [editingDept, setEditingDept] = useState<Department | null>(null);
   const [deptName, setDeptName] = useState('');
   const [deptDuration, setDeptDuration] = useState(3);
-  const [deptSections, setDeptSections] = useState(1);
   const [saving, setSaving] = useState(false);
 
   const filteredDepartments = useMemo(() => {
@@ -61,7 +60,6 @@ export function DepartmentsModule({
     setEditingDept(null);
     setDeptName('');
     setDeptDuration(3);
-    setDeptSections(1);
     setFormOpen(true);
   };
 
@@ -69,7 +67,6 @@ export function DepartmentsModule({
     setEditingDept(dept);
     setDeptName(dept.name);
     setDeptDuration(dept.duration || 3);
-    setDeptSections(dept.sections?.length || 1);
     setFormOpen(true);
   };
 
@@ -83,7 +80,7 @@ export function DepartmentsModule({
         if (!ok) throw new Error('Could not update department.');
         toast({ title: 'Department Updated', description: `${deptName.trim()} saved.` });
       } else {
-        const created = await db.createDepartment(deptName.trim(), Number(deptDuration) || 3, Number(deptSections) || 1);
+        const created = await db.createDepartment(deptName.trim(), Number(deptDuration) || 3, 1);
         if (!created) throw new Error('Could not create department.');
         toast({ title: 'Department Created', description: `${created.name} added to Supabase.` });
       }
@@ -264,17 +261,9 @@ export function DepartmentsModule({
               <Label>Department / Program Name *</Label>
               <Input value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="e.g. B.Voc Medical Lab Technology" required />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label>Duration (Years)</Label>
-                <Input type="number" min={1} max={6} value={deptDuration} onChange={(e) => setDeptDuration(Number(e.target.value))} required />
-              </div>
-              {!editingDept && (
-                <div className="space-y-1">
-                  <Label>Sections</Label>
-                  <Input type="number" min={1} max={10} value={deptSections} onChange={(e) => setDeptSections(Number(e.target.value))} required />
-                </div>
-              )}
+            <div className="space-y-1">
+              <Label>Duration (Years)</Label>
+              <Input type="number" min={1} max={6} value={deptDuration} onChange={(e) => setDeptDuration(Number(e.target.value))} required />
             </div>
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
