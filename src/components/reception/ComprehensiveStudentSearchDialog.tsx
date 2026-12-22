@@ -20,6 +20,7 @@ import {
   UserCheck 
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { parentLinkingService } from '@/services/parentLinkingService';
 
 interface StudentSearchResult {
   id: string;
@@ -63,142 +64,163 @@ export function ComprehensiveStudentSearchDialog({
     setSearched(true);
     try {
       const qLower = clean.toLowerCase();
-      const matchedStudentIds = new Set<string>();
-      const studentMap = new Map<string, any>();
+      const [studentsRes, appsRes, parentLinksRes, parentAccountsRes] = await Promise.all([
+        supabase.from('students').select('*'),
+        supabase.from('admission_applications').select('*'),
+        parentLinkingService.listParentLinks().catch(() => []),
+        parentLinkingService.listParentAccounts().catch(() => []),
+      ]);
 
-      // 1. Direct Student Profile Search (Student ID, Roll Number, Name, Phone, Email)
-      const { data: stdProfiles, error: stdErr } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('role', 'student');
+      const parentAccountById = new Map<string, any>();
+      for (const pa of parentAccountsRes || []) {
+        parentAccountById.set(pa.id, pa);
+      }
 
-      if (!stdErr && stdProfiles) {
-        for (const p of stdProfiles) {
-          const sId = (p.student_id || p.roll_number || p.login_id || '').toLowerCase();
-          const pName = (p.name || `${p.first_name || ''} ${p.last_name || ''}`).toLowerCase();
-          const pPhone = (p.phone || '').toLowerCase();
-          const pEmail = (p.email || '').toLowerCase();
+      const linksByStudentId = new Map<string, any[]>();
+      for (const link of parentLinksRes || []) {
+        const list = linksByStudentId.get(link.student_id) || [];
+        list.push(link);
+        linksByStudentId.set(link.student_id, list);
+      }
+
+      const matchedParentIds = new Set<string>();
+      for (const pa of parentAccountsRes || []) {
+        const parLoginId = String(pa.login_id || '').toLowerCase();
+        const parName = String(pa.name || '').toLowerCase();
+        const parPhone = String(pa.phone || '').toLowerCase();
+        const parEmail = String(pa.email || '').toLowerCase();
+        if (
+          parLoginId.includes(qLower) ||
+          parName.includes(qLower) ||
+          parPhone.includes(qLower) ||
+          parEmail.includes(qLower)
+        ) {
+          matchedParentIds.add(pa.id);
+        }
+      }
+
+      const studentIdsMatchedByParent = new Set<string>();
+      for (const link of parentLinksRes || []) {
+        if (matchedParentIds.has(link.parent_id)) {
+          studentIdsMatchedByParent.add(link.student_id);
+        }
+      }
+
+      const byKey = new Map<string, StudentSearchResult>();
+
+      // 1. Enrolled / Active Students from public.students (readable by Receptionist)
+      if (!studentsRes.error && Array.isArray(studentsRes.data)) {
+        for (const st of studentsRes.data as any[]) {
+          const sId = String(st.student_id || st.roll_number || '').toLowerCase();
+          const sName = String(st.name || '').toLowerCase();
+          const sPhone = String(st.phone || '').toLowerCase();
+          const sEmail = String(st.email || '').toLowerCase();
+          const pName = String(st.parent_name || '').toLowerCase();
+          const pPhone = String(st.parent_phone || '').toLowerCase();
+          const linkedByParent = Boolean(st.user_id && studentIdsMatchedByParent.has(st.user_id));
 
           if (
+            linkedByParent ||
             sId.includes(qLower) ||
+            sName.includes(qLower) ||
+            sPhone.includes(qLower) ||
+            sEmail.includes(qLower) ||
+            pName.includes(qLower) ||
+            pPhone.includes(qLower)
+          ) {
+            const linkList = st.user_id ? linksByStudentId.get(st.user_id) || [] : [];
+            const guardians = linkList.map((l) => {
+              const pa = parentAccountById.get(l.parent_id);
+              return {
+                parent_id: l.parent_id,
+                parent_login_id: pa?.login_id || l.parent?.login_id || 'PAR-UNASSIGNED',
+                name: pa?.name || l.parent?.name || st.parent_name || 'Registered Guardian',
+                relationship: l.relationship || 'Guardian',
+                phone: pa?.phone || l.parent?.phone || st.parent_phone,
+                email: pa?.email || l.parent?.email,
+                verified: l.verified ?? true,
+              };
+            });
+            if (guardians.length === 0 && (st.parent_name || st.parent_phone)) {
+              guardians.push({
+                parent_id: `stu-guardian-${st.id}`,
+                parent_login_id: 'GUARDIAN',
+                name: st.parent_name || 'Parent / Guardian',
+                relationship: 'Guardian',
+                phone: st.parent_phone,
+                email: undefined,
+                verified: false,
+              });
+            }
+
+            const dedupeKey = String(st.student_id || st.user_id || st.id).trim().toLowerCase();
+            byKey.set(dedupeKey, {
+              id: st.user_id || st.id,
+              name: st.name || 'Student',
+              student_id: st.student_id || st.roll_number || 'STU-PENDING',
+              email: st.email || '',
+              phone: st.phone || undefined,
+              department: st.department || undefined,
+              class_name: st.class_name || undefined,
+              status: st.status || 'active',
+              guardians,
+            });
+          }
+        }
+      }
+
+      // 2. Applicants & Pending/Approved Admissions from public.admission_applications
+      if (!appsRes.error && Array.isArray(appsRes.data)) {
+        for (const app of appsRes.data as any[]) {
+          const appNo = String(app.application_number || '').toLowerCase();
+          const aName = String(app.applicant_name || '').toLowerCase();
+          const aPhone = String(app.phone || '').toLowerCase();
+          const aEmail = String(app.email || '').toLowerCase();
+          const pName = String(app.parent_name || '').toLowerCase();
+          const pPhone = String(app.parent_phone || '').toLowerCase();
+          const pEmail = String(app.parent_email || '').toLowerCase();
+
+          if (
+            appNo.includes(qLower) ||
+            aName.includes(qLower) ||
+            aPhone.includes(qLower) ||
+            aEmail.includes(qLower) ||
             pName.includes(qLower) ||
             pPhone.includes(qLower) ||
             pEmail.includes(qLower)
           ) {
-            matchedStudentIds.add(p.id);
-            studentMap.set(p.id, p);
-          }
-        }
-      }
+            const dedupeKey = String(app.application_number || app.student_record_id || app.id).trim().toLowerCase();
+            if (byKey.has(dedupeKey)) continue;
 
-      // 2. Parent ID & Parent Phone Search (Resolve linked students via parent_student_links)
-      const { data: parentProfiles, error: pErr } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('role', 'parent');
-
-      if (!pErr && parentProfiles) {
-        const matchedParentIds = parentProfiles
-          .filter(p => {
-            const parLoginId = (p.login_id || '').toLowerCase();
-            const parName = (p.name || '').toLowerCase();
-            const parPhone = (p.phone || '').toLowerCase();
-            const parEmail = (p.email || '').toLowerCase();
-
-            return (
-              parLoginId.includes(qLower) ||
-              parName.includes(qLower) ||
-              parPhone.includes(qLower) ||
-              parEmail.includes(qLower)
-            );
-          })
-          .map(p => p.id);
-
-        if (matchedParentIds.length > 0) {
-          const { data: links } = await supabase
-            .from('parent_student_links')
-            .select('student_id')
-            .in('parent_id', matchedParentIds);
-
-          if (links) {
-            for (const l of links) {
-              matchedStudentIds.add(l.student_id);
+            const guardians = [];
+            if (app.parent_name || app.parent_phone || app.parent_email) {
+              guardians.push({
+                parent_id: `app-guardian-${app.id}`,
+                parent_login_id: app.parent_relationship || 'Guardian',
+                name: app.parent_name || 'Parent / Guardian',
+                relationship: app.parent_relationship || 'Guardian',
+                phone: app.parent_phone || undefined,
+                email: app.parent_email || undefined,
+                verified: false,
+              });
             }
+
+            byKey.set(dedupeKey, {
+              id: app.id,
+              name: app.applicant_name || 'Applicant',
+              student_id: app.application_number || 'APP-PENDING',
+              email: app.email || '',
+              phone: app.phone || undefined,
+              department: app.class_name || undefined,
+              class_name: app.class_name || undefined,
+              status: app.status || 'Submitted',
+              guardians,
+            });
           }
         }
       }
 
-      // 3. For all matched student IDs, fetch full profile and all linked guardians
-      const studentIdList = Array.from(matchedStudentIds);
-      if (studentIdList.length === 0) {
-        setResults([]);
-        return;
-      }
-
-      // Ensure we have profiles for all matched IDs
-      for (const sId of studentIdList) {
-        if (!studentMap.has(sId)) {
-          const { data: p } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', sId)
-            .maybeSingle();
-          if (p) studentMap.set(sId, p);
-        }
-      }
-
-      // Fetch all guardian links for matched students
-      const { data: allLinks } = await supabase
-        .from('parent_student_links')
-        .select('parent_id, student_id, relationship, verified')
-        .in('student_id', studentIdList);
-
-      const parentIds = (allLinks || []).map(l => l.parent_id);
-      const parentProfileMap = new Map<string, any>();
-      if (parentIds.length > 0) {
-        const { data: pData } = await supabase
-          .from('profiles')
-          .select('id, name, login_id, phone, email')
-          .in('id', parentIds);
-        if (pData) {
-          pData.forEach(p => parentProfileMap.set(p.id, p));
-        }
-      }
-
-      // Assemble rich results
-      const finalResults: StudentSearchResult[] = [];
-      for (const sId of studentIdList) {
-        const p = studentMap.get(sId);
-        if (!p) continue;
-
-        const studentLinks = (allLinks || []).filter(l => l.student_id === sId);
-        const guardians = studentLinks.map(l => {
-          const parentProfile = parentProfileMap.get(l.parent_id);
-          return {
-            parent_id: l.parent_id,
-            parent_login_id: parentProfile?.login_id || 'PAR-UNASSIGNED',
-            name: parentProfile?.name || 'Registered Guardian',
-            relationship: l.relationship || 'Guardian',
-            phone: parentProfile?.phone,
-            email: parentProfile?.email,
-            verified: l.verified ?? true
-          };
-        });
-
-        finalResults.push({
-          id: p.id,
-          name: p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || 'Student',
-          student_id: p.student_id || p.roll_number || p.login_id || 'STU-PENDING',
-          email: p.email,
-          phone: p.phone,
-          department: p.department,
-          class_name: p.class_name,
-          status: p.status || 'active',
-          guardians
-        });
-      }
-
-      setResults(finalResults);
+      setResults(Array.from(byKey.values()));
     } catch (err) {
       console.error('Student search failed:', err);
     } finally {
