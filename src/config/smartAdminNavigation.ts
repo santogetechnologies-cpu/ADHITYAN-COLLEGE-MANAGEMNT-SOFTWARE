@@ -84,16 +84,16 @@ export const ALL_SMART_MODULES: SmartNavModule[] = [
   },
   {
     id: 'teachers',
-    title: 'Teacher & Faculty Scheduling',
-    shortTitle: 'Teachers',
+    title: 'Department-wise Staff Management',
+    shortTitle: 'Department Staff',
     url: '/admin/teachers',
     icon: Users,
-    description: 'Faculty class allocations, subject assignments & workload',
+    description: 'Add and manage faculty under their departments with subject allocations',
     category: 'people',
     department: 'people',
     roles: ['admin', 'principal'],
-    badge: 'Faculty',
-    keywords: ['teacher', 'faculty', 'professor', 'subject allocation', 'workload']
+    badge: 'Staff',
+    keywords: ['teacher', 'faculty', 'staff', 'department', 'professor', 'designation', 'subject allocation']
   },
   {
     id: 'staff-governance',

@@ -9,7 +9,7 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
   '/admin/student-lifecycle': () => import('@/pages/StudentLifecycle'),
   '/admin/student-leave': () => import('@/pages/StudentLeaveDesk'),
   '/admin/departments': () => import('@/components/admin/DepartmentManagement'),
-  '/admin/teachers': () => import('@/components/admin/TeacherAssignments'),
+  '/admin/teachers': () => import('@/components/admin/DepartmentStaffManagement'),
   '/admin/timetable': () => import('@/components/admin/TimetableManagement'),
   '/admin/daily-update': () => import('@/components/teachers/DailyTeachingUpdate'),
   '/admin/create-assignment': () => import('@/pages/teachers/CreateAssignment'),

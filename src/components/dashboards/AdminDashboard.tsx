@@ -6,7 +6,7 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Link } from 'react-router-dom';
 import UserManagement from '@/components/admin/UserManagement';
-import TeacherAssignments from '@/components/admin/TeacherAssignments';
+import DepartmentStaffManagement from '@/components/admin/DepartmentStaffManagement';
 import TimetableManagement from '@/components/admin/TimetableManagement';
 import { FeedbackSystem } from '@/components/admin/FeedbackSystem';
 import { useAuth } from '@/context/AuthContext';
@@ -675,7 +675,7 @@ export function AdminDashboard() {
       )}
       
       {activeTab === 'users' && <UserManagement />}
-      {activeTab === 'teachers' && <TeacherAssignments />}
+      {activeTab === 'teachers' && <DepartmentStaffManagement />}
       {activeTab === 'timetable' && <TimetableManagement />}
       {activeTab === 'feedback' && <FeedbackSystem />}
     </div>

@@ -49,10 +49,10 @@ export const ADMIN_HUBS: AdminNavHub[] = [
         roles: ['admin', 'principal'],
       },
       {
-        title: 'Teacher Assignments',
+        title: 'Department-wise Staff Management',
         icon: Users,
         url: '/admin/teachers',
-        description: 'Faculty Scheduling & Subject Allocation',
+        description: 'Add & Manage Department Staff & Subjects',
         roles: ['admin', 'principal'],
       },
       {

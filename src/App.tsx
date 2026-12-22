@@ -42,7 +42,7 @@ const CreateAssignment = lazyWithRetry(() => import('@/pages/teachers/CreateAssi
 const MessageParents = lazyWithRetry(() => import('@/pages/teachers/MessageParents'));
 const GenerateReport = lazyWithRetry(() => import('@/pages/teachers/GenerateReport'));
 const DailyTeachingUpdate = lazyWithRetry(() => import('@/components/teachers/DailyTeachingUpdate').then(m => ({ default: m.DailyTeachingUpdate })));
-const TeacherAssignments = lazyWithRetry(() => import('./components/admin/TeacherAssignments'));
+const DepartmentStaffManagement = lazyWithRetry(() => import('./components/admin/DepartmentStaffManagement'));
 const TimetableManagement = lazyWithRetry(() => import('./components/admin/TimetableManagement'));
 const NAACDashboard = lazyWithRetry(() => import('./pages/naac/NAACDashboard'));
 const Criterion1 = lazyWithRetry(() => import('./pages/naac/Criterion1'));
@@ -407,7 +407,7 @@ const App = () => (
                   <Route path="transport" element={<TransportRouteSwitch />} />
                   <Route path="users" element={<ProtectedRoute allowedRoles={['admin']}><UserManagement /></ProtectedRoute>} />
                   <Route path="departments" element={<DepartmentManagement />} />
-                  <Route path="teachers" element={<TeacherAssignments />} />
+                  <Route path="teachers" element={<DepartmentStaffManagement />} />
                   <Route path="timetable" element={<TimetableManagement />} />
                   <Route path="storekeeper" element={<StoreManagerDashboard />} />
                   <Route path="accounts" element={<FinanceManagerDashboard />} />

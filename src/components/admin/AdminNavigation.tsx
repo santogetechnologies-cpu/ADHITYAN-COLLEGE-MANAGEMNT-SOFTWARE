@@ -107,10 +107,10 @@ const adminModules = [
     roles: ['admin', 'principal']
   },
   {
-    title: 'Teacher & Subject Allocations',
+    title: 'Department-wise Staff Management',
     icon: Users,
     url: '/admin/teachers',
-    description: 'View-Only Timetable Allocations Overview',
+    description: 'Add & Manage Staff Department-wise',
     roles: ['admin', 'principal']
   },
   {

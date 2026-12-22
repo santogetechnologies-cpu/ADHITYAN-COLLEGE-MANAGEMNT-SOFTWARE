@@ -161,11 +161,11 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
       },
       {
         id: 'teachers',
-        title: 'Teacher & Subject Allocations',
-        shortTitle: 'Faculty Allocation',
+        title: 'Department-wise Staff Management',
+        shortTitle: 'Department Staff',
         url: '/admin/teachers',
         icon: Users,
-        description: 'Faculty class mappings, subject assignments and teaching load balancing',
+        description: 'Add and manage teaching staff department-wise with designations and subjects',
         roles: ['admin', 'principal']
       },
       {
