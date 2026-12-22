@@ -2995,7 +2995,7 @@ export const db = {
 
   async createCalendarEvent(event: Omit<T.CalendarEvent, 'id' | 'created_at'>): Promise<T.CalendarEvent | null> {
     try {
-      const allowedCategories = ['academic', 'exam', 'holiday', 'sports', 'cultural'];
+      const allowedCategories = ['academic', 'exam', 'holiday', 'sports', 'cultural', 'meeting'];
       const sanitizedEvent = {
         ...event,
         category: allowedCategories.includes(event.category) ? event.category : 'academic',

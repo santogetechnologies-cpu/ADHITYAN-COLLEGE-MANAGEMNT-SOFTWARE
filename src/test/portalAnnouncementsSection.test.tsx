@@ -64,6 +64,7 @@ describe('PortalAnnouncementsSection', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
+    vi.spyOn(db, 'getCalendarEvents').mockResolvedValue([]);
   });
 
   it('shows only Student and All announcements in Student Portal, newest first, and opens detail dialog', async () => {
