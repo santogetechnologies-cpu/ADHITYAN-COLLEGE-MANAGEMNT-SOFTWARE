@@ -64,9 +64,36 @@ const ALL_MESSAGING_ROLES = [
   { id: 'placement_officer', label: 'Placement Officers' },
 ];
 
+export function formatRecipientNoun(roleId: string, count: number, isCustomSelection = false): string {
+  if (isCustomSelection || !roleId) {
+    return count === 1 ? 'selected recipient' : 'selected recipients';
+  }
+  const nouns: Record<string, [string, string]> = {
+    parent: ['parent', 'parents'],
+    student: ['student', 'students'],
+    teacher: ['teacher', 'teachers'],
+    hod: ['HOD', 'HODs'],
+    admin: ['admin', 'admins'],
+    principal: ['principal', 'principals'],
+    coe: ['COE', 'COEs'],
+    finance_manager: ['finance manager', 'finance managers'],
+    accountant: ['accountant', 'accountants'],
+    hr_manager: ['HR manager', 'HR managers'],
+    receptionist: ['receptionist', 'receptionists'],
+    store_manager: ['store manager', 'store managers'],
+    transport_driver: ['transport driver', 'transport drivers'],
+    librarian: ['librarian', 'librarians'],
+    hostel_warden: ['hostel warden', 'hostel wardens'],
+    placement_officer: ['placement officer', 'placement officers'],
+  };
+  const pair = nouns[roleId];
+  if (!pair) return count === 1 ? 'selected recipient' : 'selected recipients';
+  return count === 1 ? pair[0] : pair[1];
+}
+
 export default function MessageParents({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
 
   const [recipientRole, setRecipientRole] = useState<string>('parent');
   const [parents, setParents] = useState<ParentContact[]>([]);
@@ -217,7 +244,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
     if (selectedParents.length === 0) {
       toast({
         title: "No Recipients Selected",
-        description: "Please select at least one parent to send the message to.",
+        description: "Please select at least one recipient to send the message to.",
         variant: "destructive",
       });
       return;
@@ -232,46 +259,74 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
       return;
     }
 
+    dismiss?.();
     setIsSending(true);
     let successCount = 0;
+    let failedCount = 0;
+    const isCustomSelection = parents.length > 0 && selectedParents.length < parents.length;
 
     try {
-      for (const parentId of selectedParents) {
-        const parentObj = parents.find(p => p.id === parentId);
-        const recipientName = parentObj ? parentObj.name : 'Parent';
+      for (const recipientId of selectedParents) {
+        const contactObj = parents.find(p => p.id === recipientId);
+        const recipientName = contactObj ? contactObj.name : 'Recipient';
 
-        const success = await db.sendMessageToTeacher({
-          sender_id: user.id,
-          sender_name: user.name || 'Faculty Member',
-          sender_email: user.email,
-          teacher_id: parentId, // stores parent recipient ID
-          teacher_name: recipientName,
-          subject: subject.trim(),
-          message: messageBody.trim(),
-        });
+        let success = false;
+        try {
+          success = await db.sendMessageToTeacher({
+            sender_id: user.id,
+            sender_name: user.name || 'Faculty Member',
+            sender_email: user.email,
+            teacher_id: recipientId,
+            teacher_name: recipientName,
+            subject: subject.trim(),
+            message: messageBody.trim(),
+          });
+        } catch {
+          success = false;
+        }
 
         if (success) {
           successCount++;
           // Dispatch realtime notification to the recipient
           try {
             await db.createNotification({
-              user_id: parentId,
-              title: `Teacher Message: ${subject.trim()}`,
-              message: `${user.name || 'Teacher'}: ${messageBody.trim().substring(0, 80)}...`,
+              user_id: recipientId,
+              title: `New Message: ${subject.trim()}`,
+              message: `${user.name || 'Staff'}: ${messageBody.trim().substring(0, 80)}...`,
               type: 'info',
               priority: priority,
               is_read: false
             });
           } catch (notifErr) {
-            console.warn('Parent notification dispatch notice:', notifErr);
+            console.warn('Recipient notification dispatch notice:', notifErr);
           }
+        } else {
+          failedCount++;
         }
       }
 
-      toast({
-        title: "Message Sent",
-        description: `Message successfully sent to ${successCount} parent(s).`,
-      });
+      if (successCount === 0) {
+        toast({
+          title: "Send Failed",
+          description: `No messages could be delivered (${failedCount} failed). Please try again.`,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const noun = formatRecipientNoun(recipientRole, successCount, isCustomSelection);
+      if (failedCount > 0) {
+        toast({
+          title: "Message Partially Sent",
+          description: `Message successfully sent to ${successCount} ${noun}. ${failedCount} ${failedCount === 1 ? 'delivery' : 'deliveries'} failed.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Message Sent",
+          description: `Message successfully sent to ${successCount} ${noun}.`,
+        });
+      }
 
       setSubject('');
       setMessageBody('');
@@ -281,7 +336,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
     } catch (err: any) {
       toast({
         title: "Send Failed",
-        description: err.message || "Could not dispatch message to parents.",
+        description: err.message || "Could not dispatch message to recipients.",
         variant: "destructive"
       });
     } finally {
@@ -443,6 +498,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
                         <Select
                           value={recipientRole}
                           onValueChange={(val) => {
+                            dismiss?.();
                             setRecipientRole(val);
                             setSelectedParents([]);
                           }}
