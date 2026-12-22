@@ -17,15 +17,17 @@ import {
   Mail, 
   ShieldCheck, 
   Loader2, 
-  UserCheck 
+  UserCheck,
+  AlertCircle,
+  ExternalLink
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { parentLinkingService } from '@/services/parentLinkingService';
 
-interface StudentSearchResult {
+export interface StudentSearchResult {
   id: string;
   name: string;
   student_id: string;
+  admission_number?: string;
   email: string;
   phone?: string;
   department?: string;
@@ -45,16 +47,19 @@ interface StudentSearchResult {
 interface ComprehensiveStudentSearchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onSelectStudent?: (student: StudentSearchResult) => void;
 }
 
 export function ComprehensiveStudentSearchDialog({
   open,
   onOpenChange,
+  onSelectStudent,
 }: ComprehensiveStudentSearchDialogProps) {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<StudentSearchResult[]>([]);
   const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const handleSearch = async () => {
     const clean = query.trim();
@@ -62,167 +67,265 @@ export function ComprehensiveStudentSearchDialog({
 
     setLoading(true);
     setSearched(true);
+    setSearchError(null);
     try {
       const qLower = clean.toLowerCase();
-      const [studentsRes, appsRes, parentLinksRes, parentAccountsRes] = await Promise.all([
-        supabase.from('students').select('*'),
-        supabase.from('admission_applications').select('*'),
-        parentLinkingService.listParentLinks().catch(() => []),
-        parentLinkingService.listParentAccounts().catch(() => []),
+
+      // Fetch authorized student/admission/profile sources in parallel
+      const [studentsRes, admissionsRes, profilesRes] = await Promise.all([
+        supabase
+          .from('students')
+          .select('id, user_id, student_id, name, email, phone, department, class_name, current_semester, parent_name, parent_phone, status'),
+        supabase
+          .from('admission_applications')
+          .select('id, application_number, applicant_name, email, phone, class_name, status, parent_name, parent_phone, student_record_id, planned_student_id'),
+        supabase
+          .from('profiles')
+          .select('*')
+          .in('role', ['student', 'parent']),
       ]);
 
-      const parentAccountById = new Map<string, any>();
-      for (const pa of parentAccountsRes || []) {
-        parentAccountById.set(pa.id, pa);
+      const hadStudentsErr = Boolean(studentsRes.error);
+      const hadAdmissionsErr = Boolean(admissionsRes.error);
+      const hadProfilesErr = Boolean(profilesRes.error);
+
+      if (hadStudentsErr && hadAdmissionsErr && hadProfilesErr) {
+        throw new Error(
+          admissionsRes.error?.message ||
+            studentsRes.error?.message ||
+            profilesRes.error?.message ||
+            'Unable to query student records.'
+        );
       }
 
-      const linksByStudentId = new Map<string, any[]>();
-      for (const link of parentLinksRes || []) {
-        const list = linksByStudentId.get(link.student_id) || [];
-        list.push(link);
-        linksByStudentId.set(link.student_id, list);
-      }
+      const studentRows = !studentsRes.error && Array.isArray(studentsRes.data) ? studentsRes.data : [];
+      const admissionRows = !admissionsRes.error && Array.isArray(admissionsRes.data) ? admissionsRes.data : [];
+      const allProfiles = !profilesRes.error && Array.isArray(profilesRes.data) ? profilesRes.data : [];
 
-      const matchedParentIds = new Set<string>();
-      for (const pa of parentAccountsRes || []) {
-        const parLoginId = String(pa.login_id || '').toLowerCase();
-        const parName = String(pa.name || '').toLowerCase();
-        const parPhone = String(pa.phone || '').toLowerCase();
-        const parEmail = String(pa.email || '').toLowerCase();
+      const stdProfiles = allProfiles.filter((p: any) => p.role === 'student');
+      const parentProfiles = allProfiles.filter((p: any) => p.role === 'parent');
+
+      const matchedByKey = new Map<string, StudentSearchResult>();
+      const profileById = new Map<string, any>(stdProfiles.map((p: any) => [p.id, p]));
+      const studentByRecordId = new Map<string, any>(studentRows.map((s: any) => [s.id, s]));
+      const studentByUserId = new Map<string, any>(
+        studentRows.filter((s: any) => s.user_id).map((s: any) => [s.user_id, s])
+      );
+      const admissionByStudentRecordId = new Map<string, any>(
+        admissionRows.filter((a: any) => a.student_record_id).map((a: any) => [a.student_record_id, a])
+      );
+
+      const matchesQuery = (...fields: Array<string | null | undefined>) =>
+        fields.some((f) => String(f || '').trim().toLowerCase().includes(qLower));
+
+      const upsertResult = (key: string, incoming: StudentSearchResult) => {
+        const existing = matchedByKey.get(key);
+        if (!existing) {
+          matchedByKey.set(key, incoming);
+          return;
+        }
+        const mergedGuardians = [...existing.guardians];
+        for (const g of incoming.guardians) {
+          if (!mergedGuardians.some((eg) => eg.parent_id === g.parent_id && eg.name === g.name)) {
+            mergedGuardians.push(g);
+          }
+        }
+        matchedByKey.set(key, {
+          ...existing,
+          name: existing.name !== 'Student' ? existing.name : incoming.name,
+          student_id: existing.student_id !== 'STU-PENDING' ? existing.student_id : incoming.student_id,
+          admission_number: existing.admission_number || incoming.admission_number,
+          email: existing.email || incoming.email,
+          phone: existing.phone || incoming.phone,
+          department: existing.department || incoming.department,
+          class_name: existing.class_name || incoming.class_name,
+          status: existing.status || incoming.status,
+          guardians: mergedGuardians,
+        });
+      };
+
+      // 1. Search enrolled/admitted students table (accessible to Receptionist, Admin, Principal, etc.)
+      for (const s of studentRows) {
+        const linkedAdm = admissionByStudentRecordId.get(s.id);
+        const linkedProf = s.user_id ? profileById.get(s.user_id) : undefined;
+        const admNo = linkedAdm?.application_number || '';
         if (
-          parLoginId.includes(qLower) ||
-          parName.includes(qLower) ||
-          parPhone.includes(qLower) ||
-          parEmail.includes(qLower)
+          matchesQuery(
+            s.name,
+            s.student_id,
+            s.email,
+            s.phone,
+            s.parent_name,
+            s.parent_phone,
+            admNo,
+            linkedProf?.roll_number,
+            linkedProf?.login_id
+          )
         ) {
-          matchedParentIds.add(pa.id);
-        }
-      }
-
-      const studentIdsMatchedByParent = new Set<string>();
-      for (const link of parentLinksRes || []) {
-        if (matchedParentIds.has(link.parent_id)) {
-          studentIdsMatchedByParent.add(link.student_id);
-        }
-      }
-
-      const byKey = new Map<string, StudentSearchResult>();
-
-      // 1. Enrolled / Active Students from public.students (readable by Receptionist)
-      if (!studentsRes.error && Array.isArray(studentsRes.data)) {
-        for (const st of studentsRes.data as any[]) {
-          const sId = String(st.student_id || st.roll_number || '').toLowerCase();
-          const sName = String(st.name || '').toLowerCase();
-          const sPhone = String(st.phone || '').toLowerCase();
-          const sEmail = String(st.email || '').toLowerCase();
-          const pName = String(st.parent_name || '').toLowerCase();
-          const pPhone = String(st.parent_phone || '').toLowerCase();
-          const linkedByParent = Boolean(st.user_id && studentIdsMatchedByParent.has(st.user_id));
-
-          if (
-            linkedByParent ||
-            sId.includes(qLower) ||
-            sName.includes(qLower) ||
-            sPhone.includes(qLower) ||
-            sEmail.includes(qLower) ||
-            pName.includes(qLower) ||
-            pPhone.includes(qLower)
-          ) {
-            const linkList = st.user_id ? linksByStudentId.get(st.user_id) || [] : [];
-            const guardians = linkList.map((l) => {
-              const pa = parentAccountById.get(l.parent_id);
-              return {
-                parent_id: l.parent_id,
-                parent_login_id: pa?.login_id || l.parent?.login_id || 'PAR-UNASSIGNED',
-                name: pa?.name || l.parent?.name || st.parent_name || 'Registered Guardian',
-                relationship: l.relationship || 'Guardian',
-                phone: pa?.phone || l.parent?.phone || st.parent_phone,
-                email: pa?.email || l.parent?.email,
-                verified: l.verified ?? true,
-              };
-            });
-            if (guardians.length === 0 && (st.parent_name || st.parent_phone)) {
-              guardians.push({
-                parent_id: `stu-guardian-${st.id}`,
-                parent_login_id: 'GUARDIAN',
-                name: st.parent_name || 'Parent / Guardian',
+          const dedupKey = s.user_id || s.student_id || s.id;
+          const guardians = s.parent_name || s.parent_phone
+            ? [{
+                parent_id: `student-guardian-${s.id}`,
+                parent_login_id: undefined,
+                name: s.parent_name || 'Parent / Guardian',
                 relationship: 'Guardian',
-                phone: st.parent_phone,
-                email: undefined,
-                verified: false,
-              });
-            }
-
-            const dedupeKey = String(st.student_id || st.user_id || st.id).trim().toLowerCase();
-            byKey.set(dedupeKey, {
-              id: st.user_id || st.id,
-              name: st.name || 'Student',
-              student_id: st.student_id || st.roll_number || 'STU-PENDING',
-              email: st.email || '',
-              phone: st.phone || undefined,
-              department: st.department || undefined,
-              class_name: st.class_name || undefined,
-              status: st.status || 'active',
-              guardians,
-            });
-          }
+                phone: s.parent_phone || undefined,
+                verified: Boolean(s.user_id),
+              }]
+            : [];
+          upsertResult(dedupKey, {
+            id: s.user_id || s.id,
+            name: s.name || 'Student',
+            student_id: s.student_id || linkedProf?.student_id || 'STU-PENDING',
+            admission_number: admNo || undefined,
+            email: s.email || '',
+            phone: s.phone || undefined,
+            department: s.department || undefined,
+            class_name: s.class_name || (s.current_semester ? `Semester ${s.current_semester}` : undefined),
+            status: s.status || 'active',
+            guardians,
+          });
         }
       }
 
-      // 2. Applicants & Pending/Approved Admissions from public.admission_applications
-      if (!appsRes.error && Array.isArray(appsRes.data)) {
-        for (const app of appsRes.data as any[]) {
-          const appNo = String(app.application_number || '').toLowerCase();
-          const aName = String(app.applicant_name || '').toLowerCase();
-          const aPhone = String(app.phone || '').toLowerCase();
-          const aEmail = String(app.email || '').toLowerCase();
-          const pName = String(app.parent_name || '').toLowerCase();
-          const pPhone = String(app.parent_phone || '').toLowerCase();
-          const pEmail = String(app.parent_email || '').toLowerCase();
-
-          if (
-            appNo.includes(qLower) ||
-            aName.includes(qLower) ||
-            aPhone.includes(qLower) ||
-            aEmail.includes(qLower) ||
-            pName.includes(qLower) ||
-            pPhone.includes(qLower) ||
-            pEmail.includes(qLower)
-          ) {
-            const dedupeKey = String(app.application_number || app.student_record_id || app.id).trim().toLowerCase();
-            if (byKey.has(dedupeKey)) continue;
-
-            const guardians = [];
-            if (app.parent_name || app.parent_phone || app.parent_email) {
-              guardians.push({
-                parent_id: `app-guardian-${app.id}`,
-                parent_login_id: app.parent_relationship || 'Guardian',
-                name: app.parent_name || 'Parent / Guardian',
-                relationship: app.parent_relationship || 'Guardian',
-                phone: app.parent_phone || undefined,
-                email: app.parent_email || undefined,
+      // 2. Search admission_applications table (includes Submitted, Under Review, Approved, Enrolled)
+      for (const a of admissionRows) {
+        const linkedStudent = a.student_record_id ? studentByRecordId.get(a.student_record_id) : undefined;
+        if (
+          matchesQuery(
+            a.applicant_name,
+            a.application_number,
+            a.planned_student_id,
+            a.email,
+            a.phone,
+            a.parent_name,
+            a.parent_phone,
+            linkedStudent?.student_id
+          )
+        ) {
+          const dedupKey =
+            linkedStudent?.user_id ||
+            linkedStudent?.student_id ||
+            a.student_record_id ||
+            a.application_number ||
+            a.id;
+          const guardians = a.parent_name || a.parent_phone
+            ? [{
+                parent_id: `adm-guardian-${a.id}`,
+                parent_login_id: undefined,
+                name: a.parent_name || 'Parent / Guardian',
+                relationship: 'Guardian',
+                phone: a.parent_phone || undefined,
                 verified: false,
-              });
-            }
-
-            byKey.set(dedupeKey, {
-              id: app.id,
-              name: app.applicant_name || 'Applicant',
-              student_id: app.application_number || 'APP-PENDING',
-              email: app.email || '',
-              phone: app.phone || undefined,
-              department: app.class_name || undefined,
-              class_name: app.class_name || undefined,
-              status: app.status || 'Submitted',
-              guardians,
-            });
-          }
+              }]
+            : [];
+          upsertResult(dedupKey, {
+            id: linkedStudent?.user_id || a.student_record_id || a.id,
+            name: a.applicant_name || linkedStudent?.name || 'Student',
+            student_id: linkedStudent?.student_id || a.planned_student_id || a.application_number || 'STU-PENDING',
+            admission_number: a.application_number || undefined,
+            email: a.email || linkedStudent?.email || '',
+            phone: a.phone || linkedStudent?.phone || undefined,
+            department: linkedStudent?.department || a.class_name || undefined,
+            class_name: linkedStudent?.class_name || a.class_name || undefined,
+            status: linkedStudent?.status || a.status || 'Submitted',
+            guardians,
+          });
         }
       }
 
-      setResults(Array.from(byKey.values()));
-    } catch (err) {
+      // 3. Search profiles & parent_student_links (when permitted by RLS)
+      const matchedProfileIds = new Set<string>();
+      for (const p of stdProfiles) {
+        const sId = p.student_id || p.roll_number || p.login_id || '';
+        const pName = p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim();
+        if (matchesQuery(sId, pName, p.phone, p.email)) {
+          matchedProfileIds.add(p.id);
+        }
+      }
+
+      const matchedParentIds = parentProfiles
+        .filter((p: any) => matchesQuery(p.login_id, p.name, p.phone, p.email))
+        .map((p: any) => p.id);
+
+      if (matchedParentIds.length > 0) {
+        const { data: links } = await supabase
+          .from('parent_student_links')
+          .select('student_id')
+          .in('parent_id', matchedParentIds);
+        if (links) {
+          for (const l of links) matchedProfileIds.add(l.student_id);
+        }
+      }
+
+      const profileIdList = Array.from(matchedProfileIds);
+      if (profileIdList.length > 0) {
+        const { data: allLinks } = await supabase
+          .from('parent_student_links')
+          .select('parent_id, student_id, relationship, verified')
+          .in('student_id', profileIdList);
+
+        const parentIds = (allLinks || []).map((l: any) => l.parent_id);
+        const parentProfileMap = new Map<string, any>(parentProfiles.map((p: any) => [p.id, p]));
+        if (parentIds.length > 0) {
+          const { data: pData } = await supabase
+            .from('profiles')
+            .select('id, name, login_id, phone, email')
+            .in('id', parentIds);
+          if (pData) {
+            pData.forEach((p: any) => parentProfileMap.set(p.id, p));
+          }
+        }
+
+        for (const sId of profileIdList) {
+          let p = profileById.get(sId);
+          if (!p) {
+            const { data: fetched } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', sId)
+              .maybeSingle();
+            if (fetched) p = fetched;
+          }
+          if (!p) continue;
+
+          const linkedStudent = studentByUserId.get(p.id);
+          const linkedAdm = linkedStudent ? admissionByStudentRecordId.get(linkedStudent.id) : undefined;
+          const studentLinks = (allLinks || []).filter((l: any) => l.student_id === sId);
+          const guardians = studentLinks.map((l: any) => {
+            const parentProfile = parentProfileMap.get(l.parent_id);
+            return {
+              parent_id: l.parent_id,
+              parent_login_id: parentProfile?.login_id || 'PAR-UNASSIGNED',
+              name: parentProfile?.name || 'Registered Guardian',
+              relationship: l.relationship || 'Guardian',
+              phone: parentProfile?.phone,
+              email: parentProfile?.email,
+              verified: l.verified ?? true,
+            };
+          });
+
+          const dedupKey = p.id;
+          upsertResult(dedupKey, {
+            id: p.id,
+            name: p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || 'Student',
+            student_id: p.student_id || p.roll_number || p.login_id || 'STU-PENDING',
+            admission_number: linkedAdm?.application_number || undefined,
+            email: p.email || '',
+            phone: p.phone,
+            department: p.department,
+            class_name: p.class_name,
+            status: p.status || 'active',
+            guardians,
+          });
+        }
+      }
+
+      setResults(Array.from(matchedByKey.values()));
+    } catch (err: any) {
       console.error('Student search failed:', err);
+      setResults([]);
+      setSearchError(err?.message || 'Failed to search student records. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -239,7 +342,7 @@ export function ComprehensiveStudentSearchDialog({
             <div>
               <DialogTitle className="text-xl font-bold">Comprehensive Student Front-Office Search</DialogTitle>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Instant search across Student ID (STU-...), Name, Mobile Phone & Parent ID (PAR-...)
+                Instant search across Student ID, Admission No., Name, Mobile Phone &amp; Parent Details
               </p>
             </div>
           </div>
@@ -251,10 +354,13 @@ export function ComprehensiveStudentSearchDialog({
             <div className="relative flex-1">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by Student ID (e.g. STU-2026-1042), Name, Phone, or Parent ID (PAR-2026-1042)..."
+                placeholder="Search by Student ID, Admission No., Name, Phone, or Parent Name/Phone..."
                 className="pl-9"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (searchError) setSearchError(null);
+                }}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               />
             </div>
@@ -270,6 +376,12 @@ export function ComprehensiveStudentSearchDialog({
               <div className="py-12 text-center text-muted-foreground">
                 <Loader2 className="w-7 h-7 animate-spin mx-auto mb-2 text-primary" />
                 <p className="text-xs">Querying institutional database records...</p>
+              </div>
+            ) : searchError ? (
+              <div className="py-10 text-center text-destructive border border-destructive/30 rounded-xl bg-destructive/5 px-4">
+                <AlertCircle className="w-8 h-8 mx-auto mb-2" />
+                <p className="font-semibold text-sm">Search Failed</p>
+                <p className="text-xs mt-1">{searchError}</p>
               </div>
             ) : searched && results.length === 0 ? (
               <div className="py-12 text-center text-muted-foreground border rounded-xl bg-muted/20">
@@ -295,14 +407,19 @@ export function ComprehensiveStudentSearchDialog({
                             {student.name.charAt(0)}
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-bold text-base">{student.name}</span>
                               <Badge variant="outline" className="text-xs font-mono bg-blue-50 text-blue-700 border-blue-200">
                                 {student.student_id}
                               </Badge>
+                              {student.admission_number && student.admission_number !== student.student_id && (
+                                <Badge variant="secondary" className="text-[11px] font-mono">
+                                  Adm: {student.admission_number}
+                                </Badge>
+                              )}
                             </div>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                              {student.department || 'Enrolled Student'} • {student.class_name || 'Semester 1'}
+                              {student.department || 'Enrolled Student'}{student.class_name && student.class_name !== student.department ? ` • ${student.class_name}` : ''}
                             </p>
                           </div>
                         </div>
@@ -311,6 +428,17 @@ export function ComprehensiveStudentSearchDialog({
                             <UserCheck className="w-3 h-3 mr-1" />
                             {student.status || 'Active'}
                           </Badge>
+                          {onSelectStudent && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              onClick={() => onSelectStudent(student)}
+                            >
+                              <ExternalLink className="w-3 h-3 mr-1" />
+                              Open Record
+                            </Button>
+                          )}
                         </div>
                       </div>
 
@@ -318,7 +446,7 @@ export function ComprehensiveStudentSearchDialog({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         <div className="flex items-center gap-2 text-muted-foreground">
                           <Mail className="w-3.5 h-3.5 text-slate-500" />
-                          <span className="truncate">{student.email}</span>
+                          <span className="truncate">{student.email || 'Email not registered'}</span>
                         </div>
                         <div className="flex items-center gap-2 text-muted-foreground">
                           <Phone className="w-3.5 h-3.5 text-slate-500" />
@@ -346,9 +474,11 @@ export function ComprehensiveStudentSearchDialog({
                                   {g.phone && <span className="text-muted-foreground ml-2">• 📞 {g.phone}</span>}
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <Badge variant="secondary" className="font-mono text-[11px] text-blue-700 bg-blue-100">
-                                    {g.parent_login_id}
-                                  </Badge>
+                                  {g.parent_login_id && (
+                                    <Badge variant="secondary" className="font-mono text-[11px] text-blue-700 bg-blue-100">
+                                      {g.parent_login_id}
+                                    </Badge>
+                                  )}
                                   {g.verified && (
                                     <Badge variant="outline" className="text-[10px] text-emerald-700 border-emerald-300">
                                       <ShieldCheck className="w-3 h-3 mr-0.5" /> Verified
@@ -366,7 +496,7 @@ export function ComprehensiveStudentSearchDialog({
               </div>
             ) : (
               <div className="py-8 text-center text-muted-foreground text-xs">
-                Enter a Student ID, student name, phone number, or Parent ID above to search live database records.
+                Enter a Student ID, Admission Number, student name, phone number, or Parent details above to search live database records.
               </div>
             )}
           </div>

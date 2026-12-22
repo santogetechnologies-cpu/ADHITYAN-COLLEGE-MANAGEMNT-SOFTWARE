@@ -1618,6 +1618,22 @@ export default function ReceptionistDashboard() {
       <ComprehensiveStudentSearchDialog
         open={searchDialogOpen}
         onOpenChange={setSearchDialogOpen}
+        onSelectStudent={(s) => {
+          setLookupStudent({
+            id: s.id,
+            name: s.name,
+            student_id: s.student_id,
+            application_number: s.admission_number,
+            email: s.email,
+            phone: s.phone,
+            department: s.department,
+            class_name: s.class_name,
+            status: s.status,
+            parent_name: s.guardians[0]?.name,
+            parent_phone: s.guardians[0]?.phone,
+          });
+          setSearchDialogOpen(false);
+        }}
       />
 
       {/* Selected Student Profile View (No Search) */}
