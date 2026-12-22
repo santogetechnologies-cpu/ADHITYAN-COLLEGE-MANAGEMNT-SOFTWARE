@@ -13,43 +13,100 @@ interface HodStudentsTabProps {
   students: any[];
 }
 
+const getStudentSemester = (s: any): number | null => {
+  const direct = Number(s?.semester);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const current = Number(s?.current_semester);
+  if (Number.isFinite(current) && current > 0) return current;
+  const match = String(s?.class_name || '').match(/sem(?:ester)?\s*(\d+)/i);
+  return match ? Number(match[1]) : null;
+};
+
+const getStudentYear = (s: any): number | null => {
+  const direct = Number(s?.year);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const classYearMatch = String(s?.class_name || '').match(/year\s*(\d+)/i);
+  if (classYearMatch) return Number(classYearMatch[1]);
+  const sem = getStudentSemester(s);
+  return sem ? Math.ceil(sem / 2) : null;
+};
+
+const getStudentCourse = (s: any, fallbackDept: string): string => {
+  const explicit = String(s?.course || '').trim();
+  if (explicit) return explicit;
+  const rawClass = String(s?.class_name || '').trim();
+  const baseClass = rawClass
+    .replace(/\s*\(\s*semester\s*\d+\s*\)\s*/gi, '')
+    .replace(/\s*-\s*year\s*\d+.*$/i, '')
+    .trim();
+  return baseClass || s?.department || fallbackDept;
+};
+
 export function HodStudentsTab({ department, students }: HodStudentsTabProps) {
   const [search, setSearch] = useState('');
   const [yearFilter, setYearFilter] = useState('all');
   const [semFilter, setSemFilter] = useState('all');
   const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
 
+  const normalizedStudents = useMemo(
+    () =>
+      students.map((s) => {
+        const derivedSem = getStudentSemester(s);
+        const derivedYear = getStudentYear(s);
+        return {
+          ...s,
+          _year: derivedYear,
+          _semester: derivedSem,
+          _course: getStudentCourse(s, department),
+        };
+      }),
+    [students, department]
+  );
+
   const years = useMemo(() => {
-    const set = new Set<string>();
-    students.forEach((s) => {
-      if (s.year) set.add(String(s.year));
+    const set = new Set<number>();
+    normalizedStudents.forEach((s) => {
+      if (s._year) set.add(s._year);
     });
-    return Array.from(set).sort();
-  }, [students]);
+    return Array.from(set).sort((a, b) => a - b).map(String);
+  }, [normalizedStudents]);
 
   const semesters = useMemo(() => {
-    const set = new Set<string>();
-    students.forEach((s) => {
-      if (s.semester) set.add(String(s.semester));
+    const set = new Set<number>();
+    normalizedStudents.forEach((s) => {
+      if (yearFilter !== 'all' && String(s._year || '') !== yearFilter) return;
+      if (s._semester) set.add(s._semester);
     });
-    return Array.from(set).sort((a, b) => Number(a) - Number(b));
-  }, [students]);
+    return Array.from(set).sort((a, b) => a - b).map(String);
+  }, [normalizedStudents, yearFilter]);
+
+  const handleYearChange = (val: string) => {
+    setYearFilter(val);
+    if (val !== 'all' && semFilter !== 'all') {
+      const semYear = Math.ceil(Number(semFilter) / 2);
+      if (String(semYear) !== val) {
+        setSemFilter('all');
+      }
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return students.filter((s) => {
-      if (yearFilter !== 'all' && String(s.year || '') !== yearFilter) return false;
-      if (semFilter !== 'all' && String(s.semester || '') !== semFilter) return false;
+    return normalizedStudents.filter((s) => {
+      if (yearFilter !== 'all' && String(s._year || '') !== yearFilter) return false;
+      if (semFilter !== 'all' && String(s._semester || '') !== semFilter) return false;
       if (!q) return true;
       return (
         (s.name || '').toLowerCase().includes(q) ||
         (s.student_id || '').toLowerCase().includes(q) ||
         (s.roll_number || '').toLowerCase().includes(q) ||
         (s.email || '').toLowerCase().includes(q) ||
-        (s.phone || '').toLowerCase().includes(q)
+        (s.phone || '').toLowerCase().includes(q) ||
+        (s._course || '').toLowerCase().includes(q) ||
+        (s.class_name || '').toLowerCase().includes(q)
       );
     });
-  }, [students, search, yearFilter, semFilter]);
+  }, [normalizedStudents, search, yearFilter, semFilter]);
 
   return (
     <div className="space-y-4">
@@ -75,7 +132,7 @@ export function HodStudentsTab({ department, students }: HodStudentsTabProps) {
                   className="pl-9 h-9 text-xs"
                 />
               </div>
-              <Select value={yearFilter} onValueChange={setYearFilter}>
+              <Select value={yearFilter} onValueChange={handleYearChange}>
                 <SelectTrigger className="w-32 h-9 text-xs">
                   <SelectValue placeholder="Year" />
                 </SelectTrigger>
@@ -127,11 +184,11 @@ export function HodStudentsTab({ department, students }: HodStudentsTabProps) {
                         <p className="text-[11px] text-slate-500">{s.roll_number || 'Reg N/A'}</p>
                       </TableCell>
                       <TableCell className="font-semibold text-slate-900">{s.name}</TableCell>
-                      <TableCell>{s.course || s.department || department}</TableCell>
+                      <TableCell>{s._course}</TableCell>
                       <TableCell>
-                        <span>{s.year ? `Year ${s.year}` : '—'}</span>
+                        <span>{s._year ? `Year ${s._year}` : '—'}</span>
                         <span className="text-slate-400 mx-1">•</span>
-                        <span>{s.semester ? `Sem ${s.semester}` : '—'}</span>
+                        <span>{s._semester ? `Sem ${s._semester}` : '—'}</span>
                       </TableCell>
                       <TableCell>
                         <p className="flex items-center gap-1 text-slate-700">
@@ -176,11 +233,11 @@ export function HodStudentsTab({ department, students }: HodStudentsTabProps) {
               </div>
               <div className="p-2.5 rounded bg-slate-50">
                 <p className="text-slate-500">Course</p>
-                <p className="font-semibold">{selectedStudent.course || selectedStudent.department || department}</p>
+                <p className="font-semibold">{selectedStudent._course || selectedStudent.course || selectedStudent.department || department}</p>
               </div>
               <div className="p-2.5 rounded bg-slate-50">
                 <p className="text-slate-500">Year / Semester</p>
-                <p className="font-semibold">Year {selectedStudent.year || '—'} • Semester {selectedStudent.semester || '—'}</p>
+                <p className="font-semibold">Year {selectedStudent._year || selectedStudent.year || '—'} • Semester {selectedStudent._semester || selectedStudent.semester || '—'}</p>
               </div>
               <div className="p-2.5 rounded bg-slate-50">
                 <p className="text-slate-500">Class</p>

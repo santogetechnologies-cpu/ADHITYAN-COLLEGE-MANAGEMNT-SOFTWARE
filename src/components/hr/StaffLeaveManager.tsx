@@ -30,6 +30,15 @@ import {
   type LeaveDeductionRules,
 } from '@/services/hrAttendanceLeaveService';
 import { payrollService, type PayrollSettings } from '@/services/payrollService';
+import {
+  computeStaffLeaveBalances,
+  DEFAULT_NON_TEACHING_LEAVE_POLICY,
+  isTeachingStaffRole,
+  resolvePolicyForStaff,
+  staffLeavePolicyService,
+  type LeavePolicySettings,
+  type StaffLeavePolicyConfig,
+} from '@/services/staffLeavePolicyService';
 import { StaffLeaveApplication, Profile } from '@/types/database.types';
 import { useAuth } from '@/context/AuthContext';
 import { askConfirm, askText } from '@/lib/dialogs';
@@ -53,7 +62,15 @@ export function StaffLeaveManager() {
   const [subSearch, setSubSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'non_teaching' | 'teaching'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [policyConfig, setPolicyConfig] = useState<StaffLeavePolicyConfig>({
+    teachingByDepartment: {},
+    nonTeachingPolicy: DEFAULT_NON_TEACHING_LEAVE_POLICY,
+  });
+  const [nonTeachingDraft, setNonTeachingDraft] = useState<LeavePolicySettings>(DEFAULT_NON_TEACHING_LEAVE_POLICY);
+  const [nonTeachingPolicyOpen, setNonTeachingPolicyOpen] = useState(false);
+  const [savingNonTeachingPolicy, setSavingNonTeachingPolicy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deductionRules, setDeductionRules] = useState<LeaveDeductionRules>(DEFAULT_LEAVE_DEDUCTION_RULES);
@@ -77,18 +94,23 @@ export function StaffLeaveManager() {
   const loadLeaves = useCallback(async () => {
     try {
       setLoading(true);
-      const [leavesData, directory, timetables, rulesData, pSettings] = await Promise.all([
+      const [leavesData, directory, timetables, rulesData, pSettings, leavePolicyCfg] = await Promise.all([
         db.getStaffLeaveApplications(),
         fetchEmployeeDirectory().catch(() => []),
         db.getTimetables().catch(() => []),
         hrAttendanceLeaveService.getLeaveDeductionRules().catch(() => DEFAULT_LEAVE_DEDUCTION_RULES),
         payrollService.settings().catch(() => null),
+        staffLeavePolicyService.getConfig().catch(() => null),
       ]);
       setLeaves(leavesData || []);
       setStaffProfiles(directory as any[]);
       setDeductionRules(rulesData);
       setLopTypesText((rulesData.lopLeaveTypes || []).join(', '));
       setPayrollSettings(pSettings);
+      if (leavePolicyCfg) {
+        setPolicyConfig(leavePolicyCfg);
+        setNonTeachingDraft(leavePolicyCfg.nonTeachingPolicy);
+      }
 
       const subjectMap = new Map<string, Set<string>>();
       for (const tt of timetables || []) {
@@ -303,16 +325,80 @@ export function StaffLeaveManager() {
     }
   };
 
+  const roleByUserId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of staffProfiles as any[]) {
+      if (p?.id && p?.role) map.set(p.id, String(p.role));
+    }
+    return map;
+  }, [staffProfiles]);
+
+  const isLeaveFromTeachingStaff = useCallback(
+    (l: StaffLeaveApplication) => {
+      const role = l.user_id ? roleByUserId.get(l.user_id) : undefined;
+      return isTeachingStaffRole(role);
+    },
+    [roleByUserId]
+  );
+
+  const leaveBalancesByStaff = useMemo(() => {
+    const grouped = new Map<string, StaffLeaveApplication[]>();
+    for (const l of leaves) {
+      const key = String(l.user_id || l.staff_name || '');
+      if (!key) continue;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key)!.push(l);
+    }
+    const out = new Map<string, ReturnType<typeof computeStaffLeaveBalances>>();
+    grouped.forEach((apps, key) => {
+      const sample = apps[0];
+      const role = sample?.user_id ? roleByUserId.get(sample.user_id) : undefined;
+      const pol = resolvePolicyForStaff(policyConfig, role, sample?.department);
+      out.set(key, computeStaffLeaveBalances(pol, apps));
+    });
+    return out;
+  }, [leaves, roleByUserId, policyConfig]);
+
+  const handleSaveNonTeachingPolicy = async () => {
+    setSavingNonTeachingPolicy(true);
+    try {
+      const saved = await staffLeavePolicyService.saveNonTeachingPolicy(
+        {
+          casualLeaveAnnual: Math.max(0, Number(nonTeachingDraft.casualLeaveAnnual || 0)),
+          medicalLeaveAnnual: Math.max(0, Number(nonTeachingDraft.medicalLeaveAnnual || 0)),
+          earnedLeaveAnnual: Math.max(0, Number(nonTeachingDraft.earnedLeaveAnnual || 0)),
+          earnedLeaveAccrualPerMonth: Math.max(0, Number(nonTeachingDraft.earnedLeaveAccrualPerMonth || 0)),
+          maxCarryForward: Math.max(0, Number(nonTeachingDraft.maxCarryForward || 0)),
+          maxConsecutiveDays: Math.max(1, Number(nonTeachingDraft.maxConsecutiveDays || 1)),
+          requireAdvanceNoticeDays: Math.max(0, Number(nonTeachingDraft.requireAdvanceNoticeDays || 0)),
+        },
+        user?.name || user?.email || 'HR Manager'
+      );
+      setPolicyConfig(saved);
+      setNonTeachingDraft(saved.nonTeachingPolicy);
+      toast.success('Non-teaching staff leave policy saved to Supabase.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save non-teaching leave policy.');
+    } finally {
+      setSavingNonTeachingPolicy(false);
+    }
+  };
+
   const filteredLeaves = useMemo(() => {
     return leaves.filter(l => {
       const matchStatus = statusFilter === 'All' || l.status === statusFilter;
+      const isTeaching = isLeaveFromTeachingStaff(l);
+      const matchCategory =
+        categoryFilter === 'all' ||
+        (categoryFilter === 'teaching' && isTeaching) ||
+        (categoryFilter === 'non_teaching' && !isTeaching);
       const matchSearch = !searchQuery || 
         l.staff_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         l.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
         l.leave_type.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchStatus && matchSearch;
+      return matchStatus && matchCategory && matchSearch;
     });
-  }, [leaves, statusFilter, searchQuery]);
+  }, [leaves, statusFilter, categoryFilter, searchQuery, isLeaveFromTeachingStaff]);
 
   return (
     <div className="space-y-6">
@@ -345,29 +431,142 @@ export function StaffLeaveManager() {
         </div>
       </div>
 
-      {/* Leave Quotas Overview Strip */}
+      {/* Non-Teaching Leave Quotas Overview Strip (Live from Supabase) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="p-3 bg-white border border-slate-200 rounded-xl">
           <span className="text-[10px] uppercase font-bold text-slate-500 block">Casual Leave (CL)</span>
-          <div className="text-base font-bold text-slate-900">12 Days / Year</div>
-          <span className="text-[10px] text-slate-400">Max 2 consecutive</span>
+          <div className="text-base font-bold text-slate-900">{policyConfig.nonTeachingPolicy.casualLeaveAnnual} Days / Year</div>
+          <span className="text-[10px] text-slate-400">Non-teaching quota</span>
         </div>
         <div className="p-3 bg-white border border-slate-200 rounded-xl">
           <span className="text-[10px] uppercase font-bold text-slate-500 block">Medical Leave (ML)</span>
-          <div className="text-base font-bold text-emerald-700">10 Days / Year</div>
-          <span className="text-[10px] text-slate-400">Physician note required</span>
+          <div className="text-base font-bold text-emerald-700">{policyConfig.nonTeachingPolicy.medicalLeaveAnnual} Days / Year</div>
+          <span className="text-[10px] text-slate-400">Non-teaching quota</span>
         </div>
         <div className="p-3 bg-white border border-slate-200 rounded-xl">
           <span className="text-[10px] uppercase font-bold text-slate-500 block">Earned Leave (EL)</span>
-          <div className="text-base font-bold text-blue-700">15 Days / Year</div>
-          <span className="text-[10px] text-slate-400">Accumulative</span>
+          <div className="text-base font-bold text-blue-700">{policyConfig.nonTeachingPolicy.earnedLeaveAnnual} Days / Year</div>
+          <span className="text-[10px] text-slate-400">{policyConfig.nonTeachingPolicy.earnedLeaveAccrualPerMonth}/mo accrual</span>
         </div>
         <div className="p-3 bg-white border border-slate-200 rounded-xl">
-          <span className="text-[10px] uppercase font-bold text-slate-500 block">On Duty (OD)</span>
-          <div className="text-base font-bold text-amber-700">15 Days / Year</div>
-          <span className="text-[10px] text-slate-400">Valuation / Seminars</span>
+          <span className="text-[10px] uppercase font-bold text-slate-500 block">Max Carry Forward</span>
+          <div className="text-base font-bold text-amber-700">{policyConfig.nonTeachingPolicy.maxCarryForward} Days</div>
+          <span className="text-[10px] text-slate-400">Teaching managed by HOD</span>
         </div>
       </div>
+
+      {/* Non-Teaching Staff Leave Policy & Earned Leave Configuration (HR Managed) */}
+      <Card className="bg-white border-blue-200/80 shadow-2xs">
+        <CardHeader className="py-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
+              <Settings2 className="w-4 h-4 text-blue-700" />
+              Non-Teaching Staff Leave Policy &amp; Earned Leave Settings
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Managed by HR Manager for all non-teaching staff. Teaching staff leave policies are managed per department by their HOD.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs shrink-0"
+            onClick={() => setNonTeachingPolicyOpen((v) => !v)}
+          >
+            {nonTeachingPolicyOpen ? 'Hide Policy' : 'Configure Policy'}
+          </Button>
+        </CardHeader>
+        {nonTeachingPolicyOpen && (
+          <CardContent className="pt-3 pb-4 px-4 border-t border-slate-100 space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">Casual Leave / Year</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={nonTeachingDraft.casualLeaveAnnual}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, casualLeaveAnnual: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">Medical Leave / Year</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={nonTeachingDraft.medicalLeaveAnnual}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, medicalLeaveAnnual: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">Earned Leave / Year</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={nonTeachingDraft.earnedLeaveAnnual}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, earnedLeaveAnnual: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">EL Accrual / Month</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step={0.25}
+                  value={nonTeachingDraft.earnedLeaveAccrualPerMonth}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, earnedLeaveAccrualPerMonth: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">Max Carry Forward</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={nonTeachingDraft.maxCarryForward}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, maxCarryForward: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">Max Consecutive Days</span>
+                <Input
+                  type="number"
+                  min={1}
+                  value={nonTeachingDraft.maxConsecutiveDays}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, maxConsecutiveDays: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-600">Advance Notice (Days)</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={nonTeachingDraft.requireAdvanceNoticeDays}
+                  onChange={(e) => setNonTeachingDraft((p) => ({ ...p, requireAdvanceNoticeDays: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 text-xs bg-[#1D61E7] hover:bg-blue-700 text-white"
+                disabled={savingNonTeachingPolicy}
+                onClick={() => void handleSaveNonTeachingPolicy()}
+              >
+                <Save className="w-3.5 h-3.5 mr-1.5" />
+                {savingNonTeachingPolicy ? 'Saving...' : 'Save Non-Teaching Policy'}
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
 
       {/* Leave & Permission Salary Deduction Rules */}
       <Card className="bg-white border-slate-200/80 shadow-2xs">
@@ -490,14 +689,38 @@ export function StaffLeaveManager() {
             </div>
           </div>
 
-          <div className="relative w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input
-              placeholder="Search faculty / dept / leave type..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-8 text-xs bg-slate-50/50"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'all', label: 'All Staff' },
+                  { id: 'non_teaching', label: 'Non-Teaching' },
+                  { id: 'teaching', label: 'Teaching' },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.id)}
+                  className={`px-2 py-1 rounded-md font-medium transition-colors ${
+                    categoryFilter === cat.id
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full md:w-64">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+              <Input
+                placeholder="Search faculty / dept / leave type..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-8 text-xs bg-slate-50/50"
+              />
+            </div>
           </div>
         </CardHeader>
 
@@ -517,11 +740,31 @@ export function StaffLeaveManager() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredLeaves.map((l) => (
+                {filteredLeaves.map((l) => {
+                  const isTeaching = isLeaveFromTeachingStaff(l);
+                  const bal = leaveBalancesByStaff.get(String(l.user_id || l.staff_name || ''));
+                  return (
                   <tr key={l.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="p-3">
-                      <div className="font-bold text-slate-900">{l.staff_name}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-slate-900">{l.staff_name}</span>
+                        <Badge
+                          variant="outline"
+                          className={`text-[9px] px-1.5 py-0 h-4 ${
+                            isTeaching
+                              ? 'bg-teal-50 text-teal-700 border-teal-200'
+                              : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                          }`}
+                        >
+                          {isTeaching ? 'Teaching' : 'Non-Teaching'}
+                        </Badge>
+                      </div>
                       <div className="text-[10px] text-slate-500 line-clamp-1">{l.reason}</div>
+                      {bal && (
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          Bal: CL {bal.casual.remaining}/{bal.casual.entitled} • ML {bal.medical.remaining}/{bal.medical.entitled} • EL {bal.earned.remaining}/{bal.earned.entitled}
+                        </div>
+                      )}
                     </td>
                     <td className="p-3 text-slate-600">{l.department}</td>
                     <td className="p-3">
@@ -589,7 +832,8 @@ export function StaffLeaveManager() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -13,6 +13,15 @@ import { corporatePayoutService, maskAccountNumber, type CorporateTransferRecord
 import { hrBankVerificationService, type StaffBankVerification } from '@/services/hrBankVerificationService';
 import { hrPayrollNotificationService, type StaffPortalNotification } from '@/services/hrPayrollNotificationService';
 import { db } from '@/services/supabase/database';
+import {
+  computeStaffLeaveBalances,
+  DEFAULT_NON_TEACHING_LEAVE_POLICY,
+  DEFAULT_TEACHING_LEAVE_POLICY,
+  isTeachingStaffRole,
+  resolvePolicyForStaff,
+  staffLeavePolicyService,
+  type LeavePolicySettings,
+} from '@/services/staffLeavePolicyService';
 import type { StaffLeaveApplication, StaffPayrollItem } from '@/types/database.types';
 import { toast } from 'sonner';
 
@@ -40,6 +49,10 @@ export function StaffPayrollSelfService({
   const [myLeaves, setMyLeaves] = useState<StaffLeaveApplication[]>([]);
   const [myTransfers, setMyTransfers] = useState<CorporateTransferRecord[]>([]);
   const [myPayslips, setMyPayslips] = useState<StaffPayrollItem[]>([]);
+  const isTeaching = isTeachingStaffRole(user?.role);
+  const [leavePolicy, setLeavePolicy] = useState<LeavePolicySettings>(
+    isTeaching ? DEFAULT_TEACHING_LEAVE_POLICY : DEFAULT_NON_TEACHING_LEAVE_POLICY
+  );
 
   const [bankForm, setBankForm] = useState({
     accountHolderName: user?.name || '',
@@ -60,16 +73,20 @@ export function StaffPayrollSelfService({
     if (!user?.id) return;
     try {
       setLoading(true);
-      const [notifs, verifs, leaves, transfers, srRes, slipsRes] = await Promise.all([
+      const [notifs, verifs, leaves, transfers, srRes, slipsRes, policyCfg] = await Promise.all([
         hrPayrollNotificationService.getNotificationsForUser(user.id).catch(() => []),
         hrBankVerificationService.getAll().catch(() => ({})),
         db.getStaffLeaveApplications().catch(() => []),
         corporatePayoutService.getTransferRecords().catch(() => []),
         supabase.from('staff_service_records').select('*').eq('user_id', user.id).maybeSingle(),
         supabase.from('staff_payroll_items').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(24),
+        staffLeavePolicyService.getConfig().catch(() => null),
       ]);
 
       setNotifications(notifs);
+      if (policyCfg) {
+        setLeavePolicy(resolvePolicyForStaff(policyCfg, user.role, user.department));
+      }
       const sr = srRes.data as any;
       const v = verifs[user.id] || (sr?.employee_code ? verifs[sr.employee_code] : null) || null;
       setBankVerif(v);
@@ -85,7 +102,7 @@ export function StaffPayrollSelfService({
     } finally {
       setLoading(false);
     }
-  }, [user?.id, user?.name]);
+  }, [user?.id, user?.name, user?.role, user?.department]);
 
   useEffect(() => {
     void loadSelfService();
@@ -296,9 +313,57 @@ export function StaffPayrollSelfService({
               </TabsContent>
 
               <TabsContent value="leave" className="space-y-4">
+                {(() => {
+                  const balances = computeStaffLeaveBalances(leavePolicy, myLeaves);
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          {balances.year} Leave Balances ({isTeaching ? 'Teaching Staff Policy' : 'Non-Teaching Staff Policy'})
+                        </p>
+                        <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-600">
+                          EL Accrual: {leavePolicy.earnedLeaveAccrualPerMonth}/mo
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {balances.buckets.map((bucket) => (
+                          <div
+                            key={bucket.key}
+                            className="rounded-xl border border-slate-200 bg-white p-3 space-y-1"
+                          >
+                            <p className="text-[11px] font-medium text-slate-500">{bucket.label}</p>
+                            <p className="text-lg font-bold text-slate-900">
+                              {bucket.remaining}{' '}
+                              <span className="text-xs font-normal text-slate-500">
+                                / {bucket.entitled} left
+                              </span>
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              Used: <span className="font-semibold text-slate-700">{bucket.used}</span>
+                              {bucket.pending > 0 && (
+                                <>
+                                  {' '}• Pending: <span className="font-semibold text-amber-700">{bucket.pending}</span>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-slate-50/70 px-3 py-2.5">
                   <div className="text-xs text-slate-600">
-                    Requests are routed to both <span className="font-semibold text-slate-800">HR</span> and <span className="font-semibold text-slate-800">Principal</span> for review.
+                    {isTeaching ? (
+                      <>
+                        Requests are routed to your <span className="font-semibold text-slate-800">Department HOD{user?.department ? ` (${user.department})` : ''}</span> and <span className="font-semibold text-slate-800">Principal</span> for approval.
+                      </>
+                    ) : (
+                      <>
+                        Requests are routed to <span className="font-semibold text-slate-800">HR Manager</span> for review and approval.
+                      </>
+                    )}
                   </div>
                   <Button
                     type="button"

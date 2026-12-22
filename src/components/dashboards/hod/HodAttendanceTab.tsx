@@ -21,6 +21,24 @@ const isPresentStatus = (status?: string) =>
 const isLeaveStatus = (status?: string) =>
   ['leave', 'excused', 'ml'].includes(String(status || '').trim().toLowerCase());
 
+const extractSemesterNumber = (obj: any): number | null => {
+  const direct = Number(obj?.semester);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const current = Number(obj?.current_semester);
+  if (Number.isFinite(current) && current > 0) return current;
+  const match = String(obj?.class_name || '').match(/sem(?:ester)?\s*(\d+)/i);
+  return match ? Number(match[1]) : null;
+};
+
+const extractYearNumber = (obj: any, fallbackSem?: number | null): number | null => {
+  const direct = Number(obj?.year);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const match = String(obj?.class_name || '').match(/year\s*(\d+)/i);
+  if (match) return Number(match[1]);
+  const sem = fallbackSem ?? extractSemesterNumber(obj);
+  return sem ? Math.ceil(sem / 2) : null;
+};
+
 export function HodAttendanceTab({ department, students, records }: HodAttendanceTabProps) {
   const [yearFilter, setYearFilter] = useState('all');
   const [semFilter, setSemFilter] = useState('all');
@@ -28,21 +46,77 @@ export function HodAttendanceTab({ department, students, records }: HodAttendanc
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  const classes = useMemo(() => {
-    const s = new Set<string>();
-    records.forEach((r) => r.class_name && s.add(r.class_name));
-    students.forEach((st) => st.class_name && s.add(st.class_name));
-    return Array.from(s).sort();
-  }, [records, students]);
-
-  const semesters = useMemo(() => {
-    const s = new Set<string>();
-    students.forEach((st) => st.semester && s.add(String(st.semester)));
-    return Array.from(s).sort((a, b) => Number(a) - Number(b));
+  const studentByKey = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const st of students) {
+      if (st?.id) map.set(String(st.id), st);
+      if (st?.user_id) map.set(String(st.user_id), st);
+      if (st?.profile_id) map.set(String(st.profile_id), st);
+      if (st?.student_id) map.set(String(st.student_id).toLowerCase(), st);
+    }
+    return map;
   }, [students]);
 
+  const normalizedRecords = useMemo(
+    () =>
+      records.map((r) => {
+        const matchedStudent =
+          (r?.student_id ? studentByKey.get(String(r.student_id)) : undefined) ||
+          (r?.student_code ? studentByKey.get(String(r.student_code).toLowerCase()) : undefined);
+        const sem = extractSemesterNumber(r) ?? extractSemesterNumber(matchedStudent);
+        const yr = extractYearNumber(r, sem) ?? extractYearNumber(matchedStudent, sem);
+        return {
+          ...r,
+          year: yr,
+          semester: sem,
+          class_name: r.class_name || matchedStudent?.class_name || '',
+        };
+      }),
+    [records, studentByKey]
+  );
+
+  const classes = useMemo(() => {
+    const s = new Set<string>();
+    normalizedRecords.forEach((r) => r.class_name && s.add(r.class_name));
+    students.forEach((st) => st.class_name && s.add(st.class_name));
+    return Array.from(s).sort();
+  }, [normalizedRecords, students]);
+
+  const semesters = useMemo(() => {
+    const s = new Set<number>();
+    const addIfMatchesYear = (sem: number | null, yr: number | null) => {
+      if (!sem) return;
+      if (yearFilter !== 'all') {
+        const effectiveYr = yr ?? Math.ceil(sem / 2);
+        if (yearFilter === '3+') {
+          if (effectiveYr < 3) return;
+        } else if (String(effectiveYr) !== yearFilter) {
+          return;
+        }
+      }
+      s.add(sem);
+    };
+    students.forEach((st) => {
+      const sem = extractSemesterNumber(st);
+      addIfMatchesYear(sem, extractYearNumber(st, sem));
+    });
+    normalizedRecords.forEach((r) => {
+      addIfMatchesYear(r.semester, r.year);
+    });
+    return Array.from(s).sort((a, b) => a - b).map(String);
+  }, [students, normalizedRecords, yearFilter]);
+
+  const handleYearChange = (val: string) => {
+    setYearFilter(val);
+    if (val !== 'all' && semFilter !== 'all') {
+      const semYear = Math.ceil(Number(semFilter) / 2);
+      const valid = val === '3+' ? semYear >= 3 : String(semYear) === val;
+      if (!valid) setSemFilter('all');
+    }
+  };
+
   const filteredRecords = useMemo(() => {
-    return records.filter((r) => {
+    return normalizedRecords.filter((r) => {
       if (yearFilter !== 'all') {
         const y = Number(r.year || 0);
         if (yearFilter === '3+') {
@@ -57,7 +131,7 @@ export function HodAttendanceTab({ department, students, records }: HodAttendanc
       if (toDate && r.session_date && r.session_date > toDate) return false;
       return true;
     });
-  }, [records, yearFilter, semFilter, classFilter, fromDate, toDate]);
+  }, [normalizedRecords, yearFilter, semFilter, classFilter, fromDate, toDate]);
 
   const summary = useMemo(() => {
     const total = filteredRecords.length;
@@ -150,7 +224,7 @@ export function HodAttendanceTab({ department, students, records }: HodAttendanc
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div>
               <Label htmlFor="hod-att-year" className="text-[11px] font-semibold">Year</Label>
-              <Select value={yearFilter} onValueChange={setYearFilter}>
+              <Select value={yearFilter} onValueChange={handleYearChange}>
                 <SelectTrigger id="hod-att-year" className="h-8 text-xs mt-1">
                   <SelectValue />
                 </SelectTrigger>

@@ -1,15 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { CheckCircle2, XCircle, Loader2, CalendarClock, ArrowRight } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, CalendarClock, ArrowRight, Settings2, Save } from 'lucide-react';
 import { StaffLeaveApplication } from '@/types/database';
+import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
+import {
+  computeStaffLeaveBalances,
+  DEFAULT_TEACHING_LEAVE_POLICY,
+  resolvePolicyForStaff,
+  staffLeavePolicyService,
+  type LeavePolicySettings,
+} from '@/services/staffLeavePolicyService';
 
 interface HodTeacherLeavesTabProps {
   department: string;
@@ -26,10 +36,77 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
 };
 
 export function HodTeacherLeavesTab({ department, leaves, onDecide }: HodTeacherLeavesTabProps) {
+  const { user } = useAuth();
   const [filter, setFilter] = useState<'all' | 'pending' | 'forwarded' | 'decided'>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [policy, setPolicy] = useState<LeavePolicySettings>(DEFAULT_TEACHING_LEAVE_POLICY);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [policyError, setPolicyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    staffLeavePolicyService
+      .getConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setPolicy(resolvePolicyForStaff(cfg, 'teacher', department));
+        setPolicyError(null);
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        setPolicyError(err?.message || null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [department]);
+
+  const handleSavePolicy = async () => {
+    setSavingPolicy(true);
+    setPolicyError(null);
+    try {
+      const saved = await staffLeavePolicyService.saveTeachingDepartmentPolicy(
+        department,
+        {
+          casualLeaveAnnual: Math.max(0, Number(policy.casualLeaveAnnual || 0)),
+          medicalLeaveAnnual: Math.max(0, Number(policy.medicalLeaveAnnual || 0)),
+          earnedLeaveAnnual: Math.max(0, Number(policy.earnedLeaveAnnual || 0)),
+          earnedLeaveAccrualPerMonth: Math.max(0, Number(policy.earnedLeaveAccrualPerMonth || 0)),
+          maxCarryForward: Math.max(0, Number(policy.maxCarryForward || 0)),
+          maxConsecutiveDays: Math.max(1, Number(policy.maxConsecutiveDays || 1)),
+          requireAdvanceNoticeDays: Math.max(0, Number(policy.requireAdvanceNoticeDays || 0)),
+        },
+        user?.name || user?.email || 'HOD'
+      );
+      setPolicy(resolvePolicyForStaff(saved, 'teacher', department));
+      toast.success(`Teaching leave policy saved for ${department}.`);
+    } catch (err: any) {
+      const msg = err?.message || 'Could not save department leave policy.';
+      setPolicyError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingPolicy(false);
+    }
+  };
+
+  const balancesByUser = useMemo(() => {
+    const grouped = new Map<string, StaffLeaveApplication[]>();
+    for (const l of leaves) {
+      const key = String(l.user_id || l.staff_name || '');
+      if (!key) continue;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key)!.push(l);
+    }
+    const out = new Map<string, ReturnType<typeof computeStaffLeaveBalances>>();
+    grouped.forEach((apps, key) => {
+      out.set(key, computeStaffLeaveBalances(policy, apps));
+    });
+    return out;
+  }, [leaves, policy]);
 
   const filtered = useMemo(() => {
     return leaves.filter((l) => {
@@ -74,6 +151,133 @@ export function HodTeacherLeavesTab({ department, leaves, onDecide }: HodTeacher
           <ArrowRight className="w-3.5 h-3.5" />
           <Badge variant="outline" className="bg-emerald-100 border-emerald-300 text-emerald-900">4. Leave Confirmed</Badge>
         </CardContent>
+      </Card>
+
+      {/* Department Teaching Leave Policy & Earned Leave Settings */}
+      <Card className="border-teal-200/80">
+        <CardHeader className="py-3 px-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
+                <Settings2 className="w-4 h-4 text-teal-700" />
+                Department Leave Policy &amp; Earned Leave ({department})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                CL: {policy.casualLeaveAnnual}/yr • ML: {policy.medicalLeaveAnnual}/yr • EL: {policy.earnedLeaveAnnual}/yr ({policy.earnedLeaveAccrualPerMonth}/mo) • Teaching staff only
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs"
+              onClick={() => setPolicyOpen((v) => !v)}
+            >
+              {policyOpen ? 'Hide Settings' : 'Configure Policy'}
+            </Button>
+          </div>
+        </CardHeader>
+        {policyOpen && (
+          <CardContent className="pt-0 pb-4 px-4 space-y-3 border-t border-slate-100">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pt-3 text-xs">
+              <div className="space-y-1">
+                <Label htmlFor="hod-cl-annual" className="text-[11px]">Casual Leave / Year</Label>
+                <Input
+                  id="hod-cl-annual"
+                  type="number"
+                  min={0}
+                  value={policy.casualLeaveAnnual}
+                  onChange={(e) => setPolicy((p) => ({ ...p, casualLeaveAnnual: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="hod-ml-annual" className="text-[11px]">Medical Leave / Year</Label>
+                <Input
+                  id="hod-ml-annual"
+                  type="number"
+                  min={0}
+                  value={policy.medicalLeaveAnnual}
+                  onChange={(e) => setPolicy((p) => ({ ...p, medicalLeaveAnnual: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="hod-el-annual" className="text-[11px]">Earned Leave / Year</Label>
+                <Input
+                  id="hod-el-annual"
+                  type="number"
+                  min={0}
+                  value={policy.earnedLeaveAnnual}
+                  onChange={(e) => setPolicy((p) => ({ ...p, earnedLeaveAnnual: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="hod-el-accrual" className="text-[11px]">EL Accrual / Month</Label>
+                <Input
+                  id="hod-el-accrual"
+                  type="number"
+                  min={0}
+                  step={0.25}
+                  value={policy.earnedLeaveAccrualPerMonth}
+                  onChange={(e) => setPolicy((p) => ({ ...p, earnedLeaveAccrualPerMonth: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="hod-carry-fwd" className="text-[11px]">Max Carry Forward</Label>
+                <Input
+                  id="hod-carry-fwd"
+                  type="number"
+                  min={0}
+                  value={policy.maxCarryForward}
+                  onChange={(e) => setPolicy((p) => ({ ...p, maxCarryForward: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="hod-max-days" className="text-[11px]">Max Consecutive Days</Label>
+                <Input
+                  id="hod-max-days"
+                  type="number"
+                  min={1}
+                  value={policy.maxConsecutiveDays}
+                  onChange={(e) => setPolicy((p) => ({ ...p, maxConsecutiveDays: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="hod-notice-days" className="text-[11px]">Advance Notice (Days)</Label>
+                <Input
+                  id="hod-notice-days"
+                  type="number"
+                  min={0}
+                  value={policy.requireAdvanceNoticeDays}
+                  onChange={(e) => setPolicy((p) => ({ ...p, requireAdvanceNoticeDays: Number(e.target.value) }))}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+            {policyError && (
+              <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2.5 py-1.5">
+                {policyError}
+              </p>
+            )}
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 text-xs bg-teal-700 hover:bg-teal-800 text-white"
+                disabled={savingPolicy}
+                onClick={() => void handleSavePolicy()}
+              >
+                {savingPolicy ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1.5" />}
+                Save Department Policy
+              </Button>
+            </div>
+          </CardContent>
+        )}
       </Card>
 
       <Card>
@@ -121,6 +325,7 @@ export function HodTeacherLeavesTab({ department, leaves, onDecide }: HodTeacher
                     <TableHead>Teacher</TableHead>
                     <TableHead>Leave Type</TableHead>
                     <TableHead>Dates & Days</TableHead>
+                    <TableHead>Remaining Balance</TableHead>
                     <TableHead>Reason</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">HOD Action</TableHead>
@@ -130,6 +335,7 @@ export function HodTeacherLeavesTab({ department, leaves, onDecide }: HodTeacher
                   {filtered.map((l) => {
                     const canDecide = l.status === 'Pending_HOD' || l.status === 'Pending';
                     const st = STATUS_LABELS[l.status] || { label: l.status, cls: 'bg-slate-50 text-slate-700' };
+                    const bal = balancesByUser.get(String(l.user_id || l.staff_name || ''));
                     return (
                       <TableRow key={l.id} className="text-xs">
                         <TableCell>
@@ -142,6 +348,17 @@ export function HodTeacherLeavesTab({ department, leaves, onDecide }: HodTeacher
                         <TableCell>
                           <p className="font-medium text-slate-800">{l.total_days} Day(s)</p>
                           <p className="text-[11px] text-slate-500">{l.start_date} to {l.end_date}</p>
+                        </TableCell>
+                        <TableCell>
+                          {bal ? (
+                            <div className="space-y-0.5 text-[11px] whitespace-nowrap">
+                              <p className="text-slate-700">CL: <span className="font-semibold">{bal.casual.remaining}</span>/{bal.casual.entitled}</p>
+                              <p className="text-slate-700">ML: <span className="font-semibold">{bal.medical.remaining}</span>/{bal.medical.entitled}</p>
+                              <p className="text-slate-700">EL: <span className="font-semibold">{bal.earned.remaining}</span>/{bal.earned.entitled}</p>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
                         </TableCell>
                         <TableCell className="max-w-[240px]">
                           <p className="text-slate-700 line-clamp-2">{l.reason}</p>

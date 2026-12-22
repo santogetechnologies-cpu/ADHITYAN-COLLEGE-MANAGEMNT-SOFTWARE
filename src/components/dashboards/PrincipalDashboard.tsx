@@ -849,17 +849,19 @@ export default function PrincipalDashboard() {
               <span className="sm:hidden">Circular</span>
             </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLogout}
-              className="h-8 text-xs font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
-              aria-label="Logout"
-              title="Sign out of Principal Portal"
-            >
-              <LogOut className="w-3.5 h-3.5 sm:mr-1.5" />
-              <span className="hidden sm:inline">Logout</span>
-            </Button>
+            {!insideAdminShell && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleLogout}
+                className="h-8 text-xs font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
+                aria-label="Logout"
+                title="Sign out of Principal Portal"
+              >
+                <LogOut className="w-3.5 h-3.5 sm:mr-1.5" />
+                <span className="hidden sm:inline">Logout</span>
+              </Button>
+            )}
           </div>
         </header>
 
