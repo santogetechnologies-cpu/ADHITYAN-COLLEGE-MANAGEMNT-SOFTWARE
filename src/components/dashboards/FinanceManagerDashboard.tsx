@@ -1071,15 +1071,6 @@ export default function FinanceManagerDashboard() {
                       </SelectContent>
                     </Select>
                   </div>
-
-                  <div className="flex items-center space-x-2">
-                    <Button size="sm" onClick={() => setAddFeeInvoiceOpen(true)} className="h-8 text-xs">
-                      <Plus className="w-3.5 h-3.5 mr-1" /> Single Invoice
-                    </Button>
-                    <Button size="sm" onClick={() => openCollectDialog()} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-                      <CreditCard className="w-3.5 h-3.5 mr-1" /> Collect Payment
-                    </Button>
-                  </div>
                 </div>
               </div>
 
