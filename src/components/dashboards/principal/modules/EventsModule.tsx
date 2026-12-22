@@ -78,6 +78,26 @@ export function EventsModule({
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }, [events, categoryFilter, searchTerm]);
 
+  const resetForm = () => {
+    setEditingEventId(null);
+    setFormData({
+      title: '',
+      description: '',
+      date: new Date().toISOString().split('T')[0],
+      time: '09:00',
+      location: 'Campus Auditorium / Main Block',
+      category: 'academic',
+      target_audience: 'all',
+      priority: 'medium',
+      status: 'upcoming'
+    });
+  };
+
+  const handleOpenCreate = () => {
+    resetForm();
+    setAddModalOpen(true);
+  };
+
   const handleOpenEdit = (evt: CalendarEvent) => {
     setEditingEventId(evt.id);
     setFormData({
@@ -117,18 +137,7 @@ export function EventsModule({
 
       if (ok) {
         setAddModalOpen(false);
-        setEditingEventId(null);
-        setFormData({
-          title: '',
-          description: '',
-          date: new Date().toISOString().split('T')[0],
-          time: '09:00',
-          location: 'Campus Auditorium / Main Block',
-          category: 'academic',
-          target_audience: 'all',
-          priority: 'medium',
-          status: 'upcoming'
-        });
+        resetForm();
       }
     } finally {
       setSubmitting(false);
@@ -165,7 +174,7 @@ export function EventsModule({
 
         <Button
           size="sm"
-          onClick={() => setAddModalOpen(true)}
+          onClick={handleOpenCreate}
           className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs shrink-0"
         >
           <Plus className="w-3.5 h-3.5 mr-1" />
@@ -321,7 +330,7 @@ export function EventsModule({
       </div>
 
       {/* 4. Schedule Event Modal */}
-      <Dialog open={addModalOpen} onOpenChange={setAddModalOpen}>
+      <Dialog open={addModalOpen} onOpenChange={(open) => { setAddModalOpen(open); if (!open) resetForm(); }}>
         <DialogContent className="max-w-md bg-white p-5 rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold text-slate-900 flex items-center space-x-2">
