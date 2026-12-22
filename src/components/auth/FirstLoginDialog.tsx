@@ -203,6 +203,7 @@ export function FirstLoginDialog({
               </Label>
               <Input
                 id="first-login-id"
+                autoComplete="username"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder={
@@ -321,6 +322,7 @@ export function FirstLoginDialog({
               <Input
                 id="first-new-password"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="••••••••"
@@ -336,6 +338,7 @@ export function FirstLoginDialog({
               <Input
                 id="first-confirm-password"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"

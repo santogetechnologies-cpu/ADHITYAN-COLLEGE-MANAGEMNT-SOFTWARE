@@ -18,6 +18,7 @@ import {
 } from '@/services/semesterWorkingDaysService';
 import { timetableTimingService } from '@/services/timetableTimingService';
 import { resolveTeacherPeriodsForClassSubject } from '@/lib/teacherTimetablePeriod';
+import { isValidMobile10, DRIVER_PHONE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 
 async function ensureBrowserAuthSession(): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -1675,9 +1676,13 @@ export const db = {
 
   async createTransportVehicle(vehicle: Omit<T.TransportVehicle, 'id' | 'created_at'>): Promise<T.TransportVehicle | null> {
     try {
+      const trimmedPhone = String(vehicle.driver_phone ?? '').trim();
+      if (!isValidMobile10(trimmedPhone)) {
+        throw new Error(DRIVER_PHONE_VALIDATION_ERROR);
+      }
       const admin = await getAdminClient();
       const client = admin || supabase;
-      const { data, error } = await client.from('transport_vehicles').insert(vehicle).select().single();
+      const { data, error } = await client.from('transport_vehicles').insert({ ...vehicle, driver_phone: trimmedPhone }).select().single();
       if (error) throw error;
       return data;
     } catch (err) {
@@ -1688,9 +1693,17 @@ export const db = {
 
   async updateTransportVehicle(id: string, updates: Partial<T.TransportVehicle>): Promise<boolean> {
     try {
+      const normalizedUpdates = { ...updates };
+      if (normalizedUpdates.driver_phone !== undefined) {
+        const trimmedPhone = String(normalizedUpdates.driver_phone ?? '').trim();
+        if (!isValidMobile10(trimmedPhone)) {
+          throw new Error(DRIVER_PHONE_VALIDATION_ERROR);
+        }
+        normalizedUpdates.driver_phone = trimmedPhone;
+      }
       const admin = await getAdminClient();
       const client = admin || supabase;
-      const { error } = await client.from('transport_vehicles').update({ ...updates, updated_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await client.from('transport_vehicles').update({ ...normalizedUpdates, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
       return true;
     } catch (err) {
@@ -4275,65 +4288,67 @@ export const db = {
   // ---------------------------------------------------------------------------
   async getParentStudentLinks(parentId?: string): Promise<Array<T.ParentStudentLink & { student?: T.Profile }>> {
     try {
-      // 1. Primary: Use backend action with service role to bypass client RLS and enrich with student profiles
-      try {
-        const res = await callAdminBackendAction('get_parent_student_links', { parentId });
-        if (res?.success && Array.isArray(res.links)) {
-          const links = res.links as Array<T.ParentStudentLink & { student?: any }>;
-          const ids = links.map((l) => l.student?.id || l.student_id).filter(Boolean);
-          if (ids.length > 0) {
-            try {
-              const { data: canonRows } = await supabase
-                .from('students')
-                .select('user_id, student_id, roll_number, current_semester, academic_year, batch, admission_date, date_of_birth, gender, blood_group, phone, address, parent_name, parent_phone, guardian_name, guardian_phone, class_name, department, status')
-                .in('user_id', ids);
-              const canonMap = new Map((canonRows || []).map((st: any) => [st.user_id, st]));
-              return links.map((link) => {
-                const st = canonMap.get(link.student?.id || link.student_id);
-                if (!st || !link.student) return link;
-                const sem = Number(st.current_semester ?? link.student.current_semester ?? 0) || undefined;
-                return {
-                  ...link,
-                  student: {
-                    ...link.student,
-                    class_name: st.class_name || link.student.class_name,
-                    department: st.department || link.student.department,
-                    current_semester: sem,
-                    current_year: sem ? Math.ceil(sem / 2) : link.student.current_year,
-                    academic_year: st.academic_year || link.student.academic_year,
-                    batch: st.batch || link.student.batch,
-                    admission_date: st.admission_date || link.student.admission_date,
-                    date_of_birth: st.date_of_birth || link.student.date_of_birth,
-                    gender: st.gender || link.student.gender,
-                    blood_group: st.blood_group || link.student.blood_group,
-                    phone: st.phone || link.student.phone,
-                    address: st.address || link.student.address,
-                    parent_name: st.parent_name || st.guardian_name || link.student.parent_name,
-                    parent_phone: st.parent_phone || st.guardian_phone || link.student.parent_phone,
-                    guardian_name: st.guardian_name || link.student.guardian_name,
-                    guardian_phone: st.guardian_phone || link.student.guardian_phone,
-                    status: st.status || link.student.status,
-                    student_id: st.student_id || link.student.student_id,
-                    roll_number: st.roll_number || link.student.roll_number,
-                  },
-                };
-              });
-            } catch {
-              return links;
-            }
-          }
-          return links;
-        }
-      } catch (beErr) {
-        console.warn('Backend get_parent_student_links fallback:', beErr);
-      }
-
-      // 2. Direct client query fallback
+      // 1. Primary: Direct RLS-scoped client query first (avoids unnecessary /api/admin/users call & 403s when local server lacks SUPABASE_SECRET_KEY)
       let query = supabase.from('parent_student_links').select('*');
       if (parentId) query = query.eq('parent_id', parentId);
       const { data: initialData, error: initialError } = await query.order('created_at', { ascending: false });
       let data = initialData;
       const error = initialError;
+
+      // 2. Fallback: Use backend action with service role when direct query errors or returns no rows
+      if (error || !data || data.length === 0) {
+        try {
+          const res = await callAdminBackendAction('get_parent_student_links', { parentId });
+          if (res?.success && Array.isArray(res.links) && res.links.length > 0) {
+            const links = res.links as Array<T.ParentStudentLink & { student?: any }>;
+            const ids = links.map((l) => l.student?.id || l.student_id).filter(Boolean);
+            if (ids.length > 0) {
+              try {
+                const { data: canonRows } = await supabase
+                  .from('students')
+                  .select('user_id, student_id, roll_number, current_semester, academic_year, batch, admission_date, date_of_birth, gender, blood_group, phone, address, parent_name, parent_phone, guardian_name, guardian_phone, class_name, department, status')
+                  .in('user_id', ids);
+                const canonMap = new Map((canonRows || []).map((st: any) => [st.user_id, st]));
+                return links.map((link) => {
+                  const st = canonMap.get(link.student?.id || link.student_id);
+                  if (!st || !link.student) return link;
+                  const sem = Number(st.current_semester ?? link.student.current_semester ?? 0) || undefined;
+                  return {
+                    ...link,
+                    student: {
+                      ...link.student,
+                      class_name: st.class_name || link.student.class_name,
+                      department: st.department || link.student.department,
+                      current_semester: sem,
+                      current_year: sem ? Math.ceil(sem / 2) : link.student.current_year,
+                      academic_year: st.academic_year || link.student.academic_year,
+                      batch: st.batch || link.student.batch,
+                      admission_date: st.admission_date || link.student.admission_date,
+                      date_of_birth: st.date_of_birth || link.student.date_of_birth,
+                      gender: st.gender || link.student.gender,
+                      blood_group: st.blood_group || link.student.blood_group,
+                      phone: st.phone || link.student.phone,
+                      address: st.address || link.student.address,
+                      parent_name: st.parent_name || st.guardian_name || link.student.parent_name,
+                      parent_phone: st.parent_phone || st.guardian_phone || link.student.parent_phone,
+                      guardian_name: st.guardian_name || link.student.guardian_name,
+                      guardian_phone: st.guardian_phone || link.student.guardian_phone,
+                      status: st.status || link.student.status,
+                      student_id: st.student_id || link.student.student_id,
+                      roll_number: st.roll_number || link.student.roll_number,
+                    },
+                  };
+                });
+              } catch {
+                return links;
+              }
+            }
+            return links;
+          }
+        } catch (beErr) {
+          console.warn('Backend get_parent_student_links fallback:', beErr);
+        }
+      }
 
       if ((error || !data || data.length === 0) && parentId) {
         const admin = await getAdminClient();

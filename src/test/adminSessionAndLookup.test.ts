@@ -231,4 +231,31 @@ describe('sessionToken & callAdminApi resilience', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('clears dead session, removes localStorage token, and dispatches auth-session-expired on 400 revoked refresh token even when local expires_at is in the future', async () => {
+    const futureSec = Math.floor(Date.now() / 1000) + 3600;
+    window.localStorage.setItem('adhityan-edu-auth-token', JSON.stringify({ access_token: 'revoked-jwt' }));
+    const expiredEvents: string[] = [];
+    const onExpired = (e: Event) => expiredEvents.push((e as CustomEvent)?.detail?.message || '');
+    window.addEventListener('auth-session-expired', onExpired);
+
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: 'revoked-jwt', expires_at: futureSec } },
+    });
+    mockRefreshSession.mockResolvedValue({
+      data: { session: null },
+      error: { message: 'Invalid Refresh Token: Refresh Token Not Found', status: 400, code: 'refresh_token_not_found' },
+    });
+
+    const { forceRefreshAccessToken, consumeSessionExpiredNotice } = await import('@/lib/sessionToken');
+    const result = await forceRefreshAccessToken();
+
+    expect(result).toBeNull();
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(window.localStorage.getItem('adhityan-edu-auth-token')).toBeNull();
+    expect(expiredEvents.length).toBe(1);
+    expect(consumeSessionExpiredNotice()).toMatch(/expired|revoked/i);
+
+    window.removeEventListener('auth-session-expired', onExpired);
+  });
 });

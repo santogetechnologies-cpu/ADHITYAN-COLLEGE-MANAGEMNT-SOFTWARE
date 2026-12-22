@@ -10,7 +10,6 @@ import { Plus, CreditCard, CheckCircle2, RefreshCw, Loader2, Building2, Users } 
 import { db } from '@/services/supabase/database';
 import { FeeStructure } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
-import { OFFICIAL_COURSES } from '@/constants/courses';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 
 export function FeeStructureManager() {
@@ -32,7 +31,7 @@ export function FeeStructureManager() {
 
   const [form, setForm] = useState({
     title: '',
-    department: OFFICIAL_COURSES[0].name,
+    department: '',
     academic_year: '2026-2027',
     quota: 'Merit' as 'Merit' | 'Management' | 'Lateral_Entry' | 'NRI',
     tuition_fee: '' as string | number,
@@ -53,6 +52,12 @@ export function FeeStructureManager() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!form.department && coursesList.length > 0) {
+      setForm(prev => ({ ...prev, department: coursesList[0].name }));
+    }
+  }, [coursesList, form.department]);
 
   useEffect(() => {
     loadData();

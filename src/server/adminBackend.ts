@@ -258,7 +258,17 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
       return { status: 401, body: { error: 'Missing authorization token. Please sign in again.', code: 'UNAUTHORIZED' } };
     }
 
-    const adminAuthClient = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY || SUPABASE_ANON_KEY, {
+    if (!SUPABASE_SECRET_KEY) {
+      return {
+        status: 503,
+        body: {
+          error: 'Local admin backend is missing SUPABASE_SECRET_KEY in .env.',
+          code: 'MISSING_SERVER_KEY',
+        },
+      };
+    }
+
+    const adminAuthClient = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
@@ -4278,7 +4288,10 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
           return { status: 400, body: { error: pwdError.message, code: pwdError.code || 'PASSWORD_RESET_FAILED' } };
         }
         // The user must choose their own password at next sign-in.
-        await supabaseAdmin.from('profiles').update({ requires_password_change: true }).eq('id', userId);
+        const { error: flagErr } = await supabaseAdmin.from('profiles').update({ requires_password_change: true }).eq('id', userId);
+        if (flagErr) {
+          return { status: 500, body: { error: `Password updated, but failed to set password-change flag: ${flagErr.message}`, code: 'FLAG_UPDATE_FAILED' } };
+        }
 
         return { status: 200, body: { success: true, message: 'Password reset. The user will be asked to choose a new password at next sign-in.' } };
       }

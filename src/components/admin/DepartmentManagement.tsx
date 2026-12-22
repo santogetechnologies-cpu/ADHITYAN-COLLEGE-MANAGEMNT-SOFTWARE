@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -66,14 +66,14 @@ export default function DepartmentManagement() {
     void departmentSubjectsService.getAllSemesterSubjects().then(setSemesterSubjects);
   }, []);
 
-  // TanStack Queries
+  // TanStack Queries (fetch full list once and filter live client-side without DB round-trips per keystroke)
   const {
     data: departments = [],
     isLoading,
     isError,
     error,
     refetch,
-  } = useDepartments(searchTerm);
+  } = useDepartments();
 
   const { data: teachers = [] } = useTeachers();
   const activeTeachers = teachers.filter((t) => (t.status || 'active') === 'active');
@@ -117,7 +117,7 @@ export default function DepartmentManagement() {
       return;
     }
 
-    createMutation.mutate({ ...values, name: trimmedName } as any, {
+    createMutation.mutate({ ...values, name: trimmedName, sectionsCount: Math.max(1, values.duration || 1) * 2 } as any, {
       ...createMutationToast({
         successTitle: 'Department Created',
         successDescription: () => `"${trimmedName}" saved to Supabase.`,
@@ -374,9 +374,17 @@ export default function DepartmentManagement() {
     }
   };
 
-  const filteredDepartments = departments.filter(
-    (d) => durationFilter === 'all' || String(d.duration) === durationFilter
-  );
+  const filteredDepartments = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return departments.filter((d) => {
+      const matchesDuration = durationFilter === 'all' || String(d.duration) === durationFilter;
+      if (!matchesDuration) return false;
+      if (!query) return true;
+      const nameMatch = String(d.name || '').toLowerCase().includes(query);
+      const codeMatch = String(d.code || '').toLowerCase().includes(query);
+      return nameMatch || codeMatch;
+    });
+  }, [departments, searchTerm, durationFilter]);
 
   const totalSections = departments.reduce((sum, d) => sum + Math.max(d.sections.length, d.duration * 2), 0);
   const assignedCount = departments.reduce((sum, d) => sum + d.sections.filter(s => !!s.assignedTeacher).length, 0);
@@ -403,7 +411,7 @@ export default function DepartmentManagement() {
             <DialogHeader>
               <DialogTitle>Add New Department</DialogTitle>
               <DialogDescription>
-                Enter a new department name and configure its duration and semesters.
+                Enter a new department name and configure its duration.
               </DialogDescription>
             </DialogHeader>
 
@@ -420,40 +428,21 @@ export default function DepartmentManagement() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <Label htmlFor="create-duration">Duration (Years)</Label>
-                  <Select 
-                    value={createForm.watch('duration').toString()} 
-                    onValueChange={(value) => createForm.setValue('duration', parseInt(value))}
-                  >
-                    <SelectTrigger id="create-duration">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[1, 2, 3, 4, 5, 6].map(year => (
-                        <SelectItem key={year} value={year.toString()}>{year} Year{year > 1 ? 's' : ''}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="create-sections">Semester</Label>
-                  <Select 
-                    value={createForm.watch('sectionsCount').toString()} 
-                    onValueChange={(value) => createForm.setValue('sectionsCount', parseInt(value))}
-                  >
-                    <SelectTrigger id="create-sections">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 6 }, (_, i) => i + 1).map(count => (
-                        <SelectItem key={count} value={count.toString()}>{count} Semester{count > 1 ? 's' : ''}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="space-y-1">
+                <Label htmlFor="create-duration">Duration (Years)</Label>
+                <Select 
+                  value={createForm.watch('duration').toString()} 
+                  onValueChange={(value) => createForm.setValue('duration', parseInt(value))}
+                >
+                  <SelectTrigger id="create-duration">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[1, 2, 3, 4, 5, 6].map(year => (
+                      <SelectItem key={year} value={year.toString()}>{year} Year{year > 1 ? 's' : ''}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <Button type="submit" disabled={createMutation.isPending} className="w-full mt-2">
@@ -518,6 +507,8 @@ export default function DepartmentManagement() {
           />
           {searchTerm && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={() => setSearchTerm('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -546,8 +537,8 @@ export default function DepartmentManagement() {
         error={error}
         isEmpty={filteredDepartments.length === 0}
         onRetry={() => refetch()}
-        emptyTitle={searchTerm || durationFilter !== 'all' ? 'No matching departments' : 'No departments configured'}
-        emptyDescription={searchTerm || durationFilter !== 'all' ? 'No courses matching your current search/filter criteria were found.' : 'Click "Add Department" to register college programs.'}
+        emptyTitle={searchTerm.trim() || durationFilter !== 'all' ? 'No matching departments or programs found' : 'No departments configured'}
+        emptyDescription={searchTerm.trim() || durationFilter !== 'all' ? 'No courses matching your current search/filter criteria were found.' : 'Click "Add Department" to register college programs.'}
         emptyAction={{
           label: 'Add Department',
           onClick: () => setIsCreateOpen(true),

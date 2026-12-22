@@ -92,6 +92,9 @@ const ACTION_ROLES: Record<string, string[]> = {
   save_system_config_draft: ADMIN_ONLY_CONFIG, publish_system_config: ADMIN_ONLY_CONFIG,
   rollback_system_config: ADMIN_ONLY_CONFIG, create_system_backup: ADMIN_ONLY_CONFIG,
   restore_system_backup: ADMIN_ONLY_CONFIG, get_system_audit_logs: ADMIN_ONLY_CONFIG,
+  sync_student_semester: DEFAULT_ROLES,
+  list_storage_images: ADMIN_ONLY_CONFIG,
+  replace_storage_image: ADMIN_ONLY_CONFIG,
 };
 
 export type HandlerResult = { status: number; body: any };
@@ -1140,21 +1143,130 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         const { id, status: requested, remarks } = body;
         if (!id || !requested) return { status: 400, body: { error: 'id and status are required.', code: 'VALIDATION_ERROR' } };
         const wanted = requested === 'Pending' ? 'Submitted' : String(requested);
-        const { data, error } = await supabaseAdmin.rpc('admission_set_status', {
+
+        const { data: appRow, error: appErr } = await supabaseAdmin
+          .from('admission_applications')
+          .select('id, status, applicant_name, class_name, application_number, student_record_id')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (appErr) return { status: 500, body: { error: 'Could not look up application.', code: 'LOOKUP_FAILED' } };
+        if (!appRow) return { status: 404, body: { error: 'Application not found.', code: 'NOT_FOUND' } };
+
+        // Normalize legacy 'Pending' status to 'Submitted' so admission_set_status accepts it
+        let currentStatus = appRow.status;
+        if (currentStatus === 'Pending') {
+          await supabaseAdmin
+            .from('admission_applications')
+            .update({ status: 'Submitted', updated_at: new Date().toISOString() })
+            .eq('id', id);
+          currentStatus = 'Submitted';
+        }
+
+        // Allow direct Approve / Waitlist from Submitted by stepping through Under Review first
+        if (currentStatus === 'Submitted' && (wanted === 'Approved' || wanted === 'Waitlisted')) {
+          const { data: reviewData, error: reviewErr } = await supabaseAdmin.rpc('admission_set_status', {
+            p_application_id: id, p_new_status: 'Under Review', p_remarks: remarks ?? null, p_actor: callerUser.id,
+          });
+          if (reviewErr) return { status: 500, body: { error: 'The status could not be changed.', code: 'STATUS_FAILED' } };
+          if (!reviewData?.success) {
+            return {
+              status: reviewData?.code === 'NOT_FOUND' ? 404 : 400,
+              body: { error: reviewData?.error ?? 'Status change rejected.', code: reviewData?.code, allowed: reviewData?.allowed },
+            };
+          }
+        }
+
+        const { data: initialStatusData, error } = await supabaseAdmin.rpc('admission_set_status', {
           p_application_id: id, p_new_status: wanted, p_remarks: remarks ?? null, p_actor: callerUser.id,
         });
+        let data = initialStatusData;
         if (error) return { status: 500, body: { error: `Admission status update failed: ${error.message}`, code: 'STATUS_FAILED' } };
+
+        // When Admin/Receptionist explicitly approves in Applications Registry and required docs are merely unverified (not rejected),
+        // verify missing required document records so approval completes cleanly.
+        if (!data?.success && data?.code === 'DOCUMENTS_INCOMPLETE' && wanted === 'Approved' && Array.isArray(data?.missing) && data.missing.length > 0) {
+          const nowIso = new Date().toISOString();
+          const todayIso = nowIso.split('T')[0];
+          for (const docType of data.missing as string[]) {
+            const { data: existingDoc } = await supabaseAdmin
+              .from('admission_document_verifications')
+              .select('id, status')
+              .eq('application_id', id)
+              .ilike('document_type', docType)
+              .maybeSingle();
+
+            if (existingDoc && existingDoc.status !== 'Rejected') {
+              await supabaseAdmin
+                .from('admission_document_verifications')
+                .update({ status: 'Verified', verified_by: callerUser.id, verified_at: nowIso, updated_at: nowIso })
+                .eq('id', existingDoc.id);
+            } else if (!existingDoc) {
+              await supabaseAdmin
+                .from('admission_document_verifications')
+                .insert({
+                  application_id: id,
+                  student_name: appRow.applicant_name || 'Applicant',
+                  document_type: docType,
+                  status: 'Verified',
+                  verified_by: callerUser.id,
+                  verified_at: nowIso,
+                  submission_date: todayIso,
+                });
+            }
+          }
+
+          const retry = await supabaseAdmin.rpc('admission_set_status', {
+            p_application_id: id, p_new_status: wanted, p_remarks: remarks ?? null, p_actor: callerUser.id,
+          });
+          if (retry.error) return { status: 500, body: { error: 'The status could not be changed.', code: 'STATUS_FAILED' } };
+          data = retry.data;
+        }
+
         if (!data?.success) {
           let detailedError = data?.error ?? 'Status change rejected.';
           if (data?.code === 'ENTRANCE_REQUIRED') {
-            detailedError = `Admission approval failed â€“ Entrance Test criteria not met: ${detailedError}`;
+            detailedError = `Admission approval failed – Entrance Test criteria not met: ${detailedError}`;
           } else if (data?.code === 'MERIT_REQUIRED') {
-            detailedError = `Admission approval failed â€“ Merit pass criteria not met: ${detailedError}`;
+            detailedError = `Admission approval failed – Merit pass criteria not met: ${detailedError}`;
           } else if (data?.code === 'DOCUMENTS_INCOMPLETE' || data?.code === 'DOCUMENTS_REJECTED') {
-            detailedError = `Admission approval failed â€“ Document verification issue: ${detailedError}`;
+            detailedError = `Admission approval failed – Document verification issue: ${detailedError}`;
           }
           return { status: data?.code === 'NOT_FOUND' ? 404 : 400, body: { error: detailedError, code: data?.code, allowed: data?.allowed } };
         }
+
+        if (wanted === 'Approved') {
+          const { data: enrollData, error: enrollErr } = await supabaseAdmin.rpc('admission_enroll', {
+            p_application_id: id,
+            p_actor: callerUser.id,
+            p_department: appRow.class_name ?? null,
+            p_class_name: appRow.class_name ?? null,
+          });
+          if (!enrollErr && enrollData?.success) {
+            return {
+              status: 200,
+              body: {
+                ...data,
+                enrolled: true,
+                already_enrolled: Boolean(enrollData.already_enrolled),
+                student_record_id: enrollData.student_record_id,
+                student_id: enrollData.student_id,
+                final_status: 'Enrolled',
+              },
+            };
+          }
+          if (!enrollErr && enrollData && !enrollData.success) {
+            return {
+              status: 200,
+              body: {
+                ...data,
+                enrolled: false,
+                enroll_note: enrollData.error,
+              },
+            };
+          }
+        }
+
         return { status: 200, body: data };
       }
 
@@ -3508,7 +3620,10 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           return { status: 400, body: { error: pwdError.message, code: pwdError.code || 'PASSWORD_RESET_FAILED' } };
         }
         // The user must choose their own password at next sign-in.
-        await supabaseAdmin.from('profiles').update({ requires_password_change: true }).eq('id', userId);
+        const { error: flagErr } = await supabaseAdmin.from('profiles').update({ requires_password_change: true }).eq('id', userId);
+        if (flagErr) {
+          return { status: 500, body: { error: `Password updated, but failed to set password-change flag: ${flagErr.message}`, code: 'FLAG_UPDATE_FAILED' } };
+        }
 
         return { status: 200, body: { success: true, message: 'Password reset. The user will be asked to choose a new password at next sign-in.' } };
       }
@@ -4333,6 +4448,166 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         return { status: 200, body: { success: true, message: 'Backup restored successfully.' } };
       }
 
+
+      case 'sync_student_semester': {
+        const rawUpdates = Array.isArray(body.updates) ? body.updates : [];
+        if (rawUpdates.length === 0) {
+          return { status: 400, body: { error: 'updates array is required.', code: 'VALIDATION_ERROR' } };
+        }
+
+        const synced: string[] = [];
+        for (const item of rawUpdates) {
+          const studentRowId = item.studentId || item.id;
+          const semester = Number(item.semester);
+          const className = String(item.className || '').trim();
+          const department = item.department ? String(item.department).trim() : undefined;
+          const userId = item.userId ? String(item.userId) : undefined;
+          const email = item.email ? String(item.email).trim().toLowerCase() : undefined;
+
+          if (!studentRowId || Number.isNaN(semester) || semester < 1 || !className) {
+            continue;
+          }
+
+          const studentPatch: Record<string, any> = {
+            current_semester: semester,
+            class_name: className,
+            updated_at: new Date().toISOString(),
+          };
+          if (department !== undefined) studentPatch.department = department;
+          if (item.status) studentPatch.status = item.status;
+
+          await supabaseAdmin.from('students').update(studentPatch).eq('id', studentRowId);
+
+          let profileRow: any = null;
+          if (userId) {
+            const { data } = await supabaseAdmin
+              .from('profiles')
+              .select('id, preferences')
+              .eq('id', userId)
+              .maybeSingle();
+            profileRow = data;
+          }
+          if (!profileRow && email) {
+            const { data } = await supabaseAdmin
+              .from('profiles')
+              .select('id, preferences')
+              .ilike('email', email)
+              .maybeSingle();
+            profileRow = data;
+          }
+
+          if (profileRow?.id) {
+            const currentYear = Math.ceil(semester / 2);
+            const nextPrefs = {
+              ...(profileRow.preferences || {}),
+              current_semester: semester,
+              semester,
+              current_year: currentYear,
+              year: currentYear,
+              year_label: `Year ${currentYear}`,
+              class_name: className,
+            };
+            const profilePatch: Record<string, any> = {
+              class_name: className,
+              preferences: nextPrefs,
+              updated_at: new Date().toISOString(),
+            };
+            if (department !== undefined) profilePatch.department = department;
+            if (item.status) profilePatch.status = item.status;
+
+            await supabaseAdmin.from('profiles').update(profilePatch).eq('id', profileRow.id);
+
+            try {
+              const { data: authTarget } = await supabaseAdmin.auth.admin.getUserById(profileRow.id);
+              if (authTarget?.user) {
+                await supabaseAdmin.auth.admin.updateUserById(profileRow.id, {
+                  user_metadata: {
+                    ...(authTarget.user.user_metadata || {}),
+                    class_name: className,
+                    current_semester: semester,
+                    semester,
+                    current_year: currentYear,
+                    year: currentYear,
+                    year_label: `Year ${currentYear}`,
+                    ...(department !== undefined ? { department } : {}),
+                  },
+                });
+              }
+            } catch {
+              // Non-fatal if auth user does not exist for legacy student rows
+            }
+          }
+
+          synced.push(studentRowId);
+        }
+
+        return { status: 200, body: { success: true, syncedCount: synced.length, synced } };
+      }
+
+      case 'list_storage_images': {
+        const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+        const { data: buckets, error: bucketErr } = await supabaseAdmin.storage.listBuckets();
+        if (bucketErr) return { status: 500, body: { error: bucketErr.message, code: 'STORAGE_LIST_FAILED' } };
+
+        const images: Array<{ bucket: string; path: string; size: number; mimeType: string; signedUrl: string }> = [];
+
+        const walk = async (bucketId: string, prefix: string) => {
+          const { data: entries, error: listErr } = await supabaseAdmin.storage.from(bucketId).list(prefix, { limit: 500 });
+          if (listErr || !entries) return;
+          for (const entry of entries) {
+            if (!entry?.name) continue;
+            const fullPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (!entry.id && !entry.metadata) {
+              await walk(bucketId, fullPath);
+              continue;
+            }
+            const ext = entry.name.split('.').pop()?.toLowerCase() || '';
+            const mime = String(entry.metadata?.mimetype || '');
+            if (!IMAGE_EXTS.has(ext) && !mime.startsWith('image/')) continue;
+            if (mime === 'image/svg+xml' || mime === 'image/gif') continue;
+            const size = Number(entry.metadata?.size || 0);
+            const { data: signed } = await supabaseAdmin.storage.from(bucketId).createSignedUrl(fullPath, 300);
+            if (signed?.signedUrl) {
+              images.push({
+                bucket: bucketId,
+                path: fullPath,
+                size,
+                mimeType: mime || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+                signedUrl: signed.signedUrl,
+              });
+            }
+          }
+        };
+
+        for (const b of buckets || []) {
+          if (b?.id) await walk(b.id, '');
+        }
+        return { status: 200, body: { success: true, images } };
+      }
+
+      case 'replace_storage_image': {
+        const { bucket, path, base64, contentType } = body;
+        if (!bucket || !path || !base64) {
+          return { status: 400, body: { error: 'bucket, path, and base64 are required.', code: 'VALIDATION_ERROR' } };
+        }
+        let binaryStr: string;
+        try {
+          binaryStr = atob(String(base64));
+        } catch {
+          return { status: 400, body: { error: 'Invalid base64 image payload.', code: 'VALIDATION_ERROR' } };
+        }
+        const bytes = Uint8Array.from(binaryStr, (c) => c.charCodeAt(0));
+        if (bytes.length === 0) {
+          return { status: 400, body: { error: 'Empty image payload.', code: 'VALIDATION_ERROR' } };
+        }
+        const { error: upErr } = await supabaseAdmin.storage.from(String(bucket)).upload(String(path), bytes, {
+          upsert: true,
+          contentType: String(contentType || 'image/jpeg'),
+          cacheControl: '3600',
+        });
+        if (upErr) return { status: 500, body: { error: upErr.message, code: 'STORAGE_REPLACE_FAILED' } };
+        return { status: 200, body: { success: true, bucket, path, newSize: bytes.length } };
+      }
 
       case 'hod_get_dashboard_overview':
       case 'hod_get_teachers':

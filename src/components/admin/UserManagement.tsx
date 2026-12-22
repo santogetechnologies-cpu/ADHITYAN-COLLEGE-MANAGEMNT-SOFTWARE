@@ -2310,6 +2310,7 @@ export default function UserManagement() {
               <Label className="text-xs font-semibold">New Password (Min 6 Characters) *</Label>
               <Input
                 type="text"
+                autoComplete="new-password"
                 placeholder="Enter new password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -2579,6 +2580,7 @@ export default function UserManagement() {
               <Label className="text-xs font-semibold">Password *</Label>
               <Input
                 type="password"
+                autoComplete="new-password"
                 placeholder="Minimum 6 characters"
                 value={studentFormData.password}
                 onChange={(e) => setStudentFormData({ ...studentFormData, password: e.target.value })}

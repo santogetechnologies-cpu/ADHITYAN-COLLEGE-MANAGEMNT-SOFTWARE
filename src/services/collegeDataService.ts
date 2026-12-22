@@ -48,6 +48,10 @@ class CollegeDataService {
     action: DataChangeEventPayload['action'], 
     data?: any
   ): void {
+    if (entity === 'departments' || entity === 'courses') {
+      this.coursesCache.clear();
+      this.departmentsCache.clear();
+    }
     if (typeof window !== 'undefined') {
       const payload: DataChangeEventPayload = {
         entity,

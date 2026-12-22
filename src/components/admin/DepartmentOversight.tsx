@@ -22,7 +22,7 @@ import { Link } from 'react-router-dom';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
-import { OFFICIAL_COURSES } from '@/constants/courses';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import type { Department, Profile } from '@/types/database.types';
 
 interface DeptView {
@@ -41,7 +41,8 @@ export function DepartmentOversight() {
   const [totalFaculty, setTotalFaculty] = useState(0);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [newDeptName, setNewDeptName] = useState(OFFICIAL_COURSES[0].name);
+  const { collegeCourses } = useCollegeCourses();
+  const [newDeptName, setNewDeptName] = useState('');
   const [newDuration, setNewDuration] = useState('3');
   const { toast } = useToast();
 
@@ -278,13 +279,13 @@ export function DepartmentOversight() {
                 value={newDeptName}
                 onValueChange={(val) => {
                   setNewDeptName(val);
-                  const match = OFFICIAL_COURSES.find(c => c.name === val);
+                  const match = collegeCourses.find(c => c.name === val);
                   if (match) setNewDuration(String(match.durationYears));
                 }}
               >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {OFFICIAL_COURSES.map(c => (
+                  {collegeCourses.map(c => (
                     <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
                   ))}
                 </SelectContent>

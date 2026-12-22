@@ -76,7 +76,7 @@ async function runTransportWorkflowSuite() {
       vehicle_type: 'Bus',
       route_name: 'Route 4 - Singanallur & Ramanathapuram Campus Express',
       driver_name: 'A. Joseph (Auxiliary Driver)',
-      driver_phone: '+91 98765 43222',
+      driver_phone: '9876543222',
       capacity: 40,
       occupied_seats: 15,
       status: 'active',

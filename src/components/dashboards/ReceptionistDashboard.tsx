@@ -50,7 +50,7 @@ import { ComprehensiveAdmissionDialog } from '@/components/admission/Comprehensi
 import { ApprovedAdmissionsAwaitingLoginSection } from '@/components/admission/ApprovedAdmissionsAwaitingLoginSection';
 import { ComprehensiveStudentSearchDialog } from '@/components/reception/ComprehensiveStudentSearchDialog';
 import { ParentAccountManagementDialog } from '@/components/parent/ParentAccountManagementDialog';
-import { OFFICIAL_COURSES } from '@/constants/courses';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 
 const ALL_ROLES_LIST = [
   { id: 'student', label: 'Students' },
@@ -73,6 +73,7 @@ const ALL_ROLES_LIST = [
 
 export default function ReceptionistDashboard() {
   const { toast } = useToast();
+  const { collegeCourses } = useCollegeCourses();
   const [loading, setLoading] = useState(true);
   const [visitors, setVisitors] = useState<ReceptionVisitor[]>([]);
   const [appointments, setAppointments] = useState<ReceptionAppointment[]>([]);
@@ -137,7 +138,7 @@ export default function ReceptionistDashboard() {
     parent_name: '',
     contact: '',
     email: '',
-    grade: OFFICIAL_COURSES[0]?.name || '',
+    grade: '',
     priority: 'medium' as 'low' | 'medium' | 'high',
     status: 'pending' as 'pending' | 'in_progress' | 'resolved',
     notes: ''
@@ -385,7 +386,7 @@ export default function ReceptionistDashboard() {
           parent_name: '',
           contact: '',
           email: '',
-          grade: OFFICIAL_COURSES[0]?.name || '',
+          grade: collegeCourses[0]?.name || '',
           priority: 'medium',
           status: 'pending',
           notes: ''
@@ -1347,11 +1348,17 @@ export default function ReceptionistDashboard() {
                     <SelectValue placeholder="Select Paramedical course..." />
                   </SelectTrigger>
                   <SelectContent className="max-h-[220px]">
-                    {OFFICIAL_COURSES.map(c => (
-                      <SelectItem key={c.id} value={c.name}>
-                        {c.name}
+                    {collegeCourses.length === 0 ? (
+                      <SelectItem value="__no_courses__" disabled>
+                        No departments configured yet
                       </SelectItem>
-                    ))}
+                    ) : (
+                      collegeCourses.map(c => (
+                        <SelectItem key={c.id} value={c.name}>
+                          {c.name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>

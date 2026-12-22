@@ -64,10 +64,11 @@ import { ScholarshipManager } from '@/components/finance/ScholarshipManager';
 import { MiscExpensesModule } from '@/components/finance/MiscExpensesModule';
 import { StudentSearchSelect } from '@/components/shared/StudentSearchSelect';
 import { FeeReceiptModal } from '@/components/shared/FeeReceiptModal';
-import { OFFICIAL_COURSES } from '@/constants/courses';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 
 export default function FinanceManagerDashboard() {
   const { toast } = useToast();
+  const { collegeCourses } = useCollegeCourses();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [activeFinanceTab, setActiveFinanceTab] = useState<
@@ -128,7 +129,7 @@ export default function FinanceManagerDashboard() {
     student_id: '',
     student_record_id: '',
     student_name: '',
-    class_name: OFFICIAL_COURSES[0]?.name ? `${OFFICIAL_COURSES[0].name} (Semester 1)` : '',
+    class_name: '',
     total_due: '65000',
     due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
   });
@@ -455,7 +456,7 @@ export default function FinanceManagerDashboard() {
           student_id: '',
           student_record_id: '',
           student_name: '',
-          class_name: OFFICIAL_COURSES[0]?.name ? `${OFFICIAL_COURSES[0].name} (Semester 1)` : '',
+          class_name: collegeCourses[0]?.name ? `${collegeCourses[0].name} (Semester 1)` : '',
           total_due: '65000',
           due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
         });

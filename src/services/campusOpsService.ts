@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { isValidMobile10, DRIVER_PHONE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 import { apiUrl } from '@/lib/apiBase';
 import { invalidateRequestCache } from '@/lib/requestCache';
 
@@ -54,7 +55,9 @@ export const campusOpsService = {
   transportStartDay: async (vehicle: string) => ok(await rpc('transport_generate_day_logs', { p_vehicle: vehicle })),
   async transportSaveVehicle(v: { id?: string | null; vehicle_number: string; route_name: string; driver_name: string; driver_phone?: string; capacity: number; status: string }) {
     if (!v.vehicle_number.trim() || !v.route_name.trim() || !v.driver_name.trim() || !(v.capacity >= 1)) throw new Error('Vehicle number, route, driver name and at least 1 seat are required.');
-    const row = { vehicle_number: v.vehicle_number.trim(), route_name: v.route_name.trim(), driver_name: v.driver_name.trim(), driver_phone: v.driver_phone?.trim() || null, capacity: v.capacity, status: v.status };
+    const trimmedPhone = String(v.driver_phone ?? '').trim();
+    if (!isValidMobile10(trimmedPhone)) throw new Error(DRIVER_PHONE_VALIDATION_ERROR);
+    const row = { vehicle_number: v.vehicle_number.trim(), route_name: v.route_name.trim(), driver_name: v.driver_name.trim(), driver_phone: trimmedPhone, capacity: v.capacity, status: v.status };
     const q = v.id ? sb.from('transport_vehicles').update(row).eq('id', v.id) : sb.from('transport_vehicles').insert(row);
     const { error } = await q;
     if (error) throw new Error(error.code === '23505' ? 'A vehicle with that number already exists.' : error.message);

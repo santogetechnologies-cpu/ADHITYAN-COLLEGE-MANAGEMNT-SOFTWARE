@@ -22,7 +22,7 @@ import { Plus, Loader2, Users, Shield, CheckCircle2, KeyRound, Sparkles } from '
 import { useToast } from '@/hooks/use-toast';
 import { isValidMobile10, sanitizeMobileInput, MOBILE_VALIDATION_ERROR } from '@/lib/phoneValidation';
 import { db } from '@/services/supabase/database';
-import { OFFICIAL_COURSES } from '@/constants/courses';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { parentLinkingService, ParentAccountSummary } from '@/services/parentLinkingService';
 import { RegisteredParentCombobox } from '@/components/shared/RegisteredParentCombobox';
 import { studentParentAuthService, AdmissionConfirmationResult } from '@/services/studentParentAuthService';
@@ -37,6 +37,7 @@ export const NewApplicationDialog = ({ onApplicationAdded }: NewApplicationDialo
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
+  const { collegeCourses } = useCollegeCourses();
 
   const [applicationData, setApplicationData] = useState({
     studentName: '',
@@ -300,9 +301,15 @@ export const NewApplicationDialog = ({ onApplicationAdded }: NewApplicationDialo
                       <SelectValue placeholder="Select official course" />
                     </SelectTrigger>
                     <SelectContent>
-                      {OFFICIAL_COURSES.map(c => (
-                        <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
-                      ))}
+                      {collegeCourses.length === 0 ? (
+                        <SelectItem value="__no_courses__" disabled>
+                          No departments configured yet
+                        </SelectItem>
+                      ) : (
+                        collegeCourses.map(c => (
+                          <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>

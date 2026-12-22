@@ -270,4 +270,70 @@ describe('Admin Department Management & Duplicate Prevention', () => {
     expect(screen.getByText('1 Student')).toBeInTheDocument();
     expect(screen.queryByText(/\/\s*(50|60)\s*Students/i)).toBeNull();
   });
+
+  it('filters departments live while typing (exact, partial, case-insensitive, empty state, and clear restore)', async () => {
+    mockSupabaseFrom.mockImplementation((table: string) => {
+      if (table === 'departments') {
+        return {
+          select: () => ({
+            order: () =>
+              Promise.resolve({
+                data: [
+                  { id: 'dept-1', name: 'B.A English', duration: 3, code: 'BE' },
+                  { id: 'dept-2', name: 'B.tech AI&DS', duration: 4, code: 'AIDS' },
+                  { id: 'dept-3', name: 'B.Sc Nursing', duration: 4, code: 'BSN' },
+                ],
+                error: null,
+              }),
+          }),
+        };
+      }
+      if (table === 'sections') {
+        return { select: () => ({ order: () => Promise.resolve({ data: [], error: null }) }) };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+        }),
+      };
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <DepartmentManagement />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('B.A English')).toBeInTheDocument();
+    expect(screen.getByText('B.tech AI&DS')).toBeInTheDocument();
+    expect(screen.getByText('B.Sc Nursing')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Search programs and departments...');
+
+    // 1. Exact search shows ONLY B.A English
+    fireEvent.change(searchInput, { target: { value: 'B.A English' } });
+    expect(screen.getByText('B.A English')).toBeInTheDocument();
+    expect(screen.queryByText('B.tech AI&DS')).toBeNull();
+    expect(screen.queryByText('B.Sc Nursing')).toBeNull();
+
+    // 2. Partial case-insensitive search ("english")
+    fireEvent.change(searchInput, { target: { value: 'english' } });
+    expect(screen.getByText('B.A English')).toBeInTheDocument();
+    expect(screen.queryByText('B.tech AI&DS')).toBeNull();
+
+    // 3. No matches shows clean empty message
+    fireEvent.change(searchInput, { target: { value: 'Quantum Physics' } });
+    expect(screen.getByText('No matching departments or programs found')).toBeInTheDocument();
+    expect(screen.queryByText('B.A English')).toBeNull();
+    expect(screen.queryByText('B.tech AI&DS')).toBeNull();
+
+    // 4. Clearing search restores all departments
+    fireEvent.click(screen.getByRole('button', { name: /Clear search/i }));
+    expect(screen.getByText('B.A English')).toBeInTheDocument();
+    expect(screen.getByText('B.tech AI&DS')).toBeInTheDocument();
+    expect(screen.getByText('B.Sc Nursing')).toBeInTheDocument();
+  });
 });
