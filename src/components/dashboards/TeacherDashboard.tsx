@@ -52,6 +52,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { departmentSubjectsService } from '@/services/departmentSubjectsService';
+import { invalidateRequestCache } from '@/lib/requestCache';
 import { SubjectCombobox } from '@/components/shared/SubjectCombobox';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { useToast } from '@/hooks/use-toast';
@@ -477,7 +478,7 @@ export function TeacherDashboard() {
             <Button
               variant="outline"
               size="sm"
-              onClick={loadTeacherDashboard}
+              onClick={() => { invalidateRequestCache(); void loadTeacherDashboard(); }}
               disabled={loading}
               className="h-9 text-xs font-medium"
             >

@@ -36,6 +36,7 @@ import { StaffLeaveManager } from '../hr/StaffLeaveManager';
 import { toast } from 'sonner';
 import { InstitutionName } from '@/lib/institution';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
+import { invalidateRequestCache } from '@/lib/requestCache';
 
 const NON_ACADEMIC_STAFF_DEPARTMENTS = [
   'Human Resources & Admin',
@@ -44,7 +45,7 @@ const NON_ACADEMIC_STAFF_DEPARTMENTS = [
 
 export default function HRManagerDashboard() {
   const { user, logout } = useAuth();
-  const { collegeCourses } = useCollegeCourses();
+  const { collegeCourses, refresh: refreshCourses } = useCollegeCourses();
   const [activeTab, setActiveTab] = useState<'directory' | 'payroll' | 'leaves' | 'attendance'>('payroll');
   const [staffRecords, setStaffRecords] = useState<StaffServiceRecord[]>([]);
   const [bankVerifications, setBankVerifications] = useState<Record<string, StaffBankVerification>>({});
@@ -62,6 +63,8 @@ export default function HRManagerDashboard() {
   >([]);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
   const [addStaffOpen, setAddStaffOpen] = useState(false);
@@ -127,6 +130,17 @@ export default function HRManagerDashboard() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      invalidateRequestCache();
+      setRefreshKey((k) => k + 1);
+      await Promise.all([loadData(), refreshCourses()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadData, refreshCourses]);
 
   const departmentOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -426,8 +440,9 @@ export default function HRManagerDashboard() {
         </div>
 
         <div className="flex items-center space-x-2 w-full md:w-auto justify-end">
-          <Button variant="outline" size="sm" onClick={loadData} className="h-9 text-xs">
-            <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
+          <Button variant="outline" size="sm" onClick={() => void handleRefresh()} disabled={refreshing || loading} className="h-9 text-xs">
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
           </Button>
           <Button
             size="sm"
@@ -509,22 +524,22 @@ export default function HRManagerDashboard() {
 
         {/* TAB 1: CORPORATE PAYROLL CONSOLE */}
         <TabsContent value="payroll">
-          <CorporatePayrollConsole />
+          <CorporatePayrollConsole key={`payroll-${refreshKey}`} />
         </TabsContent>
 
         {/* TAB 2: DAILY STAFF ATTENDANCE */}
         <TabsContent value="attendance">
-          <StaffAttendanceManager staffRecords={staffRecords} staffProfiles={availableStaffProfiles} />
+          <StaffAttendanceManager key={`att-${refreshKey}`} staffRecords={staffRecords} staffProfiles={availableStaffProfiles} />
         </TabsContent>
 
         {/* TAB 3: LEAVE DESK */}
         <TabsContent value="leaves">
-          <StaffLeaveManager />
+          <StaffLeaveManager key={`leaves-${refreshKey}`} />
         </TabsContent>
 
         {/* TAB 4: STAFF BANK, SALARY SETUP & PAYROLL RULES */}
         <TabsContent value="directory" className="space-y-5">
-          <PayrollRulesConfig />
+          <PayrollRulesConfig key={`rules-${refreshKey}`} />
           <Card className="bg-white border-slate-200/80 shadow-2xs">
             <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>

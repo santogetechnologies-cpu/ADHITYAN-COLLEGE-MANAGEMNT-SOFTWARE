@@ -16,6 +16,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { invalidateRequestCache } from '@/lib/requestCache';
 import { FrontDeskEnquiriesCard } from '@/components/reception/FrontDeskEnquiriesCard';
 import {
   computeExecutiveOverview,
@@ -158,6 +159,7 @@ export default function AdminOverview() {
   }, [loadData]);
 
   const handleRefresh = useCallback(() => {
+    invalidateRequestCache();
     void loadData(true);
   }, [loadData]);
 

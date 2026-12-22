@@ -65,6 +65,7 @@ import { MiscExpensesModule } from '@/components/finance/MiscExpensesModule';
 import { StudentSearchSelect } from '@/components/shared/StudentSearchSelect';
 import { FeeReceiptModal } from '@/components/shared/FeeReceiptModal';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
+import { invalidateRequestCache } from '@/lib/requestCache';
 
 export default function FinanceManagerDashboard() {
   const { toast } = useToast();
@@ -157,7 +158,10 @@ export default function FinanceManagerDashboard() {
     if (isFinanceRefreshingRef.current) return;
     isFinanceRefreshingRef.current = true;
     const isManual = Boolean(options?.manual);
-    if (isManual) setRefreshing(true);
+    if (isManual) {
+      invalidateRequestCache();
+      setRefreshing(true);
+    }
 
     try {
       const results = await Promise.allSettled([

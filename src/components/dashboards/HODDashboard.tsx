@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { useToast } from '@/hooks/use-toast';
+import { invalidateRequestCache } from '@/lib/requestCache';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -279,7 +280,7 @@ export default function HODDashboard() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={loadAll} disabled={loading}>
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { invalidateRequestCache(); void loadAll(); }} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
             </Button>

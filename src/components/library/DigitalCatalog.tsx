@@ -206,6 +206,7 @@ export const DigitalCatalog = () => {
       setNewTitle('');
       setNewAuthor('');
       setNewIsbn('');
+      setNewCopies('');
       setNewDescription('');
 
       toast({
@@ -285,7 +286,19 @@ export const DigitalCatalog = () => {
           <h2 className="text-2xl font-semibold">Digital Catalog</h2>
           <p className="text-muted-foreground">Comprehensive library catalog with books, e-resources, and research papers</p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog
+          open={dialogOpen}
+          onOpenChange={(open) => {
+            setDialogOpen(open);
+            if (!open) {
+              setNewTitle('');
+              setNewAuthor('');
+              setNewIsbn('');
+              setNewCopies('');
+              setNewDescription('');
+            }
+          }}
+        >
           <DialogTrigger asChild>
             <Button className="flex items-center gap-2">
               <Plus className="h-4 w-4" />

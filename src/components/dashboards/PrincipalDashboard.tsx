@@ -51,6 +51,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { askConfirm, askText } from '@/lib/dialogs';
+import { invalidateRequestCache } from '@/lib/requestCache';
 import {
   Menu,
   RefreshCw,
@@ -201,6 +202,7 @@ export default function PrincipalDashboard() {
   }, [loadData]);
 
   const handleManualRefresh = () => {
+    invalidateRequestCache();
     setRefreshing(true);
     loadData();
   };
