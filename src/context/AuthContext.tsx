@@ -284,10 +284,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         resetSessionExpiredFlag();
-        setSession(currentSession);
+        setSession((prev) =>
+          prev?.access_token === currentSession.access_token ? prev : currentSession
+        );
         if (currentSession?.user) {
-          // Avoid duplicate profile fetch when INITIAL_SESSION fires alongside initAuth()
-          if (event === 'INITIAL_SESSION' && lastLoadedProfileUidRef.current === currentSession.user.id) {
+          // Avoid duplicate profile fetch/re-render when INITIAL_SESSION or TOKEN_REFRESHED fires for the same loaded user.
+          if (
+            (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') &&
+            lastLoadedProfileUidRef.current === currentSession.user.id
+          ) {
             setIsLoading(false);
             return;
           }

@@ -53,7 +53,12 @@ export function CollegeProvider({ children }: { children: ReactNode }) {
           setInstitutionName(resolvedName);
         }
         if (configRes) {
-          setCollegeConfig(configRes);
+          setCollegeConfig((prev) =>
+            prev.activeReleaseVersion === configRes.activeReleaseVersion &&
+            prev.lastUpdated === configRes.lastUpdated
+              ? prev
+              : configRes
+          );
         }
         return;
       }
@@ -65,17 +70,39 @@ export function CollegeProvider({ children }: { children: ReactNode }) {
       const data = settingsRes?.data;
       if (data) {
         const name = (data.institution_name || '').trim() || PLACEHOLDER.name;
-        setCurrentCollege({ ...PLACEHOLDER, name, code: data.institution_code || PLACEHOLDER.code, contact_email: data.contact_email || '', contact_phone: data.contact_phone || undefined, address: data.address || undefined });
+        const code = data.institution_code || PLACEHOLDER.code;
+        const contact_email = data.contact_email || '';
+        const contact_phone = data.contact_phone || undefined;
+        const address = data.address || undefined;
+        setCurrentCollege((prev) =>
+          prev.name === name &&
+          prev.code === code &&
+          prev.contact_email === contact_email &&
+          prev.contact_phone === contact_phone &&
+          prev.address === address
+            ? prev
+            : { ...PLACEHOLDER, name, code, contact_email, contact_phone, address }
+        );
         setInstitutionName(name);
       } else if (configRes?.globalSettings?.institutionName) {
         const fallbackConfigName = configRes.globalSettings.institutionName.trim();
         if (fallbackConfigName) {
-          setCurrentCollege((prev) => ({ ...prev, name: fallbackConfigName, code: configRes.globalSettings.institutionCode || prev.code }));
+          setCurrentCollege((prev) =>
+            prev.name === fallbackConfigName &&
+            prev.code === (configRes.globalSettings.institutionCode || prev.code)
+              ? prev
+              : { ...prev, name: fallbackConfigName, code: configRes.globalSettings.institutionCode || prev.code }
+          );
           setInstitutionName(fallbackConfigName);
         }
       }
       if (configRes) {
-        setCollegeConfig(configRes);
+        setCollegeConfig((prev) =>
+          prev.activeReleaseVersion === configRes.activeReleaseVersion &&
+          prev.lastUpdated === configRes.lastUpdated
+            ? prev
+            : configRes
+        );
       }
     } catch (err) {
       console.error('Failed to load institution profile:', err);
@@ -87,9 +114,10 @@ export function CollegeProvider({ children }: { children: ReactNode }) {
   useEffect(() => { void loadData(); }, [loadData]);
 
   const handleRemoteSync = useCallback(() => {
+    // loadData(true) already fetches getMasterConfiguration with force; let permissionEnforcementService reuse TTL cache.
     void loadData(true);
     void refreshInstitutionName();
-    void permissionEnforcementService.refreshConfig(true);
+    void permissionEnforcementService.refreshConfig(false);
   }, [loadData]);
 
   useRealtimeSubscription({ table: 'app_settings', onChange: handleRemoteSync, onReconnect: handleRemoteSync });

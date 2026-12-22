@@ -16,22 +16,40 @@ export interface CrudAuthorizationResult {
 
 class PermissionEnforcementService {
   private activeConfig: MasterSystemConfigState | null = null;
+  private inFlightRefresh: Promise<MasterSystemConfigState> | null = null;
 
   constructor() {
     this.refreshConfig();
     if (typeof window !== 'undefined') {
       window.addEventListener('system_config_published', () => void this.refreshConfig(true));
       window.addEventListener('role_config_updated', () => void this.refreshConfig(true));
-      // A change published by an administrator on another device reaches everyone else: re-read the live
-      // configuration when the tab becomes visible again and once a minute while it is open.
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.refreshConfig(true); });
-      window.setInterval(() => { if (document.visibilityState === 'visible') void this.refreshConfig(true); }, 60_000);
+      // Respect cache TTL on tab refocus to avoid redundant bursts of config parsing and re-renders.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void this.refreshConfig(false);
+      });
+      window.setInterval(() => {
+        if (document.visibilityState === 'visible') void this.refreshConfig(false);
+      }, 60_000);
     }
   }
 
   async refreshConfig(force = false): Promise<MasterSystemConfigState> {
-    this.activeConfig = await superAdminService.getMasterConfiguration({ force });
-    return this.activeConfig;
+    if (this.inFlightRefresh && !force) {
+      return this.inFlightRefresh;
+    }
+    const promise = superAdminService
+      .getMasterConfiguration({ force })
+      .then((cfg) => {
+        this.activeConfig = cfg;
+        return cfg;
+      })
+      .finally(() => {
+        if (this.inFlightRefresh === promise) {
+          this.inFlightRefresh = null;
+        }
+      });
+    this.inFlightRefresh = promise;
+    return promise;
   }
 
   getConfig(): MasterSystemConfigState | null {

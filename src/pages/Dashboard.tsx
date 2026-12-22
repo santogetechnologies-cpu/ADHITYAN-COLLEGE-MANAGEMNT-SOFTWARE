@@ -65,13 +65,17 @@ const DashboardInner = () => {
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
-    if (!user) {
-      navigate('/', { replace: true });
-      return;
-    }
+    if (!user) return;
+
+    const currentFullPath = `${location.pathname}${location.search}`;
+    const go = (target: string) => {
+      if (currentFullPath !== target) {
+        navigate(target, { replace: true });
+      }
+    };
 
     if (user.role === 'naac_coordinator') {
-      navigate('/admin/naac', { replace: true });
+      go('/admin/naac');
       return;
     }
 
@@ -79,21 +83,19 @@ const DashboardInner = () => {
     if (user.role === 'admin') {
       const isPreview = searchParams.get('preview') === 'true';
       if (!isPreview || !routeRole || routeRole === 'admin') {
-        navigate('/admin', { replace: true });
+        go('/admin');
         return;
       }
+      return;
     }
 
     // Non-admin roles are restricted to their own assigned portal dashboard
-    if (user.role !== 'admin') {
-      const allowedHome = ROLE_CONFIGS[user.role]?.home || `/dashboard/${user.role}`;
-      if (!routeRole || routeRole !== user.role) {
-        const target = location.search ? `${allowedHome}${location.search}` : allowedHome;
-        navigate(target, { replace: true });
-        return;
-      }
+    const allowedHome = ROLE_CONFIGS[user.role]?.home || `/dashboard/${user.role}`;
+    if (!routeRole || routeRole !== user.role) {
+      const target = location.search ? `${allowedHome}${location.search}` : allowedHome;
+      go(target);
     }
-  }, [user, navigate, routeRole, searchParams, location.search]);
+  }, [user, navigate, routeRole, searchParams, location.pathname, location.search]);
 
   if (!user) {
     return null;

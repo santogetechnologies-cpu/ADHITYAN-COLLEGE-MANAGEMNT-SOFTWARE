@@ -97,12 +97,12 @@ export default function HRManagerDashboard() {
   const [leavesToday, setLeavesToday] = useState(0);
   const [latestRun, setLatestRun] = useState<{ month_year: string; status: string; total_net_disbursed: number } | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (isInitial = false) => {
     try {
-      setLoading(true);
-      db.getStaffLeaveApplications().then((ls: any[]) => { const t = new Date().toISOString().slice(0, 10); setLeavesToday(ls.filter((l: any) => l.status === 'Approved' && l.start_date <= t && l.end_date >= t).length); }).catch(() => setLeavesToday(0));
-      db.getStaffPayrollRuns().then((r) => setLatestRun(r.find((x) => x.status !== 'Cancelled') ?? null)).catch(() => setLatestRun(null));
-      const [records, profilesRes, verifMap] = await Promise.all([
+      if (isInitial) setLoading(true);
+      const [leavesList, payrollRuns, records, profilesRes, verifMap] = await Promise.all([
+        db.getStaffLeaveApplications().catch(() => [] as any[]),
+        db.getStaffPayrollRuns().catch(() => [] as any[]),
         db.getStaffServiceRecords(),
         supabase
           .from('profiles')
@@ -110,6 +110,13 @@ export default function HRManagerDashboard() {
           .not('role', 'in', '("student","parent")'),
         hrBankVerificationService.getAll().catch(() => ({})),
       ]);
+      const today = new Date().toISOString().slice(0, 10);
+      setLeavesToday(
+        (leavesList || []).filter(
+          (l: any) => l.status === 'Approved' && l.start_date <= today && l.end_date >= today
+        ).length
+      );
+      setLatestRun((payrollRuns || []).find((x: any) => x.status !== 'Cancelled') ?? null);
       setStaffRecords(records || []);
       setBankVerifications(verifMap || {});
       const staffList = (profilesRes.data || []).filter(
@@ -128,7 +135,7 @@ export default function HRManagerDashboard() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData(true);
   }, [loadData]);
 
   const handleRefresh = useCallback(async () => {

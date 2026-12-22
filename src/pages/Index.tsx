@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { ROLE_CONFIGS } from '@/config/roles';
+import { permissionEnforcementService } from '@/services/permissionEnforcementService';
 import { RoleSelection } from '@/components/RoleSelection';
 import { LoginForm } from '@/components/LoginForm';
 
@@ -10,17 +11,25 @@ const Index = () => {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
-    if (user) {
-      if (user.role === 'admin') {
-        navigate('/admin', { replace: true });
-      } else {
-        const homePath = ROLE_CONFIGS[user.role]?.home || `/dashboard/${user.role}`;
-        navigate(homePath, { replace: true });
-      }
+    if (!user) return;
+    const homePath =
+      user.role === 'admin'
+        ? '/admin'
+        : ROLE_CONFIGS[user.role]?.home || `/dashboard/${user.role}`;
+
+    if (location.pathname === homePath) return;
+
+    // Prevent login <-> protected-route bounce loops when role/maintenance restricts homePath.
+    if (user.role !== 'admin') {
+      const check = permissionEnforcementService.checkRouteAccess(user.role, homePath);
+      if (!check.allowed) return;
     }
-  }, [user, navigate]);
+
+    navigate(homePath, { replace: true });
+  }, [user, navigate, location.pathname]);
 
   const handleSelectRole = (role?: UserRole) => {
     setSelectedRole(role);
