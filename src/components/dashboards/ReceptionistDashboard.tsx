@@ -443,14 +443,22 @@ export default function ReceptionistDashboard() {
     }
     setSubmitting(true);
     try {
-      // 1. Post to campus notice calendar_events scoped strictly to the selected role
+      const mapRoleToCalendarAudience = (r: string): 'all' | 'students' | 'teachers' | 'parents' | 'staff' => {
+        if (!r) return 'all';
+        if (r === 'student') return 'students';
+        if (r === 'parent') return 'parents';
+        if (r === 'teacher' || r === 'hod') return 'teachers';
+        return 'staff';
+      };
+
+      // 1. Post to campus notice calendar_events scoped to a valid calendar_events audience
       const created = await db.createCalendarEvent({
         title: newNotice.title,
         description: newNotice.description,
         date: new Date().toISOString().split('T')[0],
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         category: newNotice.category,
-        target_audience: targetRole as any,
+        target_audience: mapRoleToCalendarAudience(targetRole) as any,
         priority: newNotice.priority,
         status: 'upcoming'
       });
@@ -470,17 +478,18 @@ export default function ReceptionistDashboard() {
 
       // 3. Batch insert notifications for targeted users only
       const recipientList = Array.from(recipientIds);
+      let sentCount = 0;
       if (recipientList.length > 0) {
         const chunkSize = 100;
         for (let i = 0; i < recipientList.length; i += chunkSize) {
           const chunk = recipientList.slice(i, i + chunkSize);
           const npr = (['low', 'medium', 'high'].includes(newNotice.priority) ? newNotice.priority : 'medium') as 'low' | 'medium' | 'high';
-          await db.notifyMany(chunk, newNotice.title, newNotice.description || `Notice posted on front office board (${newNotice.category}).`, 'info', npr);
+          sentCount += await db.notifyMany(chunk, newNotice.title, newNotice.description || `Notice posted on front office board (${newNotice.category}).`, 'info', npr);
         }
       }
 
-      if (created) {
-        const roleLabel = ALL_ROLES_LIST.find(r => r.id === targetRole)?.label || targetRole;
+      if (created || sentCount > 0) {
+        const roleLabel = ALL_ROLES_LIST.find(r => r.id === targetRole)?.label || targetRole || 'Selected Staff';
         toast({
           title: 'Notice Published & Dispatched',
           description: `Sent exclusively to ${roleLabel} (${recipientList.length} recipient${recipientList.length === 1 ? '' : 's'}).`
@@ -495,6 +504,12 @@ export default function ReceptionistDashboard() {
         setTargetRole('student');
         setSelectedIndividualUserIds([]);
         loadReceptionData();
+      } else {
+        toast({
+          title: 'Notice Failed',
+          description: 'Could not publish notice or dispatch notifications. Please check permissions and try again.',
+          variant: 'destructive',
+        });
       }
     } catch (err: any) {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
