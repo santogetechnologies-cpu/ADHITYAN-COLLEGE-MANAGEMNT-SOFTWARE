@@ -8,7 +8,7 @@ import { Bell, Calendar, CheckCheck, ExternalLink, Loader2, Megaphone, Paperclip
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { formatBroadcastAudienceLabel, matchesBroadcastAudience } from '@/lib/broadcastAudience';
+import { formatBroadcastAudienceLabel, matchesBroadcastAudience, normalizeBroadcastAudience } from '@/lib/broadcastAudience';
 import type { InstitutionalBroadcast } from '@/types/database.types';
 
 interface PortalAnnouncementsSectionProps {
@@ -73,15 +73,42 @@ export function PortalAnnouncementsSection({
 
   const loadAnnouncements = useCallback(async () => {
     try {
-      const data = await db.getInstitutionalBroadcasts(viewerRole);
-      const filtered = (data || [])
+      const [broadcastData, calendarEvents] = await Promise.all([
+        db.getInstitutionalBroadcasts(viewerRole),
+        db.getCalendarEvents().catch(() => []),
+      ]);
+
+      const mappedEvents: InstitutionalBroadcast[] = (calendarEvents || [])
+        .filter((evt) => matchesBroadcastAudience(evt.target_audience, viewerRole))
+        .map((evt) => {
+          const details = [
+            evt.description?.trim(),
+            evt.date ? `Date: ${evt.date}${evt.time ? ` • ${evt.time}` : ''}` : '',
+            evt.location ? `Venue: ${evt.location}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+          return {
+            id: `event_${evt.id}`,
+            title: evt.title,
+            message: details || 'Institutional campus event scheduled.',
+            category: 'Circular',
+            priority: evt.priority === 'high' ? 'High' : 'Normal',
+            target_audience: normalizeBroadcastAudience(evt.target_audience),
+            author_name: 'Principal',
+            published_at: evt.created_at || evt.date,
+            created_at: evt.created_at || evt.date,
+          };
+        });
+
+      const merged = [...(broadcastData || []), ...mappedEvents]
         .filter((b) => matchesBroadcastAudience(b.target_audience, viewerRole))
         .sort((a, b) =>
           String(b.published_at || b.created_at || '').localeCompare(
             String(a.published_at || a.created_at || '')
           )
         );
-      setItems(filtered);
+      setItems(merged);
     } catch (err) {
       console.warn('Failed to load announcements:', err);
       setItems([]);
@@ -96,6 +123,12 @@ export function PortalAnnouncementsSection({
 
   useRealtimeSubscription({
     table: 'institutional_broadcasts',
+    onChange: loadAnnouncements,
+    onReconnect: loadAnnouncements,
+  });
+
+  useRealtimeSubscription({
+    table: 'calendar_events',
     onChange: loadAnnouncements,
     onReconnect: loadAnnouncements,
   });

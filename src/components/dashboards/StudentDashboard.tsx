@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { getIndiaTimeInfo, IndiaTimeInfo } from '@/lib/indiaTime';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 import { PortalAnnouncementsSection } from '@/components/shared/PortalAnnouncementsSection';
+import { matchesBroadcastAudience } from '@/lib/broadcastAudience';
 
 // Layout Chrome
 import { CampusProDesktopSidebar } from '@/components/student/CampusProDesktopSidebar';
@@ -135,7 +136,7 @@ export function StudentDashboard() {
   const loadDashboardData = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const [results, attSummary, assignments, submissions, schedules, checkins, feesList, notifications, transportRes, semClassTeacher, todayMoods] = await Promise.all([
+      const [results, attSummary, assignments, submissions, schedules, checkins, feesList, notifications, transportRes, semClassTeacher, todayMoods, broadcasts, calendarEvents] = await Promise.all([
         db.getExamResults(user.id),
         db.getStudentAttendanceSummary(
           user.id,
@@ -152,6 +153,8 @@ export function StudentDashboard() {
         db.getStudentTransportAssignment(user.id),
         db.getSemesterClassTeacher(user.department, user.class_name, (user as any).current_semester),
         db.getTodayStudentMoodCheckin(user.id),
+        db.getInstitutionalBroadcasts('student').catch(() => []),
+        db.getCalendarEvents().catch(() => []),
       ]);
       setClassTeacherName(semClassTeacher);
 
@@ -244,17 +247,36 @@ export function StudentDashboard() {
         setPendingFees(0);
       }
 
-      // 7. Recent Personal Notifications (Principal announcements live in dedicated Announcements section)
-      if (notifications && notifications.length > 0) {
-        setRecentAnnouncements(notifications.slice(0, 4).map(n => ({
+      // 7. Recent Announcements (Principal broadcasts + Campus events + Personal notifications)
+      const combinedFeed = [
+        ...(broadcasts || [])
+          .filter((b) => matchesBroadcastAudience(b.target_audience, 'student'))
+          .map((b) => ({
+            id: `bcast_${b.id}`,
+            title: b.title,
+            message: b.message,
+            sortAt: String(b.published_at || b.created_at || ''),
+            time: new Date(b.published_at || b.created_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          })),
+        ...(calendarEvents || [])
+          .filter((e) => matchesBroadcastAudience(e.target_audience, 'student'))
+          .map((e) => ({
+            id: `event_${e.id}`,
+            title: e.title,
+            message: [e.description, e.date ? `${e.date}${e.time ? ` • ${e.time}` : ''}` : '', e.location].filter(Boolean).join(' • '),
+            sortAt: String(e.created_at || e.date || ''),
+            time: new Date(e.date || e.created_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          })),
+        ...(notifications || []).map((n) => ({
           id: n.id,
           title: n.title,
           message: n.message,
+          sortAt: String(n.created_at || ''),
           time: new Date(n.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        })));
-      } else {
-        setRecentAnnouncements([]);
-      }
+        })),
+      ].sort((a, b) => b.sortAt.localeCompare(a.sortAt));
+
+      setRecentAnnouncements(combinedFeed.slice(0, 4).map(({ id, title, message, time }) => ({ id, title, message, time })));
     } catch (err) {
       console.warn('StudentDashboard aggregate error:', err);
     }
@@ -283,6 +305,7 @@ export function StudentDashboard() {
   useRealtimeSubscription({ table: 'student_fees', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'notifications', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'institutional_broadcasts', onChange: loadDashboardData, onReconnect: loadDashboardData });
+  useRealtimeSubscription({ table: 'calendar_events', onChange: loadDashboardData, onReconnect: loadDashboardData });
   useRealtimeSubscription({ table: 'sections', onChange: loadDashboardData });
   useRealtimeSubscription({ table: 'app_settings', onChange: loadDashboardData });
 
