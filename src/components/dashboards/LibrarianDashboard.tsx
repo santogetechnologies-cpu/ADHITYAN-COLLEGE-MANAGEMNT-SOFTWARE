@@ -385,14 +385,9 @@ export default function LibrarianDashboard() {
             <Library className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Central Library & Resource Circulation Desk
-              </h1>
-              <Badge className="bg-blue-100 text-blue-800 text-[10px] font-bold border-blue-200">
-                RFID & Barcode Enabled
-              </Badge>
-            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Central Library & Resource Circulation Desk
+            </h1>
             <p className="text-xs text-slate-500">
               <InstitutionName /> | Central Medical & Clinical Resource Library
             </p>
