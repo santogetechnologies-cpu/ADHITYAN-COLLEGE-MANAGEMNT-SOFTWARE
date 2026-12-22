@@ -50,7 +50,7 @@ export const DEFAULT_ROLES_CONFIG: Record<string, RoleCustomConfig> = {
     home: '/dashboard/teacher',
     category: 'Academic',
     status: 'active',
-    allowedModules: ['academics', 'attendance', 'assignments', 'marks', 'concerns'],
+    allowedModules: ['academics', 'attendance', 'assignments', 'marks', 'concerns', 'communication'],
     allowedRoutes: ['/dashboard/teacher', '/teachers/create-assignment', '/teachers/daily-update', '/teachers/generate-report', '/teachers/message-parents', '/exam-management'],
     permissions: ['view_assigned_students', 'mark_attendance', 'create_assignment', 'grade_submissions', 'post_daily_lesson'],
     features: ['attendance_marking', 'assignment_management', 'daily_lesson_update', 'grade_entry'],

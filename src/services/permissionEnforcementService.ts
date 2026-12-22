@@ -137,7 +137,12 @@ class PermissionEnforcementService {
 
       // Check allowedModules for the role
       if (moduleId && roleCfg.allowedModules && roleCfg.allowedModules.length > 0) {
-        if (!roleCfg.allowedModules.includes(moduleId) && role !== 'admin') {
+        const isTeacherMessagingAllowedRoute =
+          role === 'teacher' &&
+          moduleId === 'communication' &&
+          pathname.startsWith('/teachers/message-parents') &&
+          Boolean(roleCfg.allowedRoutes?.some((r) => pathname.startsWith(r)));
+        if (!roleCfg.allowedModules.includes(moduleId) && !isTeacherMessagingAllowedRoute && role !== 'admin') {
           return {
             allowed: false,
             reason: `Role "${role}" does not have access permissions for module "${moduleId}".`,

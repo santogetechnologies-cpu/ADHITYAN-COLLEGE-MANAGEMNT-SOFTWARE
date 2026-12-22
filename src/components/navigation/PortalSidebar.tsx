@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { NotificationCenter } from '@/components/NotificationCenter';
 import { UserSettings } from '@/components/UserSettings';
+import { StaffPayrollSelfService } from '@/components/hr/StaffPayrollSelfService';
 import { InstitutionName } from '@/lib/institution';
 import type { SidebarIconProps } from './icons';
 
@@ -312,6 +313,22 @@ export function PortalSidebar({
               <div className="space-y-0.5">{section.items.map((item) => renderItem(item, isMobile))}</div>
             </div>
           ))}
+          {user?.role && !['student', 'parent', 'admin', 'super_admin'].includes(user.role) && (
+            <div className={cn(isCollapsedDesktop ? 'mb-2' : 'mb-5')}>
+              {isCollapsedDesktop ? (
+                <div className="mx-auto mb-2 h-px w-7 bg-white/10" />
+              ) : (
+                <p className="mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-200/45">
+                  Staff Services
+                </p>
+              )}
+              <StaffPayrollSelfService
+                variant="sidebar"
+                collapsed={isCollapsedDesktop}
+                onSelect={isMobile ? onCloseMobile : undefined}
+              />
+            </div>
+          )}
         </nav>
 
         {/* Footer */}

@@ -18,7 +18,17 @@ import { toast } from 'sonner';
 
 const inr = (n: number | null | undefined) => `₹${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
 
-export function StaffPayrollSelfService() {
+interface StaffPayrollSelfServiceProps {
+  variant?: 'topbar' | 'sidebar';
+  collapsed?: boolean;
+  onSelect?: () => void;
+}
+
+export function StaffPayrollSelfService({
+  variant = 'topbar',
+  collapsed = false,
+  onSelect,
+}: StaffPayrollSelfServiceProps = {}) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -90,6 +100,7 @@ export function StaffPayrollSelfService() {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleOpen = async () => {
+    onSelect?.();
     setOpen(true);
     await loadSelfService();
     if (user?.id && unreadCount > 0) {
@@ -165,17 +176,41 @@ export function StaffPayrollSelfService() {
 
   return (
     <>
-      <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={() => void handleOpen()} className="h-8 text-xs gap-1.5">
-          <CreditCard className="w-3.5 h-3.5 text-[#1D61E7]" />
-          <span>My Payroll, Bank &amp; Leave</span>
-          {unreadCount > 0 && (
-            <Badge className="bg-emerald-600 text-white text-[10px] px-1.5 py-0 ml-1">
-              {unreadCount} new
+      {variant === 'sidebar' ? (
+        <button
+          type="button"
+          onClick={() => void handleOpen()}
+          title={collapsed ? 'My Payroll, Bank & Leave' : undefined}
+          className={
+            collapsed
+              ? 'group relative mx-auto flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white'
+              : 'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white'
+          }
+        >
+          <CreditCard className="h-[18px] w-[18px] shrink-0 text-sky-300/85 group-hover:text-white" />
+          {!collapsed && <span className="min-w-0 flex-1 truncate">My Payroll, Bank &amp; Leave</span>}
+          {unreadCount > 0 && !collapsed && (
+            <Badge className="bg-emerald-500 text-white text-[10px] px-1.5 py-0">
+              {unreadCount}
             </Badge>
           )}
-        </Button>
-      </div>
+          {unreadCount > 0 && collapsed && (
+            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400" />
+          )}
+        </button>
+      ) : (
+        <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => void handleOpen()} className="h-8 text-xs gap-1.5">
+            <CreditCard className="w-3.5 h-3.5 text-[#1D61E7]" />
+            <span>My Payroll, Bank &amp; Leave</span>
+            {unreadCount > 0 && (
+              <Badge className="bg-emerald-600 text-white text-[10px] px-1.5 py-0 ml-1">
+                {unreadCount} new
+              </Badge>
+            )}
+          </Button>
+        </div>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-white">

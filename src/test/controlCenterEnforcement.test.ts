@@ -84,4 +84,35 @@ describe('Control Centre Enforcement', () => {
     expect(depCheck.isValid).toBe(false);
     expect(depCheck.errors.some((e) => e.includes('requires'))).toBe(true);
   });
+
+  it('allows teacher access to Message Guardians while keeping other communication routes restricted', () => {
+    const cfg = (permissionEnforcementService as any).activeConfig;
+    // Default config includes communication in teacher allowedModules
+    expect(cfg.roles.teacher.allowedModules).toContain('communication');
+    expect(permissionEnforcementService.checkRouteAccess('teacher', '/teachers/message-parents').allowed).toBe(true);
+
+    // Legacy published snapshot without 'communication' still allows explicitly routed /teachers/message-parents
+    cfg.roles.teacher.allowedModules = ['academics', 'attendance', 'assignments', 'marks', 'concerns'];
+    expect(permissionEnforcementService.checkRouteAccess('teacher', '/teachers/message-parents').allowed).toBe(true);
+
+    // Other communication/admin routes remain blocked for teacher
+    expect(permissionEnforcementService.checkRouteAccess('teacher', '/admin/message-parents').allowed).toBe(false);
+    expect(permissionEnforcementService.checkRouteAccess('teacher', '/admin/announcements').allowed).toBe(false);
+
+    // Explicitly removing from allowedRoutes blocks access
+    cfg.roles.teacher.allowedRoutes = ['/dashboard/teacher'];
+    expect(permissionEnforcementService.checkRouteAccess('teacher', '/teachers/message-parents').allowed).toBe(false);
+
+    // Disabling the page in role pages blocks access even when route is listed
+    cfg.roles.teacher.allowedRoutes = ['/dashboard/teacher', '/teachers/message-parents'];
+    cfg.pages.teacher = {
+      role: 'teacher',
+      updatedAt: new Date().toISOString(),
+      pages: [{ path: '/teachers/message-parents', label: 'Message Guardians', enabled: false }],
+    };
+    expect(permissionEnforcementService.checkRouteAccess('teacher', '/teachers/message-parents').allowed).toBe(false);
+
+    // Other roles remain blocked from teacher messaging
+    expect(permissionEnforcementService.checkRouteAccess('student', '/teachers/message-parents').allowed).toBe(false);
+  });
 });

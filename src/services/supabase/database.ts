@@ -1295,27 +1295,36 @@ export const db = {
         if (s) linkMap.set(l.parent_id, s);
       });
 
-      // Filter by teacher's assigned classes if teacherId provided
-      let assignedClasses: string[] = [];
+      // Filter strictly to the teacher's assigned classes when teacherId is provided
       if (teacherId) {
         const teacherSlots = await this.getTeacherTimetables(teacherId);
-        assignedClasses = Array.from(new Set(teacherSlots.map(s => s.class_name))).filter(Boolean) as string[];
+        const assignedClasses = Array.from(new Set(teacherSlots.map(s => s.class_name))).filter(Boolean) as string[];
+        if (assignedClasses.length === 0) {
+          return [];
+        }
+        return parents
+          .map(p => {
+            const student = linkMap.get(p.id);
+            if (!student?.class_name) return null;
+            const matches = assignedClasses.some(cls => areClassNamesEquivalent(cls, student.class_name));
+            if (!matches) return null;
+            return {
+              ...p,
+              student_name: student.name || 'Enrolled Student',
+              student_class: student.class_name,
+            };
+          })
+          .filter(Boolean) as Array<T.Profile & { student_name?: string; student_class?: string }>;
       }
 
-      const mappedParents = parents.map(p => {
+      return parents.map(p => {
         const student = linkMap.get(p.id);
         return {
           ...p,
           student_name: student?.name || 'Enrolled Student',
-          student_class: student?.class_name || 'Semester 1',
+          student_class: student?.class_name || '',
         };
       });
-
-      if (assignedClasses.length > 0) {
-        return mappedParents.filter(p => assignedClasses.includes(p.student_class));
-      }
-
-      return mappedParents;
     } catch (err: any) {
       if (err?.code !== 'PGRST205' && !err?.message?.includes('schema cache')) {
         console.warn('getParentsForTeacher warning:', err);

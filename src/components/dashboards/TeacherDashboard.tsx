@@ -89,8 +89,8 @@ export function TeacherDashboard() {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // ── View State: 'classes' (grid), 'timetable' (front-page timetable), or 'workspace' (class workspace) ──
-  const [view, setView] = useState<'classes' | 'workspace' | 'timetable'>('classes');
+  // ── View State: 'classes' (grid), 'timetable', 'messages', or 'workspace' (class workspace) ──
+  const [view, setView] = useState<'classes' | 'workspace' | 'timetable' | 'messages'>('classes');
   const [selectedClass, setSelectedClass] = useState<string>('');
 
   // Workspace Tab: students | attendance | assignments | marks | lesson-updates | announcements | messages | settings
@@ -465,7 +465,7 @@ export function TeacherDashboard() {
               {user?.name || 'Faculty Member'} • {user?.department || 'Paramedical Faculty'} • {assignedClassRosters.length} {assignedClassRosters.length === 1 ? 'Class' : 'Classes'} Assigned
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               onClick={() => setView('timetable')}
@@ -605,6 +605,32 @@ export function TeacherDashboard() {
           </div>
         </div>
         <TeacherClassTimetableTab />
+      </div>
+    );
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // VIEW 1C: DIRECT MESSAGE GUARDIANS VIEW (FRONT-PAGE ACCESSIBLE)
+  // ──────────────────────────────────────────────────────────────────────────
+  if (view === 'messages') {
+    return (
+      <div className="space-y-6">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setView('classes')}
+              className="text-xs h-8 pl-2 pr-3 text-slate-700 hover:text-slate-900 border-slate-200 font-semibold"
+            >
+              <ChevronLeft className="w-4 h-4 mr-1 text-slate-500" />
+              Back to Classes
+            </Button>
+            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+            <span className="text-sm font-bold text-slate-900">Message Guardians</span>
+          </div>
+        </div>
+        <MessageParents embedded={true} />
       </div>
     );
   }

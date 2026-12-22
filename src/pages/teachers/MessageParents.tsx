@@ -111,7 +111,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
         }
       }
 
-      if (loadedContacts.length === 0) {
+      if (roleFilter !== 'parent' && loadedContacts.length === 0) {
         const { data: roleRows } = await (supabase as any)
           .from('profiles')
           .select('id, name, email, phone, department, class_name')
