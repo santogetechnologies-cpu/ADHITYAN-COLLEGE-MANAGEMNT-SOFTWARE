@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,10 +19,12 @@ import {
   Calendar,
   Tag,
   Pencil,
-  Trash2
+  Trash2,
+  Loader2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '@/services/supabase/database';
+import { supabase } from '@/lib/supabase';
 import { LibraryCirculation, LibraryBook, Profile } from '@/types/database.types';
 import { InstitutionName } from '@/lib/institution';
 import { toast } from 'sonner';
@@ -51,6 +53,10 @@ export default function LibrarianDashboard() {
   const [issueModalOpen, setIssueModalOpen] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [matchedBorrower, setMatchedBorrower] = useState<Profile | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupResolvedQuery, setLookupResolvedQuery] = useState('');
+  const lookupSeqRef = useRef(0);
   const [genres, setGenres] = useState<string[]>(['Textbook', 'Reference', 'E-Resource', 'Research Paper']);
   const [genreModalOpen, setGenreModalOpen] = useState(false);
   const [newGenreName, setNewGenreName] = useState('');
@@ -79,43 +85,105 @@ export default function LibrarianDashboard() {
     due_days: 14 as string | number,
   });
 
-  const loadData = useCallback(async () => {
+  const isRefreshingRef = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadData = useCallback(async (options?: { manual?: boolean }) => {
+    if (isRefreshingRef.current) return;
+    isRefreshingRef.current = true;
+    const isManual = Boolean(options?.manual);
     try {
-      setLoading(true);
-      const [circData, booksData, profilesData, studentDir, staffDir, genreList] = await Promise.all([
+      if (isManual) setRefreshing(true);
+      else setLoading(true);
+
+      const results = await Promise.allSettled([
         db.getLibraryCirculation(),
         db.getLibraryBooks(),
-        db.getAllProfiles().catch(() => []),
-        db.getStudentDirectory().catch(() => []),
-        db.getLibraryStaffDirectory().catch(() => []),
-        db.getLibraryGenres().catch(() => ['Textbook', 'Reference', 'E-Resource', 'Research Paper']),
+        db.getAllProfiles(),
+        db.getStudentDirectory(),
+        db.getLibraryStaffDirectory(),
+        db.getLibraryGenres(),
       ]);
 
-      const staffMap = new Map((staffDir || []).map(s => [s.user_id, s]));
-      const studentMap = new Map((studentDir || []).map(s => [s.id, s]));
-      const mergedProfiles = (profilesData || [])
+      const [circRes, booksRes, profilesRes, studentDirRes, staffDirRes, genreRes] = results;
+      const errors: string[] = [];
+
+      if (circRes.status === 'fulfilled') setCirculations(circRes.value || []);
+      else errors.push('circulation records');
+
+      if (booksRes.status === 'fulfilled') setBooks(booksRes.value || []);
+      else errors.push('books catalogue');
+
+      const studentDir = studentDirRes.status === 'fulfilled' ? studentDirRes.value || [] : [];
+      const staffDir = staffDirRes.status === 'fulfilled' ? staffDirRes.value || [] : [];
+      const profilesData = profilesRes.status === 'fulfilled' ? profilesRes.value || [] : [];
+
+      if (profilesRes.status !== 'fulfilled' && studentDirRes.status !== 'fulfilled') {
+        errors.push('student & staff directory');
+      } else if (profilesRes.status !== 'fulfilled') {
+        errors.push('staff profiles');
+      } else if (studentDirRes.status !== 'fulfilled') {
+        errors.push('student directory');
+      }
+
+      const staffMap = new Map(staffDir.map(s => [s.user_id, s]));
+      const studentMap = new Map(studentDir.map(s => [s.id, s]));
+      const seenProfileIds = new Set<string>();
+      const seenStudentIds = new Set<string>();
+
+      const mergedProfiles: Profile[] = profilesData
         .filter(p => p.role !== 'parent')
         .map(p => {
+          seenProfileIds.add(p.id);
           const st = studentMap.get(p.id);
           const sf = staffMap.get(p.id);
+          const sid = (p as any).student_id || (st as any)?.student_id || null;
+          if (sid) seenStudentIds.add(String(sid).toLowerCase());
           return {
             ...p,
-            student_id: (p as any).student_id || (st as any)?.student_id || null,
+            student_id: sid,
+            roll_number: (p as any).roll_number || (st as any)?.roll_number || sid || null,
             employee_code: sf?.employee_code || (p as any).login_id || null,
             department: p.department || sf?.department || st?.department || '',
+            class_name: p.class_name || st?.class_name || '',
           } as Profile;
         });
 
-      setCirculations(circData || []);
-      setBooks(booksData || []);
+      // Ensure ALL students from `students` table are searchable even when `profiles` is RLS-restricted.
+      for (const st of studentDir) {
+        const sid = (st as any).student_id ? String((st as any).student_id).toLowerCase() : '';
+        if ((st.id && seenProfileIds.has(st.id)) || (sid && seenStudentIds.has(sid))) {
+          continue;
+        }
+        mergedProfiles.push({
+          ...st,
+          role: 'student',
+          student_id: (st as any).student_id || null,
+          roll_number: (st as any).roll_number || (st as any).student_id || null,
+        } as Profile);
+      }
+
       setProfiles(mergedProfiles);
-      setGenres(genreList || ['Textbook', 'Reference', 'E-Resource', 'Research Paper']);
-    } catch (err) {
+
+      if (genreRes.status === 'fulfilled') {
+        setGenres(genreRes.value || ['Textbook', 'Reference', 'E-Resource', 'Research Paper']);
+      }
+
+      if (errors.length > 0) {
+        console.warn('Partial failure loading library data:', errors.join(', '));
+        if (isManual) {
+          toast.error(`Some data could not be refreshed: ${errors.join(', ')}. Existing data was kept.`);
+        }
+      } else if (isManual) {
+        toast.success('Library data refreshed.');
+      }
+    } catch (err: any) {
       console.warn('Failed to load library circulation data:', err);
-      setCirculations([]);
-      setBooks([]);
+      toast.error(err?.message || 'Failed to refresh library data. Existing data was kept.');
     } finally {
+      isRefreshingRef.current = false;
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -128,8 +196,10 @@ export default function LibrarianDashboard() {
     if (!q) return null;
     const students = profiles.filter(p => p.role === 'student');
     return (
-      students.find(p => (p as any).student_id && String((p as any).student_id).toLowerCase() === q) ||
-      students.find(p => p.id.toLowerCase() === q) ||
+      students.find(p => (p as any).student_id && String((p as any).student_id).trim().toLowerCase() === q) ||
+      students.find(p => (p as any).roll_number && String((p as any).roll_number).trim().toLowerCase() === q) ||
+      students.find(p => p.email && p.email.trim().toLowerCase() === q) ||
+      students.find(p => p.id && p.id.toLowerCase() === q) ||
       null
     );
   }, [profiles]);
@@ -152,6 +222,9 @@ export default function LibrarianDashboard() {
     const activeRole = roleOverride ?? formData.user_role;
     const isStudent = activeRole === 'Student';
     const match = isStudent ? findStudentByStudentId(val) : findStaffByStaffId(val);
+    setLookupError(null);
+    setLookupLoading(false);
+    setLookupResolvedQuery(match ? val.trim() : '');
     setMatchedBorrower(match);
     setFormData(prev => ({
       ...prev,
@@ -161,6 +234,87 @@ export default function LibrarianDashboard() {
       due_days: isStudent ? 14 : 30,
     }));
   };
+
+  // Live Supabase fallback lookup when a Student ID is entered and not found in the preloaded list
+  useEffect(() => {
+    if (!issueModalOpen || formData.user_role !== 'Student') return;
+    const raw = formData.roll_number.trim();
+    if (!raw) {
+      setLookupLoading(false);
+      setLookupError(null);
+      setLookupResolvedQuery('');
+      return;
+    }
+
+    const localMatch = findStudentByStudentId(raw);
+    if (localMatch) {
+      setMatchedBorrower(localMatch);
+      setLookupLoading(false);
+      setLookupError(null);
+      setLookupResolvedQuery(raw);
+      setFormData(prev => (prev.user_name === (localMatch.name || '') ? prev : { ...prev, user_name: localMatch.name || '' }));
+      return;
+    }
+
+    const seq = ++lookupSeqRef.current;
+    setLookupLoading(true);
+    setLookupError(null);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const sb: any = supabase;
+        const safe = raw.replace(/[,()]/g, '').trim();
+        let query = sb
+          .from('students')
+          .select('id, user_id, student_id, roll_number, name, email, phone, department, class_name, status')
+          .limit(5);
+
+        if (IS_UUID(safe)) {
+          query = query.or(`id.eq.${safe},user_id.eq.${safe}`);
+        } else {
+          query = query.or(`student_id.ilike.${safe},roll_number.ilike.${safe},email.ilike.${safe}`);
+        }
+
+        const { data, error } = await query;
+        if (seq !== lookupSeqRef.current) return;
+        if (error) {
+          throw new Error(error.message || 'Unable to query student records.');
+        }
+
+        const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
+        if (row) {
+          const resolved: Profile = {
+            id: row.user_id || '',
+            name: row.name || '',
+            email: row.email || '',
+            phone: row.phone || '',
+            role: 'student',
+            department: row.department || '',
+            class_name: row.class_name || '',
+            status: row.status || 'active',
+            student_id: row.student_id || '',
+            roll_number: row.roll_number || row.student_id || '',
+          } as Profile;
+          setMatchedBorrower(resolved);
+          setFormData(prev => ({ ...prev, user_name: resolved.name || '' }));
+        } else {
+          setMatchedBorrower(null);
+        }
+        setLookupResolvedQuery(raw);
+      } catch (err: any) {
+        if (seq !== lookupSeqRef.current) return;
+        setMatchedBorrower(null);
+        setLookupError(err?.message || 'Failed to look up Student ID in Supabase.');
+        setLookupResolvedQuery(raw);
+      } finally {
+        if (seq === lookupSeqRef.current) {
+          setLookupLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [issueModalOpen, formData.user_role, formData.roll_number, findStudentByStudentId]);
 
   const handleReturnBook = async (id: string, overdueDays: number, fine: number) => {
     const success = await db.returnLibraryBook(id, fine > 0, overdueDays, fine);
@@ -404,8 +558,16 @@ export default function LibrarianDashboard() {
           <Button variant="outline" size="sm" onClick={() => navigate('/library-management')} className="h-9 text-xs">
             <BookOpen className="w-3.5 h-3.5 mr-1.5" /> Full Library System
           </Button>
-          <Button variant="outline" size="sm" onClick={loadData} className="h-9 text-xs">
-            <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadData({ manual: true })}
+            disabled={refreshing || loading}
+            className="h-9 text-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
           </Button>
           <Button
             size="sm"
@@ -720,26 +882,55 @@ export default function LibrarianDashboard() {
             </div>
 
             {formData.roll_number.trim() && (
-              matchedBorrower ? (
-                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <div>
-                      <p className="font-semibold text-xs">{matchedBorrower.name}</p>
-                      <p className="text-[11px] text-emerald-700 capitalize">
-                        {matchedBorrower.role} • {matchedBorrower.department || matchedBorrower.class_name || matchedBorrower.email}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">Verified</Badge>
+              lookupLoading ? (
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
+                  Searching student records in Supabase...
                 </div>
-              ) : (
+              ) : lookupError ? (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>Lookup failed: {lookupError}</span>
+                </div>
+              ) : matchedBorrower ? (
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <p className="font-semibold text-xs truncate">{matchedBorrower.name}</p>
+                    </div>
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] shrink-0">
+                      Verified
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-emerald-800 pl-6">
+                    {(matchedBorrower as any).student_id && (
+                      <p>ID: <span className="font-mono font-medium">{(matchedBorrower as any).student_id}</span></p>
+                    )}
+                    {(matchedBorrower as any).roll_number && (matchedBorrower as any).roll_number !== (matchedBorrower as any).student_id && (
+                      <p>Roll No: <span className="font-mono font-medium">{(matchedBorrower as any).roll_number}</span></p>
+                    )}
+                    {matchedBorrower.class_name && (
+                      <p>Class: <span className="font-medium">{matchedBorrower.class_name}</span></p>
+                    )}
+                    {matchedBorrower.department && (
+                      <p>Dept: <span className="font-medium">{matchedBorrower.department}</span></p>
+                    )}
+                    {matchedBorrower.email && (
+                      <p className="truncate">Email: <span className="font-medium">{matchedBorrower.email}</span></p>
+                    )}
+                    {matchedBorrower.phone && (
+                      <p>Phone: <span className="font-medium">{matchedBorrower.phone}</span></p>
+                    )}
+                  </div>
+                </div>
+              ) : (formData.user_role !== 'Student' || lookupResolvedQuery === formData.roll_number.trim()) ? (
                 <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
                   {formData.user_role === 'Student'
                     ? `No student matched Student ID "${formData.roll_number.trim()}".`
                     : `No staff member matched Staff ID "${formData.roll_number.trim()}".`}
                 </div>
-              )
+              ) : null
             )}
 
             <DialogFooter className="pt-2">

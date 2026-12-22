@@ -150,45 +150,104 @@ export default function FinanceManagerDashboard() {
     type: 'salary'
   });
 
-  const loadFinanceData = useCallback(async () => {
+  const isFinanceRefreshingRef = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadFinanceData = useCallback(async (options?: { manual?: boolean }) => {
+    if (isFinanceRefreshingRef.current) return;
+    isFinanceRefreshingRef.current = true;
+    const isManual = Boolean(options?.manual);
+    if (isManual) setRefreshing(true);
+
     try {
-      const [fees, txs, studentList, rcpts, ledger, runs, transfers, gw, reqs] = await Promise.all([
+      const results = await Promise.allSettled([
         db.getStudentFees(),
         db.getFinanceTransactions(),
         db.getAllStudents(),
         db.getFeeReceipts(),
-        hrPayrollFundService.getLedger().catch(() => null),
-        db.getStaffPayrollRuns().catch(() => []),
-        corporatePayoutService.getTransferRecords().catch(() => []),
+        hrPayrollFundService.getLedger(),
+        db.getStaffPayrollRuns(),
+        corporatePayoutService.getTransferRecords(),
         corporatePayoutService.checkGatewayStatus(),
-        hrPayrollFundService.getPayrollRequirements().catch(() => []),
+        hrPayrollFundService.getPayrollRequirements(),
       ]);
-      setStudentFees(fees || []);
-      setTransactions(txs || []);
-      setStudents(studentList || []);
-      setReceipts(rcpts || []);
-      setHrFundLedger(ledger);
-      setPayrollRuns(runs || []);
-      setCorporateTransfers(transfers || []);
-      setGatewayStatus(gw);
-      setHrRequirements(reqs || []);
-    } catch (err) {
+
+      const [
+        feesRes,
+        txsRes,
+        studentsRes,
+        rcptsRes,
+        ledgerRes,
+        runsRes,
+        transfersRes,
+        gwRes,
+        reqsRes,
+      ] = results;
+
+      const failedSections: string[] = [];
+
+      if (feesRes.status === 'fulfilled') setStudentFees(feesRes.value || []);
+      else failedSections.push('student fees');
+
+      if (txsRes.status === 'fulfilled') setTransactions(txsRes.value || []);
+      else failedSections.push('transactions');
+
+      if (studentsRes.status === 'fulfilled') setStudents(studentsRes.value || []);
+      else failedSections.push('students');
+
+      if (rcptsRes.status === 'fulfilled') setReceipts(rcptsRes.value || []);
+      else failedSections.push('receipts');
+
+      if (ledgerRes.status === 'fulfilled') setHrFundLedger(ledgerRes.value);
+      if (runsRes.status === 'fulfilled') setPayrollRuns(runsRes.value || []);
+      if (transfersRes.status === 'fulfilled') setCorporateTransfers(transfersRes.value || []);
+      if (gwRes.status === 'fulfilled') setGatewayStatus(gwRes.value);
+      if (reqsRes.status === 'fulfilled') setHrRequirements(reqsRes.value || []);
+
+      if (failedSections.length > 0) {
+        console.error('Failed to refresh finance sections:', failedSections.join(', '));
+        if (isManual) {
+          toast({
+            title: 'Partial Refresh Failure',
+            description: `Could not refresh: ${failedSections.join(', ')}. Existing data was preserved.`,
+            variant: 'destructive',
+          });
+        }
+      } else if (isManual) {
+        toast({
+          title: 'Finance Data Refreshed',
+          description: 'Latest Supabase ledger, fees, and receipts loaded.',
+        });
+      }
+    } catch (err: any) {
       console.error('Failed to load finance data:', err);
+      if (isManual) {
+        toast({
+          title: 'Refresh Failed',
+          description: err?.message || 'Unable to fetch the latest finance data.',
+          variant: 'destructive',
+        });
+      }
     } finally {
+      isFinanceRefreshingRef.current = false;
       setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     loadFinanceData();
   }, [loadFinanceData]);
 
   // Real-time synchronization
-  useRealtimeSubscription({ table: 'student_fees', onChange: loadFinanceData, onReconnect: loadFinanceData });
-  useRealtimeSubscription({ table: 'finance_transactions', onChange: loadFinanceData, onReconnect: loadFinanceData });
-  useRealtimeSubscription({ table: 'fee_receipts', onChange: loadFinanceData, onReconnect: loadFinanceData });
-  useRealtimeSubscription({ table: 'app_settings', onChange: loadFinanceData, onReconnect: loadFinanceData });
-  useRealtimeSubscription({ table: 'staff_payroll_runs', onChange: loadFinanceData, onReconnect: loadFinanceData });
+  const handleRealtimeRefresh = useCallback(() => {
+    void loadFinanceData();
+  }, [loadFinanceData]);
+  useRealtimeSubscription({ table: 'student_fees', onChange: handleRealtimeRefresh, onReconnect: handleRealtimeRefresh });
+  useRealtimeSubscription({ table: 'finance_transactions', onChange: handleRealtimeRefresh, onReconnect: handleRealtimeRefresh });
+  useRealtimeSubscription({ table: 'fee_receipts', onChange: handleRealtimeRefresh, onReconnect: handleRealtimeRefresh });
+  useRealtimeSubscription({ table: 'app_settings', onChange: handleRealtimeRefresh, onReconnect: handleRealtimeRefresh });
+  useRealtimeSubscription({ table: 'staff_payroll_runs', onChange: handleRealtimeRefresh, onReconnect: handleRealtimeRefresh });
 
   // Real financial calculations (exclude cancelled/waived fees from active outstanding dues)
   const activeFees = studentFees.filter(f => f.status !== 'cancelled' && f.status !== 'waived');
@@ -869,8 +928,16 @@ export default function FinanceManagerDashboard() {
                 <CardTitle className="text-sm font-bold text-slate-900">Recent Institutional Ledger Transactions</CardTitle>
                 <CardDescription className="text-xs">Live entries from student fee payments, expenses, and payroll</CardDescription>
               </div>
-              <Button size="sm" variant="ghost" onClick={loadFinanceData} className="h-7 text-xs">
-                <RefreshCw className="w-3.5 h-3.5 mr-1" /> Refresh
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void loadFinanceData({ manual: true })}
+                disabled={refreshing || loading}
+                className="h-7 text-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1 ${refreshing || loading ? 'animate-spin' : ''}`} />
+                {refreshing ? 'Refreshing...' : 'Refresh'}
               </Button>
             </CardHeader>
             <CardContent>
