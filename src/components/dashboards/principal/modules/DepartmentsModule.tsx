@@ -41,7 +41,7 @@ export function DepartmentsModule({
   const [formOpen, setFormOpen] = useState(false);
   const [editingDept, setEditingDept] = useState<Department | null>(null);
   const [deptName, setDeptName] = useState('');
-  const [deptDuration, setDeptDuration] = useState(3);
+  const [deptDuration, setDeptDuration] = useState<string>('');
   const [saving, setSaving] = useState(false);
 
   const filteredDepartments = useMemo(() => {
@@ -59,14 +59,14 @@ export function DepartmentsModule({
   const handleOpenCreate = () => {
     setEditingDept(null);
     setDeptName('');
-    setDeptDuration(3);
+    setDeptDuration('');
     setFormOpen(true);
   };
 
   const handleOpenEdit = (dept: Department) => {
     setEditingDept(dept);
     setDeptName(dept.name);
-    setDeptDuration(dept.duration || 3);
+    setDeptDuration(dept.duration ? String(dept.duration) : '');
     setFormOpen(true);
   };
 
@@ -263,7 +263,7 @@ export function DepartmentsModule({
             </div>
             <div className="space-y-1">
               <Label>Duration (Years)</Label>
-              <Input type="number" min={1} max={6} value={deptDuration} onChange={(e) => setDeptDuration(Number(e.target.value))} required />
+              <Input type="number" min={1} max={6} placeholder="0" value={deptDuration} onChange={(e) => setDeptDuration(e.target.value)} required />
             </div>
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
