@@ -4286,79 +4286,94 @@ export const db = {
   // ---------------------------------------------------------------------------
   // PARENT-STUDENT LINKING
   // ---------------------------------------------------------------------------
-  async getParentStudentLinks(parentId?: string): Promise<Array<T.ParentStudentLink & { student?: T.Profile }>> {
+  async getParentStudentLinksChecked(
+    parentId?: string
+  ): Promise<{ links: Array<T.ParentStudentLink & { student?: T.Profile }>; confirmed: boolean; error?: string }> {
     try {
-      // 1. Primary: Direct RLS-scoped client query first (avoids unnecessary /api/admin/users call & 403s when local server lacks SUPABASE_SECRET_KEY)
+      await ensureBrowserAuthSession();
+      // 1. Direct RLS-scoped client query first
       let query = supabase.from('parent_student_links').select('*');
       if (parentId) query = query.eq('parent_id', parentId);
       const { data: initialData, error: initialError } = await query.order('created_at', { ascending: false });
       let data = initialData;
-      const error = initialError;
+      let queryError = initialError;
 
-      // 2. Fallback: Use backend action with service role when direct query errors or returns no rows
-      if (error || !data || data.length === 0) {
+      // 2. If direct query errored or returned 0 rows, try backend service-role endpoint
+      if (queryError || !data || data.length === 0) {
         try {
           const res = await callAdminBackendAction('get_parent_student_links', { parentId });
-          if (res?.success && Array.isArray(res.links) && res.links.length > 0) {
+          if (res?.success && Array.isArray(res.links)) {
             const links = res.links as Array<T.ParentStudentLink & { student?: any }>;
+            if (links.length === 0) {
+              return { links: [], confirmed: true };
+            }
             const ids = links.map((l) => l.student?.id || l.student_id).filter(Boolean);
             if (ids.length > 0) {
               try {
-                const { data: canonRows } = await supabase
+                const { data: canonRows, error: canonErr } = await supabase
                   .from('students')
-                  .select('user_id, student_id, roll_number, current_semester, academic_year, batch, admission_date, date_of_birth, gender, blood_group, phone, address, parent_name, parent_phone, guardian_name, guardian_phone, class_name, department, status')
+                  .select('id, user_id, student_id, roll_number, name, email, phone, department, class_name, current_semester, admission_date, status, avatar_url, admission_quota, admission_type, entry_academic_year')
                   .in('user_id', ids);
+                if (canonErr) {
+                  console.warn('getParentStudentLinksChecked students enrichment error:', canonErr);
+                }
                 const canonMap = new Map((canonRows || []).map((st: any) => [st.user_id, st]));
-                return links.map((link) => {
-                  const st = canonMap.get(link.student?.id || link.student_id);
-                  if (!st || !link.student) return link;
-                  const sem = Number(st.current_semester ?? link.student.current_semester ?? 0) || undefined;
-                  return {
-                    ...link,
-                    student: {
-                      ...link.student,
-                      class_name: st.class_name || link.student.class_name,
-                      department: st.department || link.student.department,
-                      current_semester: sem,
-                      current_year: sem ? Math.ceil(sem / 2) : link.student.current_year,
-                      academic_year: st.academic_year || link.student.academic_year,
-                      batch: st.batch || link.student.batch,
-                      admission_date: st.admission_date || link.student.admission_date,
-                      date_of_birth: st.date_of_birth || link.student.date_of_birth,
-                      gender: st.gender || link.student.gender,
-                      blood_group: st.blood_group || link.student.blood_group,
-                      phone: st.phone || link.student.phone,
-                      address: st.address || link.student.address,
-                      parent_name: st.parent_name || st.guardian_name || link.student.parent_name,
-                      parent_phone: st.parent_phone || st.guardian_phone || link.student.parent_phone,
-                      guardian_name: st.guardian_name || link.student.guardian_name,
-                      guardian_phone: st.guardian_phone || link.student.guardian_phone,
-                      status: st.status || link.student.status,
-                      student_id: st.student_id || link.student.student_id,
-                      roll_number: st.roll_number || link.student.roll_number,
-                    },
-                  };
-                });
+                return {
+                  confirmed: true,
+                  links: links.map((link) => {
+                    const st = canonMap.get(link.student?.id || link.student_id);
+                    if (!st || !link.student) return link;
+                    const sem = Number(st.current_semester ?? link.student.current_semester ?? 0) || undefined;
+                    return {
+                      ...link,
+                      student: {
+                        ...link.student,
+                        class_name: st.class_name || link.student.class_name,
+                        department: st.department || link.student.department,
+                        current_semester: sem,
+                        current_year: sem ? Math.ceil(sem / 2) : link.student.current_year,
+                        academic_year: st.entry_academic_year || link.student.academic_year,
+                        admission_date: st.admission_date || link.student.admission_date,
+                        phone: st.phone || link.student.phone,
+                        avatar_url: st.avatar_url || link.student.avatar_url,
+                        admission_quota: st.admission_quota || link.student.admission_quota,
+                        admission_type: st.admission_type || link.student.admission_type,
+                        status: st.status || link.student.status,
+                        student_id: st.student_id || link.student.student_id,
+                        roll_number: st.roll_number || link.student.roll_number,
+                      },
+                    };
+                  }),
+                };
               } catch {
-                return links;
+                return { links, confirmed: true };
               }
             }
-            return links;
+            return { links, confirmed: true };
           }
         } catch (beErr) {
           console.warn('Backend get_parent_student_links fallback:', beErr);
         }
       }
 
-      if ((error || !data || data.length === 0) && parentId) {
+      if ((queryError || !data || data.length === 0) && parentId) {
         const admin = await getAdminClient();
         if (admin) {
-          const { data: aData } = await admin.from('parent_student_links').select('*').eq('parent_id', parentId).order('created_at', { ascending: false });
-          if (aData && aData.length > 0) data = aData;
+          const { data: aData, error: aErr } = await admin.from('parent_student_links').select('*').eq('parent_id', parentId).order('created_at', { ascending: false });
+          if (!aErr && aData) {
+            data = aData;
+            queryError = null;
+          }
         }
       }
 
-      if (!data || data.length === 0) return [];
+      if (queryError) {
+        return { links: [], confirmed: false, error: queryError.message || 'Unable to verify linked students.' };
+      }
+
+      if (!data || data.length === 0) {
+        return { links: [], confirmed: true };
+      }
 
       const studentIds = data.map(l => l.student_id).filter(Boolean);
       let profiles: any[] = [];
@@ -4376,20 +4391,20 @@ export const db = {
 
       const canonById = new Map<string, any>();
       if (studentIds.length > 0) {
-        try {
-          const { data: canonRows } = await supabase
-            .from('students')
-            .select('id, user_id, student_id, roll_number, name, email, phone, current_semester, class_name, department, academic_year, batch, admission_date, date_of_birth, gender, blood_group, address, parent_name, parent_phone, guardian_name, guardian_phone, status')
-            .in('user_id', studentIds);
-          (canonRows || []).forEach((st: any) => {
-            if (st.user_id) canonById.set(st.user_id, st);
-            if (st.id) canonById.set(st.id, st);
-          });
-        } catch { /* ignored */ }
+        const { data: canonRows, error: canonErr } = await supabase
+          .from('students')
+          .select('id, user_id, student_id, roll_number, name, email, phone, department, class_name, current_semester, admission_date, status, avatar_url, admission_quota, admission_type, entry_academic_year')
+          .in('user_id', studentIds);
+        if (canonErr) {
+          console.warn('getParentStudentLinksChecked students query error:', canonErr);
+        }
+        (canonRows || []).forEach((st: any) => {
+          if (st.user_id) canonById.set(st.user_id, st);
+          if (st.id) canonById.set(st.id, st);
+        });
       }
 
       const profileMap = new Map<string, any>();
-      // Seed from RLS-allowed canonical students rows first so parent portal works even when profiles RLS returns []
       canonById.forEach((canon, key) => {
         const resolvedSem = Number(canon?.current_semester ?? 1) || 1;
         const resolvedId = canon?.user_id || canon?.id || key;
@@ -4404,17 +4419,11 @@ export const db = {
           department: canon?.department || '',
           current_semester: resolvedSem,
           current_year: Math.ceil(resolvedSem / 2),
-          academic_year: canon?.academic_year,
-          batch: canon?.batch,
+          academic_year: canon?.entry_academic_year,
           admission_date: canon?.admission_date,
-          date_of_birth: canon?.date_of_birth,
-          gender: canon?.gender,
-          blood_group: canon?.blood_group,
-          address: canon?.address,
-          parent_name: canon?.parent_name || canon?.guardian_name,
-          parent_phone: canon?.parent_phone || canon?.guardian_phone,
-          guardian_name: canon?.guardian_name,
-          guardian_phone: canon?.guardian_phone,
+          avatar_url: canon?.avatar_url,
+          admission_quota: canon?.admission_quota,
+          admission_type: canon?.admission_type,
           status: canon?.status || 'active',
           student_id: resolvedStudentId,
           roll_number: canon?.roll_number || resolvedStudentId,
@@ -4434,35 +4443,42 @@ export const db = {
           department: canon?.department || p.department,
           current_semester: resolvedSem,
           current_year: Math.ceil(resolvedSem / 2),
-          academic_year: canon?.academic_year || p.preferences?.academic_year,
-          batch: canon?.batch,
+          academic_year: canon?.entry_academic_year || p.preferences?.academic_year,
           admission_date: canon?.admission_date,
-          date_of_birth: canon?.date_of_birth,
-          gender: canon?.gender,
-          blood_group: canon?.blood_group,
-          address: canon?.address,
-          parent_name: canon?.parent_name || canon?.guardian_name || p.preferences?.parent_name,
-          parent_phone: canon?.parent_phone || canon?.guardian_phone || p.preferences?.parent_phone,
-          guardian_name: canon?.guardian_name,
-          guardian_phone: canon?.guardian_phone,
+          avatar_url: canon?.avatar_url || p.avatar_url,
+          admission_quota: canon?.admission_quota,
+          admission_type: canon?.admission_type,
           status: canon?.status || p.status,
           student_id: resolvedStudentId,
           roll_number: canon?.roll_number || p.roll_number || resolvedStudentId,
         });
       });
 
-      return data
+      const resolved = data
         .map(link => ({
           ...link,
           student: profileMap.get(link.student_id),
         }))
         .filter(item => Boolean(item.student));
+
+      // If parent_student_links rows exist but student details could not be read due to transient RLS/auth timing,
+      // treat as unconfirmed instead of falsely reporting "No Linked Student Account Found".
+      if (data.length > 0 && resolved.length === 0) {
+        return { links: [], confirmed: false, error: 'Linked student details are temporarily unavailable. Please retry.' };
+      }
+
+      return { links: resolved, confirmed: true };
     } catch (err: any) {
       if (err?.code !== 'PGRST205' && !err?.message?.includes('schema cache')) {
         console.warn('getParentStudentLinks warning:', err);
       }
-      return [];
+      return { links: [], confirmed: false, error: err?.message || 'Unable to load linked student records.' };
     }
+  },
+
+  async getParentStudentLinks(parentId?: string): Promise<Array<T.ParentStudentLink & { student?: T.Profile }>> {
+    const res = await this.getParentStudentLinksChecked(parentId);
+    return res.links;
   },
 
   async getLinkedStudentsForParent(parentId: string): Promise<Array<T.ParentStudentLink & { student?: T.Profile }>> {

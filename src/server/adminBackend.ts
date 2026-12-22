@@ -673,7 +673,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
         const { data: canonicalStudents } = await supabaseAdmin
           .from('students')
-          .select('user_id, student_id, roll_number, name, email, phone, current_semester, class_name, department, academic_year, batch, admission_date, date_of_birth, gender, blood_group, address, parent_name, parent_phone, guardian_name, guardian_phone, status')
+          .select('id, user_id, student_id, roll_number, name, email, phone, department, class_name, current_semester, admission_date, status, avatar_url, admission_quota, admission_type, entry_academic_year')
           .in('user_id', studentIds);
         const canonByUid = new Map((canonicalStudents || []).map((st: any) => [st.user_id, st]));
 
@@ -690,17 +690,11 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             department: canon?.department || p.department,
             current_semester: resolvedSem,
             current_year: Math.ceil(resolvedSem / 2),
-            academic_year: canon?.academic_year || p.preferences?.academic_year,
-            batch: canon?.batch,
+            academic_year: canon?.entry_academic_year || p.preferences?.academic_year,
             admission_date: canon?.admission_date,
-            date_of_birth: canon?.date_of_birth,
-            gender: canon?.gender,
-            blood_group: canon?.blood_group,
-            address: canon?.address,
-            parent_name: canon?.parent_name || canon?.guardian_name || p.preferences?.parent_name,
-            parent_phone: canon?.parent_phone || canon?.guardian_phone || p.preferences?.parent_phone,
-            guardian_name: canon?.guardian_name,
-            guardian_phone: canon?.guardian_phone,
+            avatar_url: canon?.avatar_url || p.avatar_url,
+            admission_quota: canon?.admission_quota,
+            admission_type: canon?.admission_type,
             status: canon?.status || p.status,
             student_id: resolvedStudentId,
             roll_number: canon?.roll_number || p.roll_number || resolvedStudentId,

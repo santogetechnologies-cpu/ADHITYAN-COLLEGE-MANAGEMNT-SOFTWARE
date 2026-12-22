@@ -88,4 +88,65 @@ describe('Parent Portal getParentStudentLinks RLS Fallback', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('marks result unconfirmed when links exist but student details are temporarily unreadable, and confirmed when DB genuinely has 0 links', async () => {
+    vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'parent-jwt-123',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        },
+      },
+      error: null,
+    } as any);
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }));
+
+    vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
+      if (table === 'parent_student_links') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: async () => ({
+                data: [{ id: 'link-1', parent_id: 'parent-1', student_id: 'stu-uid-1', relationship: 'Father', verified: true }],
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      return {
+        select: () => ({
+          in: async () => ({ data: [], error: null }),
+        }),
+      } as any;
+    });
+
+    const unconfirmed = await db.getParentStudentLinksChecked('parent-1');
+    expect(unconfirmed.confirmed).toBe(false);
+    expect(unconfirmed.links).toEqual([]);
+    expect(unconfirmed.error).toBeTruthy();
+
+    // Now simulate genuinely zero links in DB
+    vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
+      if (table === 'parent_student_links') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: async () => ({ data: [], error: null }),
+            }),
+          }),
+        } as any;
+      }
+      return {
+        select: () => ({ in: async () => ({ data: [], error: null }) }),
+      } as any;
+    });
+
+    const emptyConfirmed = await db.getParentStudentLinksChecked('parent-no-kids');
+    expect(emptyConfirmed.confirmed).toBe(true);
+    expect(emptyConfirmed.links).toEqual([]);
+
+    vi.unstubAllGlobals();
+  });
 });

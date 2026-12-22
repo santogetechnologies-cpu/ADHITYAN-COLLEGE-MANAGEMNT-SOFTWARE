@@ -41,6 +41,8 @@ import {
   LogOut,
   ArrowRight,
   ChevronDown,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
@@ -70,7 +72,7 @@ import { ParentSettingsView } from '@/components/parent/ParentSettingsView';
 import { ParentHostelView } from '@/components/parent/ParentHostelView';
 
 export function ParentDashboard() {
-  const { user, logout } = useAuth();
+  const { user, logout, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -141,8 +143,12 @@ export function ParentDashboard() {
 
   // Multi-child state
   const [loading, setLoading] = useState(true);
+  const [linksConfirmed, setLinksConfirmed] = useState(false);
+  const [linksError, setLinksError] = useState<string | null>(null);
   const [linkedChildren, setLinkedChildren] = useState<LinkedChildItem[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<string>('');
+  const loadSeqRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
 
   // Child metrics state (synced with active child)
   const [attendanceRate, setAttendanceRate] = useState<number>(0);
@@ -153,13 +159,29 @@ export function ParentDashboard() {
   const [transportAssignment, setTransportAssignment] = useState<any | null>(null);
 
   // Load all verified linked children for authenticated parent
-  const loadLinkedChildren = useCallback(async () => {
-    if (!user?.id) return;
-    setLoading(true);
+  const loadLinkedChildren = useCallback(async (forceSpinner = false) => {
+    if (authLoading || !user?.id) return;
+    const seq = ++loadSeqRef.current;
+    // Only show full-page loading spinner before initial load (or explicit manual retry)
+    if (!hasLoadedOnceRef.current || forceSpinner) {
+      setLoading(true);
+    }
     try {
-      const data = await db.getParentStudentLinks(user.id);
-      if (data && data.length > 0) {
-        const mapped: LinkedChildItem[] = data.map((d: any) => ({
+      const res = await db.getParentStudentLinksChecked(user.id);
+      if (seq !== loadSeqRef.current) return; // Ignore stale out-of-order responses
+
+      if (!res.confirmed) {
+        // Temporary API/network/RLS error: preserve already-loaded students & never flash empty state
+        setLinksError(res.error || 'Unable to verify linked student records right now.');
+        return;
+      }
+
+      setLinksError(null);
+      setLinksConfirmed(true);
+      hasLoadedOnceRef.current = true;
+
+      if (res.links.length > 0) {
+        const mapped: LinkedChildItem[] = res.links.map((d: any) => ({
           linkId: d.id,
           relationship: d.relationship || 'Child',
           student: d.student,
@@ -177,19 +199,24 @@ export function ParentDashboard() {
         setLinkedChildren([]);
         setSelectedChildId('');
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (seq !== loadSeqRef.current) return;
       console.warn('Failed to load parent-student links:', err);
+      setLinksError(err?.message || 'Unable to verify linked student records right now.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [user?.id]);
+  }, [authLoading, user?.id]);
 
   useEffect(() => {
-    loadLinkedChildren();
+    if (authLoading || !user?.id) return;
+    void loadLinkedChildren();
     const handleSemUpdate = () => { void loadLinkedChildren(); };
     window.addEventListener('student-semester-updated', handleSemUpdate);
     return () => window.removeEventListener('student-semester-updated', handleSemUpdate);
-  }, [loadLinkedChildren]);
+  }, [authLoading, user?.id, loadLinkedChildren]);
 
   // Active child profile object
   const activeChild = useMemo(() => {
@@ -246,7 +273,7 @@ export function ParentDashboard() {
   }, [loadActiveChildData]);
 
   // Real-time subscriptions
-  useRealtimeSubscription({ table: 'parent_student_links', onChange: loadLinkedChildren, onReconnect: loadLinkedChildren });
+  useRealtimeSubscription({ table: 'parent_student_links', onChange: () => { void loadLinkedChildren(false); }, onReconnect: () => { void loadLinkedChildren(false); } });
   useRealtimeSubscription({ table: 'student_attendance', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
   useRealtimeSubscription({ table: 'exam_results', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
   useRealtimeSubscription({ table: 'app_settings', onChange: loadActiveChildData, onReconnect: loadActiveChildData });
@@ -466,8 +493,40 @@ export function ParentDashboard() {
     </header>
   );
 
-  // STATE: NO CHILDREN LINKED
-  if (!loading && linkedChildren.length === 0) {
+  // STATE: AUTH/SESSION OR INITIAL LINK CHECK IN PROGRESS
+  if (authLoading || (loading && linkedChildren.length === 0)) {
+    return renderShell(
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
+        <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
+        <p className="text-sm font-medium">Loading your linked student details…</p>
+      </main>
+    );
+  }
+
+  // STATE: TEMPORARY API / CONNECTION ERROR (do not misreport as "No Linked Student")
+  if (!linksConfirmed && linksError && linkedChildren.length === 0) {
+    return renderShell(
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6">
+        <Card className="bg-white border border-amber-200 rounded-2xl shadow-sm">
+          <CardHeader>
+            <div className="flex items-center space-x-2">
+              <AlertTriangle className="w-6 h-6 text-amber-500" />
+              <CardTitle>Temporarily Unable to Load Linked Student Details</CardTitle>
+            </div>
+            <CardDescription>{linksError}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button onClick={() => void loadLinkedChildren(true)} className="rounded-xl">
+              <RefreshCw className="w-4 h-4 mr-2" /> Retry
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  // STATE: CONFIRMED NO CHILDREN LINKED
+  if (!authLoading && !loading && linksConfirmed && !linksError && linkedChildren.length === 0) {
     return renderShell(
       <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
           <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-indigo-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">

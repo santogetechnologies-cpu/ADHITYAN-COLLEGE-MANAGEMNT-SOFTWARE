@@ -535,7 +535,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             .in('id', studentIds),
           supabaseAdmin
             .from('students')
-            .select('user_id, student_id, roll_number, name, email, phone, class_name, department, current_semester, academic_year, batch, admission_date, date_of_birth, gender, blood_group, address, parent_name, parent_phone, guardian_name, guardian_phone, status')
+            .select('id, user_id, student_id, roll_number, name, email, phone, department, class_name, current_semester, admission_date, status, avatar_url, admission_quota, admission_type, entry_academic_year')
             .in('user_id', studentIds),
         ]);
 
@@ -554,17 +554,11 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
             department: s.department || p.department,
             current_semester: resolvedSem,
             current_year: resolvedSem ? Math.ceil(resolvedSem / 2) : undefined,
-            academic_year: s.academic_year || p.preferences?.academic_year,
-            batch: s.batch,
+            academic_year: s.entry_academic_year || p.preferences?.academic_year,
             admission_date: s.admission_date,
-            date_of_birth: s.date_of_birth,
-            gender: s.gender,
-            blood_group: s.blood_group,
-            address: s.address,
-            parent_name: s.parent_name || s.guardian_name || p.preferences?.parent_name,
-            parent_phone: s.parent_phone || s.guardian_phone || p.preferences?.parent_phone,
-            guardian_name: s.guardian_name,
-            guardian_phone: s.guardian_phone,
+            avatar_url: s.avatar_url || p.avatar_url,
+            admission_quota: s.admission_quota,
+            admission_type: s.admission_type,
             status: s.status || p.status,
             student_id: resolvedStudentId,
             roll_number: s.roll_number || p.roll_number || resolvedStudentId,
