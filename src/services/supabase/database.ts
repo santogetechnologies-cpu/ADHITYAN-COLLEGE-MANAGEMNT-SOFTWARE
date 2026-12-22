@@ -4374,33 +4374,82 @@ export const db = {
         }
       }
 
-      const canonByUid = new Map<string, any>();
+      const canonById = new Map<string, any>();
       if (studentIds.length > 0) {
         try {
           const { data: canonRows } = await supabase
             .from('students')
-            .select('user_id, current_semester, class_name, department, status')
+            .select('id, user_id, student_id, roll_number, name, email, phone, current_semester, class_name, department, academic_year, batch, admission_date, date_of_birth, gender, blood_group, address, parent_name, parent_phone, guardian_name, guardian_phone, status')
             .in('user_id', studentIds);
           (canonRows || []).forEach((st: any) => {
-            if (st.user_id) canonByUid.set(st.user_id, st);
+            if (st.user_id) canonById.set(st.user_id, st);
+            if (st.id) canonById.set(st.id, st);
           });
         } catch { /* ignored */ }
       }
 
-      const profileMap = new Map(profiles.map(p => {
-        const canon = canonByUid.get(p.id);
+      const profileMap = new Map<string, any>();
+      // Seed from RLS-allowed canonical students rows first so parent portal works even when profiles RLS returns []
+      canonById.forEach((canon, key) => {
+        const resolvedSem = Number(canon?.current_semester ?? 1) || 1;
+        const resolvedId = canon?.user_id || canon?.id || key;
+        const resolvedStudentId = canon?.student_id || canon?.roll_number || `STU-${String(resolvedId).slice(0, 8).toUpperCase()}`;
+        profileMap.set(key, {
+          id: resolvedId,
+          role: 'student',
+          name: canon?.name || 'Student',
+          email: canon?.email || '',
+          phone: canon?.phone || '',
+          class_name: canon?.class_name || '',
+          department: canon?.department || '',
+          current_semester: resolvedSem,
+          current_year: Math.ceil(resolvedSem / 2),
+          academic_year: canon?.academic_year,
+          batch: canon?.batch,
+          admission_date: canon?.admission_date,
+          date_of_birth: canon?.date_of_birth,
+          gender: canon?.gender,
+          blood_group: canon?.blood_group,
+          address: canon?.address,
+          parent_name: canon?.parent_name || canon?.guardian_name,
+          parent_phone: canon?.parent_phone || canon?.guardian_phone,
+          guardian_name: canon?.guardian_name,
+          guardian_phone: canon?.guardian_phone,
+          status: canon?.status || 'active',
+          student_id: resolvedStudentId,
+          roll_number: canon?.roll_number || resolvedStudentId,
+        });
+      });
+
+      profiles.forEach(p => {
+        const canon = canonById.get(p.id);
         const resolvedSem = Number(canon?.current_semester ?? p.preferences?.current_semester ?? 1) || 1;
-        return [p.id, {
+        const resolvedStudentId = canon?.student_id || p.student_id || canon?.roll_number || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`;
+        profileMap.set(p.id, {
           ...p,
+          name: canon?.name || p.name,
+          email: canon?.email || p.email,
+          phone: canon?.phone || p.phone,
           class_name: canon?.class_name || p.class_name,
           department: canon?.department || p.department,
           current_semester: resolvedSem,
           current_year: Math.ceil(resolvedSem / 2),
+          academic_year: canon?.academic_year || p.preferences?.academic_year,
+          batch: canon?.batch,
+          admission_date: canon?.admission_date,
+          date_of_birth: canon?.date_of_birth,
+          gender: canon?.gender,
+          blood_group: canon?.blood_group,
+          address: canon?.address,
+          parent_name: canon?.parent_name || canon?.guardian_name || p.preferences?.parent_name,
+          parent_phone: canon?.parent_phone || canon?.guardian_phone || p.preferences?.parent_phone,
+          guardian_name: canon?.guardian_name,
+          guardian_phone: canon?.guardian_phone,
           status: canon?.status || p.status,
-          student_id: p.student_id || p.roll_number || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-          roll_number: p.roll_number || p.student_id || `STU-${p.id.slice(0, 8).toUpperCase()}`,
-        }];
-      }));
+          student_id: resolvedStudentId,
+          roll_number: canon?.roll_number || p.roll_number || resolvedStudentId,
+        });
+      });
 
       return data
         .map(link => ({
