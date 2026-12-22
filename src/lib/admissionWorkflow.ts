@@ -7,6 +7,17 @@
 export type AdmissionStatus =
   | 'Submitted' | 'Under Review' | 'Approved' | 'Waitlisted' | 'Offered' | 'Enrolled' | 'Rejected' | 'Cancelled';
 
+export const ADMISSION_STAGES: AdmissionStatus[] = [
+  'Submitted',
+  'Under Review',
+  'Approved',
+  'Waitlisted',
+  'Offered',
+  'Enrolled',
+  'Rejected',
+  'Cancelled',
+];
+
 export interface AdmissionAction {
   id: string;
   label: string;

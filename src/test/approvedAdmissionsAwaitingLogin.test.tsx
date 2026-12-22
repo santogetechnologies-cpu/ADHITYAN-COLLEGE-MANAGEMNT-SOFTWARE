@@ -23,6 +23,18 @@ vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+vi.mock('@/hooks/useCollegeCourses', () => ({
+  useCollegeCourses: () => ({
+    courses: [],
+    collegeCourses: [
+      { id: 'c1', code: 'BAE', name: 'B.A English', durationYears: 3, type: 'Degree', department: 'B.A English', tuitionFee: 60000, description: '' },
+      { id: 'c2', code: 'BTAI', name: 'B.tech AI&DS', durationYears: 4, type: 'Degree', department: 'B.tech AI&DS', tuitionFee: 60000, description: '' },
+    ],
+    loading: false,
+    refresh: vi.fn(),
+  }),
+}));
+
 const SAMPLE_ROWS = [
   {
     id: 'adm-1',

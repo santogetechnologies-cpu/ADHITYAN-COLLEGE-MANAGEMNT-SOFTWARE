@@ -27,7 +27,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
+import { useCollegeCourses } from '@/hooks/useCollegeCourses';
 import { useToast } from '@/hooks/use-toast';
+import { ADMISSION_STAGES } from '@/lib/admissionWorkflow';
 import { isValidMobile10, MOBILE_VALIDATION_ERROR, sanitizeMobileInput } from '@/lib/phoneValidation';
 import { generateTempPassword } from '@/lib/tempPassword';
 import { adminUserService } from '@/services/adminUserService';
@@ -72,6 +74,7 @@ export function ApprovedAdmissionsAwaitingLoginSection({
   onAccountProvisioned,
 }: ApprovedAdmissionsAwaitingLoginSectionProps) {
   const { toast } = useToast();
+  const { collegeCourses } = useCollegeCourses();
 
   const [rows, setRows] = useState<ApprovedUnprovisionedStudent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -150,18 +153,44 @@ export function ApprovedAdmissionsAwaitingLoginSection({
   useRealtimeSubscription({ table: 'profiles', onChange: () => void loadUnprovisioned() });
   useRealtimeSubscription({ table: 'students', onChange: () => void loadUnprovisioned() });
 
-  const departments = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.department).filter(Boolean))).sort(),
-    [rows]
-  );
-  const courses = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.course || r.department).filter(Boolean))).sort(),
-    [rows]
-  );
-  const statuses = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.status).filter(Boolean))).sort(),
-    [rows]
-  );
+  const departments = useMemo(() => {
+    const seen = new Map<string, string>();
+    const add = (val?: string | null) => {
+      const clean = String(val || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) seen.set(key, clean);
+    };
+    collegeCourses.forEach((c) => add(c.department || c.name));
+    rows.forEach((r) => add(r.department));
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+  }, [collegeCourses, rows]);
+
+  const courses = useMemo(() => {
+    const seen = new Map<string, string>();
+    const add = (val?: string | null) => {
+      const clean = String(val || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) seen.set(key, clean);
+    };
+    collegeCourses.forEach((c) => add(c.name));
+    rows.forEach((r) => add(r.course || r.department));
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+  }, [collegeCourses, rows]);
+
+  const statuses = useMemo(() => {
+    const seen = new Map<string, string>();
+    const add = (val?: string | null) => {
+      const clean = String(val || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) seen.set(key, clean);
+    };
+    ADMISSION_STAGES.forEach(add);
+    rows.forEach((r) => add(r.status));
+    return Array.from(seen.values());
+  }, [rows]);
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
