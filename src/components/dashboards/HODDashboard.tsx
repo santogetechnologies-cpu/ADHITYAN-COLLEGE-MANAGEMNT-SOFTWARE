@@ -6,12 +6,13 @@ import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-  LayoutDashboard, Users, CalendarClock, GraduationCap, CalendarCheck,
+  LayoutDashboard, Users, Briefcase, CalendarClock, GraduationCap, CalendarCheck,
   ShieldAlert, ClipboardCheck, FileBarChart2, Bell, Settings,
   LogOut, Menu, X, RefreshCw, Loader2, Building2
 } from 'lucide-react';
 import { HodOverviewTab } from './hod/HodOverviewTab';
 import { HodTeachersTab } from './hod/HodTeachersTab';
+import { HodDepartmentStaffTab } from './hod/HodDepartmentStaffTab';
 import { HodTeacherLeavesTab } from './hod/HodTeacherLeavesTab';
 import { HodStudentsTab } from './hod/HodStudentsTab';
 import { HodStudentLeavesTab } from './hod/HodStudentLeavesTab';
@@ -24,6 +25,7 @@ import { HodSettingsTab } from './hod/HodSettingsTab';
 const HOD_NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'teachers', label: 'Teachers', icon: Users },
+  { id: 'department_staff', label: 'Department Staff', icon: Briefcase },
   { id: 'teacher_leaves', label: 'Teacher Leave Requests', icon: CalendarClock },
   { id: 'students', label: 'Students', icon: GraduationCap },
   { id: 'student_leaves', label: 'Student Leave Requests', icon: CalendarCheck },
@@ -322,6 +324,13 @@ export default function HODDashboard() {
               )}
               {activeTab === 'teachers' && (
                 <HodTeachersTab department={department} teachers={teachers} />
+              )}
+              {activeTab === 'department_staff' && (
+                <HodDepartmentStaffTab
+                  department={department}
+                  teachers={teachers}
+                  parentLoading={loading}
+                />
               )}
               {activeTab === 'teacher_leaves' && (
                 <HodTeacherLeavesTab

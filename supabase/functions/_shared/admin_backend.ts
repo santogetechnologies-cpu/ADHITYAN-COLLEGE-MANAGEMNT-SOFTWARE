@@ -4809,9 +4809,61 @@ async function handleHodAction(
         .eq('role', 'teacher')
         .order('name', { ascending: true });
       if (error) return { status: 400, body: { error: error.message } };
-      const deptTeachers = (teachers || [])
-        .filter((t: any) => hodMatchesDept(t.department, hodDept))
-        .map((t: any) => ({
+      const scopedRows = (teachers || []).filter((t: any) => hodMatchesDept(t.department, hodDept));
+      const teacherIds = scopedRows.map((t: any) => t.id).filter(Boolean);
+
+      const serviceByUserId = new Map<string, any>();
+      const timetableRows: any[] = [];
+      if (teacherIds.length > 0) {
+        try {
+          const [srRes, ttRes] = await Promise.all([
+            supabaseAdmin
+              .from('staff_service_records')
+              .select('user_id, employee_code, designation, qualification, employment_type, date_of_joining')
+              .in('user_id', teacherIds),
+            supabaseAdmin
+              .from('timetables')
+              .select('teacher_id, teacher_name, subject, class_name, session_type'),
+          ]);
+          if (!srRes?.error && Array.isArray(srRes?.data)) {
+            for (const row of srRes.data) {
+              if (row.user_id) serviceByUserId.set(row.user_id, row);
+            }
+          }
+          if (!ttRes?.error && Array.isArray(ttRes?.data)) {
+            timetableRows.push(...ttRes.data);
+          }
+        } catch {
+          // Optional enrichment failure should not block core department faculty list.
+        }
+      }
+
+      const deptTeachers = scopedRows.map((t: any) => {
+        const sr = serviceByUserId.get(t.id);
+        const tNameLow = String(t.name || '').trim().toLowerCase();
+        const matchedSlots = timetableRows.filter(
+          (slot: any) =>
+            (slot.teacher_id && slot.teacher_id === t.id) ||
+            (!slot.teacher_id && tNameLow && String(slot.teacher_name || '').trim().toLowerCase() === tNameLow)
+        );
+        const allocMap = new Map<string, { subject: string; class_name: string; session_type?: string }>();
+        for (const slot of matchedSlots) {
+          const subj = String(slot.subject || '').trim();
+          if (!subj) continue;
+          const cls = String(slot.class_name || '').trim();
+          const key = `${subj.toLowerCase()}::${cls.toLowerCase()}`;
+          if (!allocMap.has(key)) {
+            allocMap.set(key, {
+              subject: subj,
+              class_name: cls,
+              session_type: slot.session_type || undefined,
+            });
+          }
+        }
+        const subjectAllocations = Array.from(allocMap.values());
+        const assignedSubjects = Array.from(new Set(subjectAllocations.map((a) => a.subject)));
+
+        return {
           id: t.id,
           name: t.name,
           email: t.email,
@@ -4823,10 +4875,18 @@ async function handleHodAction(
             : t.class_name
               ? [t.class_name]
               : [],
+          assigned_subjects: assignedSubjects,
+          subject_allocations: subjectAllocations,
+          designation: sr?.designation || t.preferences?.designation || 'Faculty',
+          employee_code: sr?.employee_code || t.preferences?.employee_id || t.preferences?.staff_id || undefined,
+          qualification: sr?.qualification || t.preferences?.qualification || undefined,
+          employment_type: sr?.employment_type || undefined,
+          date_of_joining: sr?.date_of_joining || undefined,
           status: t.status,
           avatar_url: t.avatar_url,
           created_at: t.created_at,
-        }));
+        };
+      });
       return { status: 200, body: { success: true, department: hodDept, teachers: deptTeachers } };
     }
 
