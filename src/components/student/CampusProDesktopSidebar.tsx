@@ -70,6 +70,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
     { id: 'hostel', label: 'Hostel & Mess', icon: NavHostelSvg },
     { id: 'sports', label: 'Sports & Activities', icon: NavPerformanceSvg },
     { id: 'disciplinary', label: 'Disciplinary', icon: NavComplaintsSvg },
+    { id: 'admin-concerns', label: 'Admin Concerns', icon: NavComplaintsSvg },
     { id: 'placement', label: 'Placements', icon: NavPlacementSvg },
     { id: 'complaints', label: 'Helpdesk', icon: NavComplaintsSvg },
   ];

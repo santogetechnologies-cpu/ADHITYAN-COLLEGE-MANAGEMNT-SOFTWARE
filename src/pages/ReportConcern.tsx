@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Send, AlertTriangle, Upload, Loader2, GraduationCap } from 'lucide-react';
+import { ArrowLeft, Send, AlertTriangle, Upload, Loader2, GraduationCap, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -32,8 +32,14 @@ const ReportConcern = () => {
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pastConcerns, setPastConcerns] = useState<Concern[]>([]);
+  const [sentBroadcasts, setSentBroadcasts] = useState<any[]>([]);
   const [loadingConcerns, setLoadingConcerns] = useState(true);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [statusDrafts, setStatusDrafts] = useState<Record<string, Concern['status']>>({});
+  const [savingConcernId, setSavingConcernId] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const { toast } = useToast();
+  const isAdminDesk = ['admin', 'principal'].includes(user?.role ?? '');
 
   // Parent & Child Context
   const [linkedChildren, setLinkedChildren] = useState<Profile[]>([]);
@@ -55,23 +61,33 @@ const ReportConcern = () => {
     loadChildren();
   }, [user?.id, user?.role]);
 
-  // 2. Load Past Concerns (for current user and linked children)
+  // 2. Load Concerns (all concerns for Admin/Principal desk; own concerns for Student/Parent)
   const loadPastConcerns = useCallback(async () => {
     if (!user?.id) {
       setLoadingConcerns(false);
       return;
     }
     try {
-      const childIds = linkedChildren.map(c => c.id);
-      const data = await db.getStudentConcerns(user.id, childIds);
-      setPastConcerns(data || []);
+      if (isAdminDesk) {
+        const [data, broadcastRes] = await Promise.all([
+          db.getConcerns().catch(() => [] as Concern[]),
+          db.listAdminStudentConcerns().catch(() => ({ concerns: [] })),
+        ]);
+        setPastConcerns(data || []);
+        setSentBroadcasts(Array.isArray(broadcastRes?.concerns) ? broadcastRes.concerns : []);
+      } else {
+        const childIds = linkedChildren.map(c => c.id);
+        const data = await db.getStudentConcerns(user.id, childIds);
+        setPastConcerns(data || []);
+        setSentBroadcasts([]);
+      }
     } catch (err) {
       console.warn('Failed to load student concerns:', err);
       setPastConcerns([]);
     } finally {
       setLoadingConcerns(false);
     }
-  }, [user?.id, linkedChildren]);
+  }, [user?.id, linkedChildren, isAdminDesk]);
 
   useEffect(() => {
     loadPastConcerns();
@@ -120,7 +136,39 @@ const ReportConcern = () => {
         if (url) uploadedUrls.push(url);
       }
 
-      // 2. Resolve student_id: For student, it's user.id. For parent, it's the selected child
+      // 2. If Admin / Principal is submitting from Student Concerns Desk, broadcast to ALL students
+      if (isAdminDesk) {
+        const res = await db.publishAdminStudentConcern({
+          concern_type: concernType,
+          priority,
+          subject: subject.trim(),
+          description: description.trim(),
+          attachments: uploadedUrls,
+          is_anonymous: isAnonymous,
+          sender_name: user?.name || 'Administration',
+        });
+
+        toast({
+          title: 'Concern sent to all students',
+          description: `Published to the Student Portal "Admin Concerns" section${
+            typeof res?.notifiedCount === 'number' && res.notifiedCount > 0
+              ? ` and notified ${res.notifiedCount} student(s).`
+              : '.'
+          }`,
+        });
+
+        setConcernType('');
+        setPriority('');
+        setSubject('');
+        setDescription('');
+        setIsAnonymous(false);
+        setAttachedFiles([]);
+
+        await loadPastConcerns();
+        return;
+      }
+
+      // 3. Resolve student_id: For student, it's user.id. For parent, it's the selected child
       const targetStudentId = isAnonymous 
         ? undefined 
         : (user?.role === 'parent' ? (selectedChildId && selectedChildId !== 'general' ? selectedChildId : undefined) : user?.id);
@@ -130,7 +178,7 @@ const ReportConcern = () => {
         : (user?.name || (user?.role === 'parent' ? 'Parent' : 'Student'));
 
       // 3. Save to Supabase concerns table
-      await db.createConcern({
+      const created = await db.createConcern({
         student_id: targetStudentId,
         user_id: isAnonymous ? undefined : user?.id,
         user_name: targetUserName,
@@ -143,7 +191,16 @@ const ReportConcern = () => {
         attachments: uploadedUrls,
       });
 
-      // 4. Dispatch real-time notifications to administrators
+      // 4. Notify the student's department HOD only (non-anonymous)
+      if (!isAnonymous && created?.id) {
+        try {
+          await db.notifyDepartmentHodConcern(created.id);
+        } catch (notifErr) {
+          console.warn('Department HOD concern notification skipped:', notifErr);
+        }
+      }
+
+      // 5. Dispatch real-time notifications to administrators
       try {
         const admins = (await db.getAllProfiles()).filter(p => p.role === 'principal' || p.role === 'admin');
         for (const adm of admins) {
@@ -182,6 +239,28 @@ const ReportConcern = () => {
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleAdminConcernReply = async (concern: Concern) => {
+    const nextStatus = statusDrafts[concern.id] || concern.status || 'Pending';
+    const notes = (replyDrafts[concern.id] ?? concern.resolution_notes ?? '').trim();
+    setSavingConcernId(concern.id);
+    try {
+      await db.updateConcernStatus(concern.id, nextStatus, notes || undefined);
+      toast({
+        title: 'Reply sent',
+        description: `Concern updated to ${nextStatus}${notes ? ' and reply sent to the student.' : '.'}`,
+      });
+      await loadPastConcerns();
+    } catch (err: any) {
+      toast({
+        title: 'Failed to send reply',
+        description: err?.message || 'Could not update concern.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingConcernId(null);
     }
   };
 
@@ -224,25 +303,49 @@ const ReportConcern = () => {
     <div className="min-h-screen bg-background">
       <header className="w-full border-b bg-card/50 backdrop-blur-sm">
         <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center gap-4">
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              onClick={handleBack}
-              className="shrink-0"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">Report Concern</h1>
-              <p className="text-xs text-muted-foreground"><InstitutionName /> Grievance Redressal</p>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={handleBack}
+                className="shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              <div className="min-w-0">
+                <h1 className="text-2xl font-bold text-foreground truncate">
+                  {isAdminDesk ? 'Student Concerns Desk' : 'Report Concern'}
+                </h1>
+                <p className="text-xs text-muted-foreground"><InstitutionName /> Grievance Redressal</p>
+              </div>
             </div>
+            <Button
+              variant={showHistory ? 'default' : 'outline'}
+              size="sm"
+              className="shrink-0"
+              onClick={() => setShowHistory((prev) => !prev)}
+            >
+              {showHistory ? (
+                <>
+                  <Send className="h-4 w-4 mr-1.5" />
+                  Submit Form
+                </>
+              ) : (
+                <>
+                  <History className="h-4 w-4 mr-1.5" />
+                  History ({isAdminDesk ? sentBroadcasts.length + pastConcerns.length : pastConcerns.length})
+                </>
+              )}
+            </Button>
           </div>
         </div>
       </header>
 
       <main className="container mx-auto px-4 py-6">
         <div className="max-w-2xl mx-auto space-y-6">
+          {!showHistory && (
+            <>
           <Alert>
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
@@ -391,16 +494,68 @@ const ReportConcern = () => {
               </div>
             </CardContent>
           </Card>
+            </>
+          )}
 
-          {/* Your Submitted Complaints & Status */}
+          {/* Separate History View (opened via History button) */}
+          {showHistory && (
+            <div className="space-y-6">
+              {isAdminDesk && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center justify-between">
+                      <span className="flex items-center gap-2">
+                        <Send className="w-5 h-5 text-primary" />
+                        Sent to All Students
+                      </span>
+                      <Badge variant="outline">{sentBroadcasts.length}</Badge>
+                    </CardTitle>
+                    <CardDescription>
+                      Concern messages published from this desk to every student&apos;s Admin Concerns section
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {loadingConcerns ? (
+                      <div className="flex justify-center py-6">
+                        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : sentBroadcasts.length === 0 ? (
+                      <p className="text-sm text-muted-foreground py-4 text-center">
+                        No concern messages sent to all students yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {sentBroadcasts.map((b) => (
+                          <div key={b.id} className="border rounded-lg p-3 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-sm">{b.subject}</span>
+                              <Badge variant="secondary" className="text-[10px] capitalize">{b.priority || 'medium'}</Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground whitespace-pre-wrap">{b.description}</p>
+                            <div className="flex items-center justify-between pt-1 border-t text-xs text-muted-foreground">
+                              <span className="capitalize">Type: {b.concern_type || 'general'} • Sent by {b.created_by_name || 'Administration'}</span>
+                              <span>{b.created_at ? new Date(b.created_at).toLocaleDateString() : '—'}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
           <Card>
             <CardHeader>
               <CardTitle className="text-lg flex items-center justify-between">
-                <span>Your Submitted Concerns</span>
+                <span className="flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-primary" />
+                  {isAdminDesk ? 'Student Concerns Desk — Incoming Messages' : 'Your Submitted Concerns'}
+                </span>
                 <Badge variant="outline">{pastConcerns.length}</Badge>
               </CardTitle>
               <CardDescription>
-                Track live status updates and administrative resolutions
+                {isAdminDesk
+                  ? 'Review student concerns, update status, and send official replies directly to students'
+                  : 'Track live status updates and administrative resolutions'}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -410,21 +565,68 @@ const ReportConcern = () => {
                 </div>
               ) : pastConcerns.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">
-                  You have not submitted any concerns yet.
+                  {isAdminDesk ? 'No student concerns submitted yet.' : 'You have not submitted any concerns yet.'}
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {pastConcerns.map((c) => (
+                  {pastConcerns.map((c) => {
+                    const currentStatus = statusDrafts[c.id] || c.status || 'Pending';
+                    const currentReply = replyDrafts[c.id] ?? c.resolution_notes ?? '';
+                    return (
                     <div key={c.id} className="border rounded-lg p-3 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-sm">{c.subject}</span>
                         {getStatusBadge(c.status)}
                       </div>
-                      <p className="text-xs text-muted-foreground">{c.description}</p>
-                      {c.resolution_notes && (
+                      {isAdminDesk && (
+                        <p className="text-xs font-medium text-foreground/80">
+                          From: {c.is_anonymous ? 'Anonymous' : (c.user_name || c.student_name || 'Student')}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground whitespace-pre-wrap">{c.description}</p>
+                      {!isAdminDesk && c.resolution_notes && (
                         <div className="p-2.5 rounded-md bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs">
-                          <p className="font-semibold text-emerald-700 dark:text-emerald-400">Admin Reply</p>
+                          <p className="font-semibold text-emerald-700 dark:text-emerald-400">Official Reply</p>
                           <p className="text-foreground mt-0.5 whitespace-pre-line">{c.resolution_notes}</p>
+                        </div>
+                      )}
+                      {isAdminDesk && (
+                        <div className="pt-2 border-t space-y-2">
+                          <Textarea
+                            value={currentReply}
+                            onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                            placeholder="Write reply message to the student..."
+                            rows={2}
+                            className="text-xs"
+                          />
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <Select
+                              value={currentStatus}
+                              onValueChange={(v) => setStatusDrafts((prev) => ({ ...prev, [c.id]: v as Concern['status'] }))}
+                            >
+                              <SelectTrigger className="w-full sm:w-44 h-8 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Pending">Pending</SelectItem>
+                                <SelectItem value="In Progress">In Progress</SelectItem>
+                                <SelectItem value="Resolved">Resolved</SelectItem>
+                                <SelectItem value="Dismissed">Dismissed</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs"
+                              disabled={savingConcernId === c.id}
+                              onClick={() => void handleAdminConcernReply(c)}
+                            >
+                              {savingConcernId === c.id ? (
+                                <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Sending...</>
+                              ) : (
+                                <><Send className="w-3.5 h-3.5 mr-1.5" /> Save &amp; Send Reply</>
+                              )}
+                            </Button>
+                          </div>
                         </div>
                       )}
                       <div className="flex items-center justify-between pt-1 border-t text-xs text-muted-foreground">
@@ -432,11 +634,13 @@ const ReportConcern = () => {
                         <span>{new Date(c.created_at || Date.now()).toLocaleDateString()}</span>
                       </div>
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
             </CardContent>
           </Card>
+            </div>
+          )}
         </div>
       </main>
 

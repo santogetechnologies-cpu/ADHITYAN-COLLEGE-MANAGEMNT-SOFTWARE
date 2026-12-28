@@ -36,6 +36,7 @@ const SECONDARY_MODULES = [
   { id: 'transport', label: 'Bus Tracking', description: 'Routes & live status', icon: NavBusSvg },
   { id: 'hostel', label: 'Hostel & Mess', description: 'Room & dining updates', icon: NavHostelSvg },
   { id: 'placement', label: 'Placements', description: 'Drives & internships', icon: NavPlacementSvg },
+  { id: 'admin-concerns', label: 'Admin Concerns', description: 'Notices from administration', icon: NavComplaintsSvg },
   { id: 'complaints', label: 'Student Helpdesk', description: 'Support & grievances', icon: NavComplaintsSvg },
   { id: 'settings', label: 'Settings & Profile', description: 'Account preferences', icon: NavSettingsSvg },
 ];
@@ -55,6 +56,7 @@ const VIEW_TITLES: Record<string, string> = {
   transport: 'Bus Tracking',
   hostel: 'Hostel & Mess',
   placement: 'Placements',
+  'admin-concerns': 'Admin Concerns',
   complaints: 'Helpdesk',
   settings: 'Settings',
 };

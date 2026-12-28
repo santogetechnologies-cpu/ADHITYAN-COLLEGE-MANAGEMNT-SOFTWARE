@@ -7559,4 +7559,32 @@ export const db = {
   async markHodNotificationRead(notificationId?: string, markAll = false): Promise<void> {
     await callAdminApi('hod_mark_notification_read', { notificationId, markAll });
   },
+
+  async notifyDepartmentHodConcern(concernId: string): Promise<{ notifiedCount?: number; department?: string }> {
+    return await callAdminApi('notify_department_hod_concern', { concernId });
+  },
+
+  async getHodStudentConcerns(): Promise<{ department: string; concerns: any[] }> {
+    return await callAdminApi('hod_get_student_concerns');
+  },
+
+  async updateHodStudentConcern(concernId: string, status: T.Concern['status'], resolutionNotes?: string): Promise<any> {
+    return await callAdminApi('hod_update_student_concern', { concernId, status, resolutionNotes });
+  },
+
+  async listAdminStudentConcerns(): Promise<{ concerns: any[] }> {
+    return await callAdminApi('list_admin_student_concerns');
+  },
+
+  async publishAdminStudentConcern(payload: {
+    concern_type: string;
+    priority: string;
+    subject: string;
+    description: string;
+    attachments?: string[];
+    is_anonymous?: boolean;
+    sender_name?: string;
+  }): Promise<{ concern: any; notifiedCount?: number }> {
+    return await callAdminApi('publish_admin_student_concern', payload);
+  },
 };

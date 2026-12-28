@@ -39,6 +39,9 @@ const ACTION_ROLES: Record<string, string[]> = {
   submit_assignment: ["student"],
   place_store_order: [...KNOWN_ROLES],
   create_concern: [...KNOWN_ROLES],
+  notify_department_hod_concern: [...KNOWN_ROLES],
+  list_admin_student_concerns: [...KNOWN_ROLES],
+  publish_admin_student_concern: DEFAULT_ROLES,
   get_parent_student_links: ["parent", ...ADMISSION_ROLES],
   get_child_telemetry: ["parent", "student", ...STAFF_STUDENT_VIEWERS],
   get_my_disciplinary_incidents: ["student", "parent", "admin", "principal", "teacher", "hod", "hostel_warden"],
@@ -82,6 +85,8 @@ const ACTION_ROLES: Record<string, string[]> = {
   hod_get_students: HOD_ONLY,
   hod_get_student_leaves: HOD_ONLY,
   hod_decide_student_leave: HOD_ONLY,
+  hod_get_student_concerns: HOD_ONLY,
+  hod_update_student_concern: HOD_ONLY,
   hod_get_disciplinary_records: HOD_ONLY,
   hod_create_disciplinary_record: HOD_ONLY,
   hod_update_disciplinary_record: HOD_ONLY,
@@ -4603,6 +4608,150 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
         return { status: 200, body: { success: true, bucket, path, newSize: bytes.length } };
       }
 
+      case 'list_admin_student_concerns': {
+        const { data: row } = await supabaseAdmin
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'admin_student_concerns')
+          .maybeSingle();
+        const items = Array.isArray(row?.value) ? row.value : [];
+        const sorted = [...items].sort(
+          (a: any, b: any) => new Date(b?.created_at || 0).getTime() - new Date(a?.created_at || 0).getTime()
+        );
+        return { status: 200, body: { success: true, concerns: sorted } };
+      }
+
+      case 'publish_admin_student_concern': {
+        if (!['admin', 'principal'].includes(callerRole || '')) {
+          return { status: 403, body: { error: 'Only admin or principal can send concern notices to all students.' } };
+        }
+        const subject = String(body.subject || '').trim();
+        const description = String(body.description || '').trim();
+        if (!subject || !description) {
+          return { status: 400, body: { error: 'Subject and detailed description are required.' } };
+        }
+        const record = {
+          id: `admc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          concern_type: String(body.concern_type || 'general').trim(),
+          priority: ['low', 'medium', 'high', 'critical'].includes(String(body.priority || '').toLowerCase())
+            ? String(body.priority).toLowerCase()
+            : 'medium',
+          subject,
+          description,
+          attachments: Array.isArray(body.attachments) ? body.attachments : [],
+          is_anonymous: Boolean(body.is_anonymous),
+          created_by: body.is_anonymous ? null : (callerUser?.id || null),
+          created_by_name: body.is_anonymous ? 'College Administration' : (body.sender_name || callerUser?.name || 'Administration'),
+          created_at: new Date().toISOString(),
+        };
+
+        const { data: existingRow } = await supabaseAdmin
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'admin_student_concerns')
+          .maybeSingle();
+        const existing = Array.isArray(existingRow?.value) ? existingRow.value : [];
+        const updated = [record, ...existing];
+        const { error: upErr } = await supabaseAdmin
+          .from('app_settings')
+          .upsert({ key: 'admin_student_concerns', value: updated, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        if (upErr) return { status: 500, body: { error: upErr.message } };
+
+        // Notify all active students
+        let notifiedCount = 0;
+        const { data: studentProfiles } = await supabaseAdmin
+          .from('profiles')
+          .select('id, status')
+          .eq('role', 'student');
+        const activeStudents = (studentProfiles || []).filter((p: any) => p.status !== 'inactive');
+        if (activeStudents.length > 0) {
+          const notifRows = activeStudents.map((s: any) => ({
+            user_id: s.id,
+            title: `Concern Notice: ${subject.slice(0, 120)}`,
+            message: description.slice(0, 240),
+            type: record.priority === 'critical' || record.priority === 'high' ? 'warning' : 'info',
+            priority: record.priority === 'critical' || record.priority === 'high' ? 'high' : 'medium',
+            read: false,
+            is_read: false,
+          }));
+          const { error: nErr } = await supabaseAdmin.from('notifications').insert(notifRows);
+          if (!nErr) notifiedCount = notifRows.length;
+        }
+        return { status: 200, body: { success: true, concern: record, notifiedCount } };
+      }
+
+      case 'notify_department_hod_concern': {
+        const { concernId } = body || {};
+        if (!concernId) {
+          return { status: 400, body: { error: 'concernId is required.' } };
+        }
+        const { data: concernRow, error: cErr } = await supabaseAdmin
+          .from('concerns')
+          .select('*')
+          .eq('id', concernId)
+          .maybeSingle();
+        if (cErr || !concernRow) {
+          return { status: 404, body: { error: 'Concern not found.' } };
+        }
+        const isOwner =
+          concernRow.user_id === callerUser.id || concernRow.student_id === callerUser.id;
+        const isStaff = ['admin', 'principal', 'teacher', 'hod'].includes(callerRole || '');
+        if (!isOwner && !isStaff) {
+          return { status: 403, body: { error: 'Access denied.' } };
+        }
+        if (concernRow.is_anonymous) {
+          return { status: 200, body: { success: true, notifiedCount: 0 } };
+        }
+
+        const studentLookupId = concernRow.student_id || concernRow.user_id;
+        let studentDept = '';
+        if (studentLookupId) {
+          const { data: stRow } = await supabaseAdmin
+            .from('students')
+            .select('department, class_name, name')
+            .or(`user_id.eq.${studentLookupId},profile_id.eq.${studentLookupId},id.eq.${studentLookupId}`)
+            .maybeSingle();
+          if (stRow?.department) {
+            studentDept = String(stRow.department).trim();
+          } else {
+            const { data: profRow } = await supabaseAdmin
+              .from('profiles')
+              .select('department')
+              .eq('id', studentLookupId)
+              .maybeSingle();
+            if (profRow?.department) studentDept = String(profRow.department).trim();
+          }
+        }
+
+        if (!studentDept) {
+          return { status: 200, body: { success: true, notifiedCount: 0, reason: 'Student department not assigned' } };
+        }
+
+        const { data: hodProfiles } = await supabaseAdmin
+          .from('profiles')
+          .select('id, name, department, status')
+          .eq('role', 'hod');
+
+        const matchingHods = (hodProfiles || []).filter(
+          (h: any) => h.status !== 'inactive' && hodMatchesDept(h.department, studentDept)
+        );
+
+        let notifiedCount = 0;
+        for (const hod of matchingHods) {
+          const { error: nErr } = await supabaseAdmin.from('notifications').insert({
+            user_id: hod.id,
+            title: `Student Helpdesk: ${String(concernRow.subject || 'New concern').slice(0, 120)}`,
+            message: `${concernRow.user_name || 'A student'} (${studentDept}) submitted a ${concernRow.priority || 'medium'} priority helpdesk message.`,
+            type: concernRow.priority === 'critical' || concernRow.priority === 'high' ? 'warning' : 'info',
+            priority: concernRow.priority === 'critical' || concernRow.priority === 'high' ? 'high' : 'medium',
+            read: false,
+            is_read: false,
+          });
+          if (!nErr) notifiedCount += 1;
+        }
+        return { status: 200, body: { success: true, department: studentDept, notifiedCount } };
+      }
+
       case 'hod_get_dashboard_overview':
       case 'hod_get_teachers':
       case 'hod_get_teacher_leaves':
@@ -4610,6 +4759,8 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
       case 'hod_get_students':
       case 'hod_get_student_leaves':
       case 'hod_decide_student_leave':
+      case 'hod_get_student_concerns':
+      case 'hod_update_student_concern':
       case 'hod_get_disciplinary_records':
       case 'hod_create_disciplinary_record':
       case 'hod_update_disciplinary_record':
@@ -5284,6 +5435,105 @@ async function handleHodAction(
           records: enrichedRecords,
         },
       };
+    }
+
+    case 'hod_get_student_concerns': {
+      const { deptStudents, studentProfiles } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const validStudentIds = new Set<string>();
+      const studentMetaMap = new Map<string, any>();
+
+      for (const s of deptStudents) {
+        for (const key of [s.profile_id, s.user_id, s.id].filter(Boolean)) {
+          validStudentIds.add(key);
+          studentMetaMap.set(key, s);
+        }
+      }
+      for (const p of studentProfiles) {
+        validStudentIds.add(p.id);
+        if (!studentMetaMap.has(p.id)) studentMetaMap.set(p.id, p);
+      }
+
+      const { data: allConcerns, error } = await supabaseAdmin
+        .from('concerns')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) return { status: 400, body: { error: error.message } };
+
+      const scoped = (allConcerns || [])
+        .filter((c: any) => {
+          if (c.is_anonymous) return false;
+          const sid = c.student_id || c.user_id;
+          return sid && validStudentIds.has(sid);
+        })
+        .map((c: any) => {
+          const st = studentMetaMap.get(c.student_id) || studentMetaMap.get(c.user_id);
+          return {
+            ...c,
+            category: c.concern_type,
+            student_name: c.user_name || st?.name || 'Student',
+            student_code: st?.student_id || st?.roll_number || '',
+            class_name: st?.class_name || '',
+            semester: st?.semester || st?.current_semester || null,
+            department: st?.department || hodDept,
+          };
+        });
+
+      return { status: 200, body: { success: true, department: hodDept, concerns: scoped } };
+    }
+
+    case 'hod_update_student_concern': {
+      const { concernId, status, resolutionNotes } = body || {};
+      const allowedStatuses = ['Pending', 'In Progress', 'Resolved', 'Dismissed'];
+      if (!concernId || !allowedStatuses.includes(status)) {
+        return { status: 400, body: { error: 'Valid concernId and status are required.' } };
+      }
+
+      const { data: existing, error: fetchErr } = await supabaseAdmin
+        .from('concerns')
+        .select('*')
+        .eq('id', concernId)
+        .maybeSingle();
+      if (fetchErr || !existing) {
+        return { status: 404, body: { error: 'Helpdesk concern not found.' } };
+      }
+
+      const { deptStudents, studentProfiles } = await fetchHodDeptStudents(supabaseAdmin, hodDept);
+      const validStudentIds = new Set<string>([
+        ...deptStudents.flatMap((s: any) => [s.profile_id, s.user_id, s.id].filter(Boolean)),
+        ...studentProfiles.map((p: any) => p.id),
+      ]);
+
+      const ownerId = existing.student_id || existing.user_id;
+      if (existing.is_anonymous || !ownerId || !validStudentIds.has(ownerId)) {
+        return { status: 403, body: { error: 'You can only manage helpdesk messages from students in your department.' } };
+      }
+
+      const notes = String(resolutionNotes || '').trim() || null;
+      const { data: updated, error: updErr } = await supabaseAdmin
+        .from('concerns')
+        .update({ status, resolution_notes: notes })
+        .eq('id', concernId)
+        .select()
+        .maybeSingle();
+      if (updErr || !updated) {
+        return { status: 400, body: { error: updErr?.message || 'Could not update concern.' } };
+      }
+
+      try {
+        await supabaseAdmin.from('notifications').insert({
+          user_id: existing.user_id || existing.student_id,
+          title: `HOD Helpdesk Reply: ${existing.subject || 'Your concern'}`,
+          message: notes || `Your helpdesk ticket is now marked as ${status}.`,
+          type: 'info',
+          priority: 'medium',
+          read: false,
+          is_read: false,
+        });
+      } catch {
+        // Non-blocking notification failure
+      }
+
+      return { status: 200, body: { success: true, concern: updated } };
     }
 
     case 'hod_get_notifications': {

@@ -31,6 +31,7 @@ import { StudentStoreTab } from '@/components/student/StudentStoreTab';
 import { StudentPlacementTab } from '@/components/student/StudentPlacementTab';
 import { StudentBusTab } from '@/components/student/StudentBusTab';
 import { StudentComplaintsTab } from '@/components/student/StudentComplaintsTab';
+import { StudentAdminConcernsTab } from '@/components/student/StudentAdminConcernsTab';
 import { StudentHostelTab } from '@/components/student/StudentHostelTab';
 import { StudentSportsTab } from '@/components/student/StudentSportsTab';
 import { StudentDisciplinaryTab } from '@/components/student/StudentDisciplinaryTab';
@@ -54,7 +55,7 @@ export function StudentDashboard() {
     'dashboard', 'announcements', 'attendance', 'timetable', 'class-timetable', 'daily-updates',
     'learning', 'assignments', 'performance', 'morning-checkin', 
     'evening-checkin', 'exams', 'fees', 'store', 'transport', 
-    'hostel', 'sports', 'disciplinary', 'placement', 'complaints', 'settings'
+    'hostel', 'sports', 'disciplinary', 'admin-concerns', 'placement', 'complaints', 'settings'
   ]), []);
 
   const currentView = validViews.has(rawView) ? rawView : 'dashboard';
@@ -571,9 +572,14 @@ export function StudentDashboard() {
             <StudentDisciplinaryTab />
           )}
 
-          {/* 11. Raise Complaints */}
+          {/* 11. Raise Complaints (routed to Department HOD) */}
           {currentView === 'complaints' && (
             <StudentComplaintsTab />
+          )}
+
+          {/* 11b. Admin Concerns (notices sent to all students by Admin/Principal) */}
+          {currentView === 'admin-concerns' && (
+            <StudentAdminConcernsTab />
           )}
 
           {/* 12. Settings & Student Profile */}

@@ -49,7 +49,7 @@ export function StudentComplaintsTab() {
 
   // Form State
   const [category, setCategory] = useState<string>('Academic Curriculum & Lectures');
-  const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
   const [subject, setSubject] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
@@ -109,9 +109,14 @@ export function StudentComplaintsTab() {
 
       const result = await db.createConcern(payload);
       if (result) {
+        try {
+          await db.notifyDepartmentHodConcern(result.id);
+        } catch (notifErr) {
+          console.warn('Department HOD concern notification skipped:', notifErr);
+        }
         toast({
           title: 'Grievance Registered',
-          description: `Your ticket has been assigned reference #${referenceId}. The administration will review it promptly.`,
+          description: `Your ticket has been assigned reference #${referenceId} and routed to your Department HOD.`,
         });
         setSubject('');
         setDescription('');
@@ -147,6 +152,7 @@ export function StudentComplaintsTab() {
 
   const getPriorityBadge = (p: string) => {
     switch (p?.toLowerCase()) {
+      case 'critical':
       case 'urgent':
       case 'high':
         return <Badge variant="destructive" className="text-[10px]">Urgent</Badge>;
@@ -224,7 +230,7 @@ export function StudentComplaintsTab() {
                       <SelectItem value="low" className="text-xs">Standard (General question or feedback)</SelectItem>
                       <SelectItem value="medium" className="text-xs">Medium (Requires attention within 3 days)</SelectItem>
                       <SelectItem value="high" className="text-xs">High (Impacting academic learning)</SelectItem>
-                      <SelectItem value="urgent" className="text-xs">Urgent (Safety, health, or critical barrier)</SelectItem>
+                      <SelectItem value="critical" className="text-xs">Urgent (Safety, health, or critical barrier)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

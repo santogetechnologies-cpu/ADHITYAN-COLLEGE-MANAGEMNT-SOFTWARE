@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   LayoutDashboard, Users, Briefcase, CalendarClock, GraduationCap, CalendarCheck,
-  ShieldAlert, ClipboardCheck, FileBarChart2, Bell, Settings,
+  ShieldAlert, ClipboardCheck, FileBarChart2, Bell, Settings, MessageSquare,
   LogOut, Menu, X, RefreshCw, Loader2, Building2
 } from 'lucide-react';
 import { HodOverviewTab } from './hod/HodOverviewTab';
@@ -17,6 +17,7 @@ import { HodDepartmentStaffTab } from './hod/HodDepartmentStaffTab';
 import { HodTeacherLeavesTab } from './hod/HodTeacherLeavesTab';
 import { HodStudentsTab } from './hod/HodStudentsTab';
 import { HodStudentLeavesTab } from './hod/HodStudentLeavesTab';
+import { HodHelpdeskTab } from './hod/HodHelpdeskTab';
 import { HodDisciplinaryTab } from './hod/HodDisciplinaryTab';
 import { HodAttendanceTab } from './hod/HodAttendanceTab';
 import { HodReportsTab } from './hod/HodReportsTab';
@@ -30,6 +31,7 @@ const HOD_NAV_ITEMS = [
   { id: 'teacher_leaves', label: 'Teacher Leave Requests', icon: CalendarClock },
   { id: 'students', label: 'Students', icon: GraduationCap },
   { id: 'student_leaves', label: 'Student Leave Requests', icon: CalendarCheck },
+  { id: 'helpdesk', label: 'Student Helpdesk', icon: MessageSquare },
   { id: 'disciplinary', label: 'Disciplinary Management', icon: ShieldAlert },
   { id: 'attendance', label: 'Department Attendance', icon: ClipboardCheck },
   { id: 'reports', label: 'Reports', icon: FileBarChart2 },
@@ -55,6 +57,7 @@ export default function HODDashboard() {
   const [teacherLeaves, setTeacherLeaves] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [studentLeaves, setStudentLeaves] = useState<any[]>([]);
+  const [helpdeskConcerns, setHelpdeskConcerns] = useState<any[]>([]);
   const [disciplinary, setDisciplinary] = useState<any[]>([]);
   const [attendanceData, setAttendanceData] = useState<{ students: any[]; sessions: any[]; records: any[] }>({
     students: [],
@@ -67,12 +70,13 @@ export default function HODDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, tRes, tlRes, stRes, slRes, discRes, attRes, notifRes] = await Promise.all([
+      const [ov, tRes, tlRes, stRes, slRes, hdRes, discRes, attRes, notifRes] = await Promise.all([
         db.getHodDashboardOverview(),
         db.getHodTeachers(),
         db.getHodTeacherLeaves(),
         db.getHodStudents(),
         db.getHodStudentLeaves(),
+        db.getHodStudentConcerns().catch(() => ({ department: user?.department || '', concerns: [] })),
         db.getHodDisciplinaryRecords(),
         db.getHodDepartmentAttendance(),
         db.getHodNotifications(),
@@ -84,6 +88,7 @@ export default function HODDashboard() {
       setTeacherLeaves(tlRes?.leaves || []);
       setStudents(stRes?.students || []);
       setStudentLeaves(slRes?.requests || []);
+      setHelpdeskConcerns(hdRes?.concerns || []);
       setDisciplinary(discRes?.records || []);
       setAttendanceData({
         students: attRes?.students || [],
@@ -136,6 +141,19 @@ export default function HODDashboard() {
     }
   };
 
+  const handleUpdateHelpdeskConcern = async (concernId: string, status: any, resolutionNotes?: string) => {
+    try {
+      await db.updateHodStudentConcern(concernId, status, resolutionNotes);
+      toast({
+        title: 'Reply Sent to Student',
+        description: `Helpdesk ticket updated to ${status}.`,
+      });
+      await loadAll();
+    } catch (err: any) {
+      toast({ title: 'Update Failed', description: err?.message || 'Could not update helpdesk ticket.', variant: 'destructive' });
+    }
+  };
+
   const handleCreateDisciplinary = async (payload: any) => {
     try {
       await db.createHodDisciplinaryRecord(payload);
@@ -172,6 +190,7 @@ export default function HODDashboard() {
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const pendingTeacherCount = teacherLeaves.filter((l) => l.status === 'Pending_HOD' || l.status === 'Pending').length;
   const pendingStudentCount = studentLeaves.filter((l) => l.status === 'Pending').length;
+  const pendingHelpdeskCount = helpdeskConcerns.filter((c) => c.status === 'Pending' || c.status === 'In Progress').length;
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-slate-900 text-slate-100">
@@ -196,9 +215,11 @@ export default function HODDashboard() {
               ? pendingTeacherCount
               : item.id === 'student_leaves'
                 ? pendingStudentCount
-                : item.id === 'notifications'
-                  ? unreadNotifs
-                  : 0;
+                : item.id === 'helpdesk'
+                  ? pendingHelpdeskCount
+                  : item.id === 'notifications'
+                    ? unreadNotifs
+                    : 0;
 
           return (
             <button
@@ -348,6 +369,13 @@ export default function HODDashboard() {
                   department={department}
                   requests={studentLeaves}
                   onDecide={handleDecideStudentLeave}
+                />
+              )}
+              {activeTab === 'helpdesk' && (
+                <HodHelpdeskTab
+                  department={department}
+                  concerns={helpdeskConcerns}
+                  onUpdateConcern={handleUpdateHelpdeskConcern}
                 />
               )}
               {activeTab === 'disciplinary' && (
