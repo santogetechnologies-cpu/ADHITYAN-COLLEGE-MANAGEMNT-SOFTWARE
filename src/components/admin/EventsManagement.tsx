@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -54,12 +54,82 @@ const priorityColors = {
   high: 'bg-red-100 text-red-800'
 };
 
+const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60 * 1000; // 2 hours default if no end time is specified
+
+const statusBadgeColors: Record<Event['status'], string> = {
+  upcoming: 'bg-blue-50 text-blue-700 border-blue-200',
+  ongoing: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  completed: 'bg-slate-100 text-slate-600 border-slate-200',
+  cancelled: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+function parseTimeToMinutes(raw?: string): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().toUpperCase();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/);
+  if (!match) return null;
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3];
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return null;
+    if (meridiem === 'PM' && hours < 12) hours += 12;
+    if (meridiem === 'AM' && hours === 12) hours = 0;
+  } else if (hours < 0 || hours > 23) {
+    return null;
+  }
+  return hours * 60 + minutes;
+}
+
+function resolveEventStatus(event: Pick<Event, 'date' | 'time' | 'status'>, nowMs: number): Event['status'] {
+  if (event.status === 'cancelled') return 'cancelled';
+  const dateMatch = String(event.date || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!dateMatch) return event.status || 'upcoming';
+
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]) - 1;
+  const day = Number(dateMatch[3]);
+  const rawTime = String(event.time || '').trim();
+
+  // Support optional time range like "09:00 - 11:30" or "9:00 AM - 12:00 PM"
+  const rangeParts = rawTime.split(/\s*[-–]\s*/);
+  const startMins = parseTimeToMinutes(rangeParts[0]);
+  const endMins = rangeParts.length > 1 ? parseTimeToMinutes(rangeParts[1]) : null;
+
+  if (startMins === null) {
+    const dayStart = new Date(year, month, day, 0, 0, 0, 0).getTime();
+    const dayEnd = new Date(year, month, day, 23, 59, 59, 999).getTime();
+    if (nowMs < dayStart) return 'upcoming';
+    if (nowMs <= dayEnd) return 'ongoing';
+    return 'completed';
+  }
+
+  const startMs = new Date(year, month, day, Math.floor(startMins / 60), startMins % 60, 0, 0).getTime();
+  const endMs =
+    endMins !== null && endMins > startMins
+      ? new Date(year, month, day, Math.floor(endMins / 60), endMins % 60, 0, 0).getTime()
+      : startMs + DEFAULT_EVENT_DURATION_MS;
+
+  if (nowMs < startMs) return 'upcoming';
+  if (nowMs <= endMs) return 'ongoing';
+  return 'completed';
+}
+
 export function EventsManagement() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTab, setSelectedTab] = useState('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadEvents = useCallback(async () => {
     try {
@@ -129,7 +199,7 @@ export function EventsManagement() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (editingEvent) {
       try {
         await db.updateCalendarEvent(editingEvent.id, {
@@ -144,8 +214,8 @@ export function EventsManagement() {
           class_name: formData.class,
           priority: formData.priority
         });
-        setEvents(events.map(event => 
-          event.id === editingEvent.id 
+        setEvents(events.map(event =>
+          event.id === editingEvent.id
             ? { ...event, ...formData }
             : event
         ));
@@ -162,6 +232,10 @@ export function EventsManagement() {
       }
     } else {
       try {
+        const computedStatus = resolveEventStatus(
+          { date: formData.date, time: formData.time, status: 'upcoming' },
+          Date.now()
+        );
         const created = await db.createCalendarEvent({
           title: formData.title,
           description: formData.description,
@@ -173,14 +247,14 @@ export function EventsManagement() {
           department: formData.department,
           class_name: formData.class,
           priority: formData.priority,
-          status: 'upcoming'
+          status: computedStatus
         });
 
         const newEvent: Event = {
           id: created?.id || Date.now().toString(),
           ...formData,
           createdBy: 'Admin',
-          status: 'upcoming'
+          status: computedStatus
         };
         setEvents([...events, newEvent]);
         toast({
@@ -188,16 +262,20 @@ export function EventsManagement() {
           description: "New event has been created in Supabase.",
         });
       } catch (err) {
+        const computedStatus = resolveEventStatus(
+          { date: formData.date, time: formData.time, status: 'upcoming' },
+          Date.now()
+        );
         const newEvent: Event = {
           id: Date.now().toString(),
           ...formData,
           createdBy: 'Admin',
-          status: 'upcoming'
+          status: computedStatus
         };
         setEvents([...events, newEvent]);
       }
     }
-    
+
     setIsDialogOpen(false);
     resetForm();
   };
@@ -250,14 +328,37 @@ export function EventsManagement() {
     }
   };
 
-  const filteredEvents = events.filter(event => {
-    if (selectedTab === 'all') return true;
-    return event.status === selectedTab;
-  });
+  const eventsWithLiveStatus = useMemo(
+    () =>
+      events.map((ev) => ({
+        ...ev,
+        status: resolveEventStatus(ev, nowMs),
+      })),
+    [events, nowMs]
+  );
+
+  const tabCounts = useMemo(
+    () => ({
+      all: eventsWithLiveStatus.length,
+      upcoming: eventsWithLiveStatus.filter((e) => e.status === 'upcoming').length,
+      ongoing: eventsWithLiveStatus.filter((e) => e.status === 'ongoing').length,
+      completed: eventsWithLiveStatus.filter((e) => e.status === 'completed').length,
+    }),
+    [eventsWithLiveStatus]
+  );
+
+  const filteredEvents = useMemo(
+    () =>
+      eventsWithLiveStatus.filter((event) => {
+        if (selectedTab === 'all') return true;
+        return event.status === selectedTab;
+      }),
+    [eventsWithLiveStatus, selectedTab]
+  );
 
   const EventCard = ({ event }: { event: Event }) => {
     const CategoryIcon = categoryIcons[event.category];
-    
+
     return (
       <Card className="hover:shadow-md transition-shadow">
         <CardHeader className="pb-3">
@@ -292,8 +393,11 @@ export function EventsManagement() {
               {event.location}
             </div>
           </div>
-          
+
           <div className="flex flex-wrap gap-2">
+            <Badge variant="outline" className={`capitalize ${statusBadgeColors[event.status]}`}>
+              {event.status}
+            </Badge>
             <Badge className={categoryColors[event.category]}>
               {event.category}
             </Badge>
@@ -326,7 +430,7 @@ export function EventsManagement() {
           <h1 className="text-3xl font-bold">Events Management</h1>
           <p className="text-muted-foreground">Manage college events, meetings, and announcements</p>
         </div>
-        
+
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button onClick={resetForm}>
@@ -343,7 +447,7 @@ export function EventsManagement() {
                 {editingEvent ? 'Update event details' : 'Add a new event to the college calendar'}
               </DialogDescription>
             </DialogHeader>
-            
+
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2">
@@ -351,56 +455,56 @@ export function EventsManagement() {
                   <Input
                     id="title"
                     value={formData.title}
-                    onChange={(e) => setFormData({...formData, title: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                     required
                   />
                 </div>
-                
+
                 <div className="col-span-2">
                   <Label htmlFor="description">Description</Label>
                   <Textarea
                     id="description"
                     value={formData.description}
-                    onChange={(e) => setFormData({...formData, description: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                     required
                   />
                 </div>
-                
+
                 <div>
                   <Label htmlFor="date">Date</Label>
                   <Input
                     id="date"
                     type="date"
                     value={formData.date}
-                    onChange={(e) => setFormData({...formData, date: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     required
                   />
                 </div>
-                
+
                 <div>
                   <Label htmlFor="time">Time</Label>
                   <Input
                     id="time"
                     type="time"
                     value={formData.time}
-                    onChange={(e) => setFormData({...formData, time: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, time: e.target.value })}
                     required
                   />
                 </div>
-                
+
                 <div className="col-span-2">
                   <Label htmlFor="location">Location</Label>
                   <Input
                     id="location"
                     value={formData.location}
-                    onChange={(e) => setFormData({...formData, location: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     required
                   />
                 </div>
-                
+
                 <div>
                   <Label htmlFor="category">Category</Label>
-                  <Select value={formData.category} onValueChange={(value: Event['category']) => setFormData({...formData, category: value})}>
+                  <Select value={formData.category} onValueChange={(value: Event['category']) => setFormData({ ...formData, category: value })}>
                     <SelectTrigger id="category">
                       <SelectValue />
                     </SelectTrigger>
@@ -414,10 +518,10 @@ export function EventsManagement() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div>
                   <Label htmlFor="priority">Priority</Label>
-                  <Select value={formData.priority} onValueChange={(value: Event['priority']) => setFormData({...formData, priority: value})}>
+                  <Select value={formData.priority} onValueChange={(value: Event['priority']) => setFormData({ ...formData, priority: value })}>
                     <SelectTrigger id="priority">
                       <SelectValue />
                     </SelectTrigger>
@@ -428,10 +532,10 @@ export function EventsManagement() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div>
                   <Label htmlFor="targetAudience">Target Audience</Label>
-                  <Select value={formData.targetAudience} onValueChange={(value: Event['targetAudience']) => setFormData({...formData, targetAudience: value})}>
+                  <Select value={formData.targetAudience} onValueChange={(value: Event['targetAudience']) => setFormData({ ...formData, targetAudience: value })}>
                     <SelectTrigger id="targetAudience">
                       <SelectValue />
                     </SelectTrigger>
@@ -444,28 +548,28 @@ export function EventsManagement() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div>
                   <Label htmlFor="department">Department (Optional)</Label>
                   <Input
                     id="department"
                     value={formData.department}
-                    onChange={(e) => setFormData({...formData, department: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                     placeholder="e.g., Medical Lab Technology, Dialysis Technology"
                   />
                 </div>
-                
+
                 <div>
                   <Label htmlFor="class">Semester / Batch (Optional)</Label>
                   <Input
                     id="class"
                     value={formData.class}
-                    onChange={(e) => setFormData({...formData, class: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, class: e.target.value })}
                     placeholder="e.g., B.VOC MLT - Semester 1, All Semesters"
                   />
                 </div>
               </div>
-              
+
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                   Cancel
@@ -481,12 +585,12 @@ export function EventsManagement() {
 
       <Tabs value={selectedTab} onValueChange={setSelectedTab}>
         <TabsList>
-          <TabsTrigger value="all">All Events</TabsTrigger>
-          <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-          <TabsTrigger value="ongoing">Ongoing</TabsTrigger>
-          <TabsTrigger value="completed">Completed</TabsTrigger>
+          <TabsTrigger value="all">All Events ({tabCounts.all})</TabsTrigger>
+          <TabsTrigger value="upcoming">Upcoming ({tabCounts.upcoming})</TabsTrigger>
+          <TabsTrigger value="ongoing">Ongoing ({tabCounts.ongoing})</TabsTrigger>
+          <TabsTrigger value="completed">Completed ({tabCounts.completed})</TabsTrigger>
         </TabsList>
-        
+
         <TabsContent value={selectedTab} className="space-y-4">
           {loading ? (
             <div className="flex justify-center items-center py-12">
@@ -497,7 +601,7 @@ export function EventsManagement() {
               icon={<Calendar className="w-full h-full" />}
               title="No Events Found"
               description={
-                selectedTab === 'all' 
+                selectedTab === 'all'
                   ? 'No events have been created yet. Click "Add Event" to create your first event.'
                   : `No ${selectedTab} events found.`
               }
