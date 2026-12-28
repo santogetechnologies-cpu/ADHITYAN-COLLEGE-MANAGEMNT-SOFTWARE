@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/supabase/database';
+import { sportsService, type SportsAchievement } from '@/services/sportsService';
 import { Profile } from '@/types/database.types';
 import { ROLE_CONFIGS } from '@/config/roles';
 
@@ -22,7 +23,40 @@ interface AchievementItem {
   type: string;
   date: string;
   level: string;
+  meta?: string;
 }
+
+const isStaffRole = (role?: string) => ['admin', 'principal', 'teacher', 'super_admin'].includes(role ?? '');
+
+const mapSportsToAchievementItem = (s: SportsAchievement): AchievementItem => {
+  const recipient = s.achievement_type === 'Team' ? s.team_name || s.student_name : s.student_name || s.team_name;
+  const parts = [recipient];
+  if (s.student_id) parts.push(s.student_id);
+  if (s.department) parts.push(s.department);
+  const details = [s.sport, s.event_name, s.competition_level].filter(Boolean).join(' • ');
+  const descParts = [details];
+  if (s.position) descParts.push(`Position: ${s.position}`);
+  if (s.description) descParts.push(s.description);
+
+  const level = /gold/i.test(s.medal)
+    ? 'Gold'
+    : /silver/i.test(s.medal)
+      ? 'Silver'
+      : /bronze/i.test(s.medal)
+        ? 'Bronze'
+        : s.medal || 'Winner';
+
+  return {
+    id: `sports-${s.id}`,
+    title: s.title || `${s.medal} — ${s.event_name}`,
+    description: descParts.join(' • '),
+    icon: Trophy,
+    type: 'sports',
+    date: s.awarded_date || new Date().toISOString().slice(0, 10),
+    level,
+    meta: parts.filter(Boolean).join(' • '),
+  };
+};
 
 interface GoalItem {
   title: string;
@@ -80,26 +114,55 @@ const ViewAchievements = () => {
       }
     }
 
+    const staffView = isStaffRole(user.role);
     setLoading(true);
     try {
-      const [remoteAchievements, remoteGoals] = await Promise.all([
-        db.getStudentAchievements(targetStudentId),
-        db.getStudentGoals(targetStudentId)
+      const [remoteAchievements, remoteGoals, sportsAchievements] = await Promise.all([
+        db.getStudentAchievements(targetStudentId).catch(() => []),
+        db.getStudentGoals(targetStudentId).catch(() => []),
+        sportsService.listAchievements().catch(() => [] as SportsAchievement[]),
       ]);
 
-      if (remoteAchievements && remoteAchievements.length > 0) {
-        setAchievements(remoteAchievements.map(a => ({
-          id: a.id,
-          title: a.title,
-          description: a.description,
-          icon: a.type === 'academic' ? Trophy : a.type === 'attendance' ? Star : Medal,
-          type: a.type,
-          date: a.date,
-          level: a.level,
-        })));
-      } else {
-        setAchievements([]);
+      const academicItems: AchievementItem[] = (remoteAchievements || []).map(a => ({
+        id: a.id,
+        title: a.title,
+        description: a.description,
+        icon: a.type === 'academic' ? Trophy : a.type === 'attendance' ? Star : Medal,
+        type: a.type,
+        date: a.date,
+        level: a.level,
+      }));
+
+      let matchedSports: SportsAchievement[] = sportsAchievements || [];
+      if (!staffView) {
+        const activeChild = user.role === 'parent'
+          ? linkedChildren.find(c => c.id === targetStudentId)
+          : null;
+        const candidateIds = new Set(
+          [
+            targetStudentId,
+            activeChild?.id,
+            activeChild?.student_id,
+            (activeChild as any)?.roll_number,
+            (user as any)?.student_id,
+            (user as any)?.roll_number,
+          ]
+            .filter(Boolean)
+            .map((v) => String(v).toLowerCase())
+        );
+        matchedSports = matchedSports.filter(
+          (s) =>
+            (!s.status || s.status === 'Verified' || s.status === 'Published') &&
+            s.student_id &&
+            candidateIds.has(String(s.student_id).toLowerCase())
+        );
       }
+
+      const sportsItems = matchedSports.map(mapSportsToAchievementItem);
+      const merged = [...academicItems, ...sportsItems].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
+      setAchievements(merged);
 
       if (remoteGoals && remoteGoals.length > 0) {
         setGoals(remoteGoals.map(g => ({
@@ -128,6 +191,7 @@ const ViewAchievements = () => {
   // Real-time synchronization
   useRealtimeSubscription({ table: 'student_achievements', onChange: loadAchievementsData, onReconnect: loadAchievementsData });
   useRealtimeSubscription({ table: 'student_goals', onChange: loadAchievementsData, onReconnect: loadAchievementsData });
+  useRealtimeSubscription({ table: 'app_settings', onChange: loadAchievementsData, onReconnect: loadAchievementsData });
 
   const getBadgeColor = (level: string) => {
     switch (level) {
@@ -143,6 +207,7 @@ const ViewAchievements = () => {
       case 'academic': return 'text-primary';
       case 'attendance': return 'text-success';
       case 'social': return 'text-secondary';
+      case 'sports': return 'text-amber-600';
       default: return 'text-primary';
     }
   };
@@ -174,8 +239,8 @@ const ViewAchievements = () => {
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-2xl font-bold text-foreground">Achievements</h1>
-              <p className="text-xs text-muted-foreground">Recognitions and academic learning milestones</p>
+              <h1 className="text-2xl font-bold text-foreground">Achievements &amp; Honors</h1>
+              <p className="text-xs text-muted-foreground">Recognitions, academic milestones and sports achievements</p>
             </div>
           </div>
         </div>
@@ -242,6 +307,11 @@ const ViewAchievements = () => {
                               </div>
                               <div>
                                 <CardTitle className="text-lg">{achievement.title}</CardTitle>
+                                {achievement.meta && (
+                                  <p className="text-xs font-medium text-foreground/80 mt-0.5">
+                                    {achievement.meta}
+                                  </p>
+                                )}
                                 <p className="text-sm text-muted-foreground mt-1">
                                   {achievement.description}
                                 </p>

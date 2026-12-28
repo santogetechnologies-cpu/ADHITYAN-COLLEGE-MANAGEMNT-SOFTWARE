@@ -10,8 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Download, Loader2, Pencil, Plus, Trash2, Trophy, Users, AlertTriangle } from 'lucide-react';
-import { sportsService, type SportsAchievement, type SportsCategory, type SportsEvent, type SportsFixture, type SportsRegistration, type SportsTeam } from '@/services/sportsService';
+import { Download, Loader2, Pencil, Plus, Trash2, Trophy, Users, AlertTriangle, X } from 'lucide-react';
+import { formatSportsList, parseSportsList, sportsService, type SportsAchievement, type SportsCategory, type SportsEvent, type SportsFixture, type SportsRegistration, type SportsTeam } from '@/services/sportsService';
 import { SportsCategoriesPanel, SportsFixturesPanel, SportsStandingsAndAchievementsPanel } from '@/components/sports/SportsTournamentPanels';
 import { SportsAchievementsModule } from '@/components/sports/SportsAchievementsModule';
 import { exportToCSV } from '@/lib/exportUtils';
@@ -77,9 +77,51 @@ export default function SportsManagement() {
 
   const blankEv = { id: '', name: '', sport: '', date: '', status: 'Upcoming', participants: '', teams: '' };
   const [evOpen, setEvOpen] = useState(false); const [ev, setEv] = useState(blankEv);
+  const [evSports, setEvSports] = useState<string[]>([]);
+  const [sportInput, setSportInput] = useState('');
+  const openAddEvent = () => {
+    setEv(blankEv);
+    setEvSports([]);
+    setSportInput('');
+    setEvOpen(true);
+  };
+  const openEditEvent = (item: SportsEvent) => {
+    setEv({
+      id: item.id,
+      name: item.name,
+      sport: item.sport,
+      date: item.date,
+      status: item.status,
+      participants: String(item.participants),
+      teams: String(item.teams),
+    });
+    setEvSports(parseSportsList(item.sport));
+    setSportInput('');
+    setEvOpen(true);
+  };
+  const addSportsFromInput = () => {
+    const parsed = parseSportsList(sportInput);
+    if (!parsed.length) return;
+    setEvSports((prev) => parseSportsList([...prev, ...parsed].join(',')));
+    setSportInput('');
+  };
+  const toggleCategorySport = (name: string) => {
+    setEvSports((prev) => {
+      const exists = prev.some((s) => s.toLowerCase() === name.toLowerCase());
+      return exists ? prev.filter((s) => s.toLowerCase() !== name.toLowerCase()) : [...prev, name];
+    });
+  };
+  const removeEventSport = (name: string) => {
+    setEvSports((prev) => prev.filter((s) => s.toLowerCase() !== name.toLowerCase()));
+  };
   const saveEv = () => {
-    if (!ev.name.trim() || !ev.sport.trim() || !ev.date) return toast({ title: 'Event name, sport type and date are required', variant: 'destructive' });
-    void run(() => sportsService.saveEvent({ id: ev.id || undefined, name: ev.name.trim(), sport: ev.sport.trim(), date: ev.date, status: ev.status, participants: nonNeg(ev.participants), teams: nonNeg(ev.teams) } as any), ev.id ? 'Event updated' : 'Event added', () => setEvOpen(false));
+    const combinedSports = formatSportsList([...evSports, ...parseSportsList(sportInput)]);
+    if (!ev.name.trim() || !combinedSports || !ev.date) return toast({ title: 'Event name, at least one sport type and date are required', variant: 'destructive' });
+    void run(() => sportsService.saveEvent({ id: ev.id || undefined, name: ev.name.trim(), sport: combinedSports, date: ev.date, status: ev.status, participants: nonNeg(ev.participants), teams: nonNeg(ev.teams) } as any), ev.id ? 'Event updated' : 'Event added', () => {
+      setEvOpen(false);
+      setEvSports([]);
+      setSportInput('');
+    });
   };
 
   const blankTm = { id: '', sport: '', category: '', captain: '', coach: '', members: '', achievements: '' };
@@ -91,7 +133,15 @@ export default function SportsManagement() {
 
   const bySport = useMemo(() => {
     const m = new Map<string, { events: number; teams: number; members: number }>();
-    events.forEach((e) => { const r = m.get(e.sport) ?? { events: 0, teams: 0, members: 0 }; r.events++; m.set(e.sport, r); });
+    events.forEach((e) => {
+      const sports = parseSportsList(e.sport);
+      const list = sports.length > 0 ? sports : [e.sport];
+      list.forEach((sportName) => {
+        const r = m.get(sportName) ?? { events: 0, teams: 0, members: 0 };
+        r.events++;
+        m.set(sportName, r);
+      });
+    });
     teams.forEach((t) => { const r = m.get(t.sport) ?? { events: 0, teams: 0, members: 0 }; r.teams++; r.members += t.members_count; m.set(t.sport, r); });
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [events, teams]);
@@ -122,15 +172,24 @@ export default function SportsManagement() {
 
           <TabsContent value="events"><Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Events</CardTitle><CardDescription>Tournaments, meets and practice matches.</CardDescription></div>
             <div className="flex gap-2"><Button variant="outline" disabled={!events.length} onClick={() => exportToCSV('sports-events', ['Event', 'Sport', 'Date', 'Status', 'Participants', 'Teams'], events.map((e) => [e.name, e.sport, e.date, e.status, e.participants, e.teams]))}><Download className="w-4 h-4 mr-1" />Export</Button>
-              {canEdit && <Button onClick={() => { setEv(blankEv); setEvOpen(true); }}><Plus className="w-4 h-4 mr-1" />Add event</Button>}</div></div></CardHeader>
+              {canEdit && <Button onClick={openAddEvent}><Plus className="w-4 h-4 mr-1" />Add event</Button>}</div></div></CardHeader>
             <CardContent><Table><TableHeader><TableRow><TableHead>Event</TableHead><TableHead>Sport</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Participants</TableHead><TableHead className="text-right">Teams</TableHead><TableHead /></TableRow></TableHeader><TableBody>
-              {events.length === 0 ? <TableRow><TableCell colSpan={7} className="text-center py-10 text-sm text-muted-foreground"><Trophy className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />No sports events yet.</TableCell></TableRow> : events.map((e) => (
-                <TableRow key={e.id}><TableCell className="font-medium">{e.name}</TableCell><TableCell>{e.sport}</TableCell><TableCell>{e.date}</TableCell>
+              {events.length === 0 ? <TableRow><TableCell colSpan={7} className="text-center py-10 text-sm text-muted-foreground"><Trophy className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />No sports events yet.</TableCell></TableRow> : events.map((e) => {
+                const eventSports = parseSportsList(e.sport);
+                return (
+                <TableRow key={e.id}><TableCell className="font-medium">{e.name}</TableCell><TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {eventSports.length > 0 ? eventSports.map((sportName) => (
+                      <Badge key={sportName} variant="outline" className="font-normal">{sportName}</Badge>
+                    )) : '—'}
+                  </div>
+                </TableCell><TableCell>{e.date}</TableCell>
                   <TableCell>{canEdit ? <Select value={e.status} onValueChange={(v) => void run(() => sportsService.saveEvent({ ...e, status: v }), 'Status updated')}><SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select> : <Badge variant="secondary">{e.status}</Badge>}</TableCell>
                   <TableCell className="text-right">{e.participants}</TableCell><TableCell className="text-right">{e.teams}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{canEdit && <>
-                    <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEv({ id: e.id, name: e.name, sport: e.sport, date: e.date, status: e.status, participants: String(e.participants), teams: String(e.teams) }); setEvOpen(true); }}><Pencil className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="sm" title="Delete" onClick={async () => { if (await askConfirm(`Delete "${e.name}"?`, { title: 'Delete event', confirmLabel: 'Delete', destructive: true })) void run(() => sportsService.deleteEvent(e.id), 'Event deleted'); }}><Trash2 className="w-4 h-4" /></Button></>}</TableCell></TableRow>))}
+                    <Button variant="ghost" size="sm" title="Edit" onClick={() => openEditEvent(e)}><Pencil className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" title="Delete" onClick={async () => { if (await askConfirm(`Delete "${e.name}"?`, { title: 'Delete event', confirmLabel: 'Delete', destructive: true })) void run(() => sportsService.deleteEvent(e.id), 'Event deleted'); }}><Trash2 className="w-4 h-4" /></Button></>}</TableCell></TableRow>);
+              })}
             </TableBody></Table></CardContent></Card></TabsContent>
 
           <TabsContent value="teams"><Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Teams</CardTitle><CardDescription>Squads, captains and coaches.</CardDescription></div>
@@ -180,7 +239,67 @@ export default function SportsManagement() {
       <Dialog open={evOpen} onOpenChange={setEvOpen}><DialogContent><DialogHeader><DialogTitle>{ev.id ? 'Edit event' : 'Add event'}</DialogTitle></DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2 space-y-1"><Label>Event Name</Label><Input value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} /></div>
-          <div className="space-y-1"><Label>Sport Type</Label><Input value={ev.sport} onChange={(e) => setEv({ ...ev, sport: e.target.value })} /></div>
+          <div className="col-span-2 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Sport Type(s)</Label>
+              <span className="text-xs text-muted-foreground">Add one or more sports</span>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={sportInput}
+                onChange={(e) => setSportInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addSportsFromInput();
+                  }
+                }}
+                placeholder="e.g. Cricket, Football (press Enter or Add)"
+              />
+              <Button type="button" variant="outline" onClick={addSportsFromInput} disabled={!sportInput.trim()}>
+                <Plus className="w-4 h-4 mr-1" /> Add
+              </Button>
+            </div>
+            {evSports.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {evSports.map((sportName) => (
+                  <Badge key={sportName} variant="secondary" className="gap-1 pr-1">
+                    <span>{sportName}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeEventSport(sportName)}
+                      aria-label={`Remove ${sportName}`}
+                      className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {categories.filter((c) => c.active).length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Quick select from sports categories:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {categories.filter((c) => c.active).map((c) => {
+                    const selected = evSports.some((s) => s.toLowerCase() === c.name.toLowerCase());
+                    return (
+                      <Button
+                        key={c.id}
+                        type="button"
+                        size="sm"
+                        variant={selected ? 'default' : 'outline'}
+                        className="h-7 text-xs px-2.5"
+                        onClick={() => toggleCategorySport(c.name)}
+                      >
+                        {c.name}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           <div className="space-y-1"><Label>Date</Label><Input type="date" value={ev.date} onChange={(e) => setEv({ ...ev, date: e.target.value })} /></div>
           <div className="space-y-1"><Label>Status</Label><Select value={ev.status} onValueChange={(v) => setEv({ ...ev, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1"><Label>Participants</Label><Input type="number" min="0" value={ev.participants} onChange={(e) => setEv({ ...ev, participants: e.target.value })} /></div>

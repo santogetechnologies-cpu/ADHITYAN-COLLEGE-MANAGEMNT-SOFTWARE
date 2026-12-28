@@ -37,6 +37,22 @@ async function callSportsApi(payload: Record<string, any>) {
 }
 
 export interface SportsEvent { id: string; name: string; sport: string; date: string; status: string; participants: number; teams: number }
+export function parseSportsList(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(raw || '').split(',')) {
+    const cleaned = part.trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+export function formatSportsList(sports: string[]): string {
+  return parseSportsList(sports.join(',')).join(', ');
+}
 export interface SportsTeam { id: string; sport: string; category: string; captain: string; coach: string; members_count: number; achievements: string[] }
 export interface SportsRegistration {
   id: string;

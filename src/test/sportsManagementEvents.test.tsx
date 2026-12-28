@@ -131,4 +131,68 @@ describe('SportsManagement Events Display', () => {
     expect(await screen.findByText('Inter-Dept Cricket Cup')).toBeInTheDocument();
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Event added' }));
   });
+
+  it('allows adding multiple sports to a single event and saves them comma-separated', async () => {
+    vi.mocked(sportsService.events)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'ev-3',
+          name: 'Annual Sports Fest',
+          sport: 'Cricket, Football, Athletics',
+          date: '2026-12-31',
+          status: 'Upcoming',
+          participants: 120,
+          teams: 8,
+        },
+      ]);
+    vi.mocked(sportsService.listCategories).mockResolvedValue([
+      {
+        id: 'cat-1',
+        name: 'Athletics',
+        competitionType: 'Individual',
+        venueType: 'Outdoor',
+        format: 'Knockout',
+        minPlayers: 1,
+        maxPlayers: 10,
+        rules: '',
+        active: true,
+      },
+    ]);
+    vi.mocked(sportsService.saveEvent).mockResolvedValue();
+    vi.mocked(sportsService.listRegistrations).mockResolvedValue([]);
+
+    render(
+      <MemoryRouter>
+        <SportsManagement />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No sports events yet.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Add event/i }));
+    const dialogInputs = document.querySelectorAll('[role="dialog"] input');
+    fireEvent.change(dialogInputs[0], { target: { value: 'Annual Sports Fest' } });
+    fireEvent.change(dialogInputs[1], { target: { value: 'Cricket' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    fireEvent.change(dialogInputs[1], { target: { value: 'Football' } });
+    fireEvent.keyDown(dialogInputs[1], { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Athletics' }));
+    fireEvent.change(dialogInputs[2], { target: { value: '2026-12-31' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+    await waitFor(() => {
+      expect(sportsService.saveEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Annual Sports Fest',
+          sport: 'Cricket, Football, Athletics',
+          date: '2026-12-31',
+        })
+      );
+    });
+    expect(await screen.findByText('Annual Sports Fest')).toBeInTheDocument();
+    expect(screen.getByText('Cricket')).toBeInTheDocument();
+    expect(screen.getByText('Football')).toBeInTheDocument();
+    expect(screen.getByText('Athletics')).toBeInTheDocument();
+  });
 });

@@ -30,6 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { exportToCSV } from '@/lib/exportUtils';
 import {
   DEFAULT_AWARD_CATEGORIES,
+  parseSportsList,
   sportsService,
   type AchievementStatus,
   type CompetitionLevel,
@@ -168,6 +169,15 @@ export function SportsAchievementsModule({
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const selectedEventSports = useMemo(() => {
+    const ev = events.find((e) => e.name === form.event_name);
+    const list = ev ? parseSportsList(ev.sport) : [];
+    if (form.sport && !list.some((s) => s.toLowerCase() === form.sport.toLowerCase())) {
+      return [...list, form.sport];
+    }
+    return list;
+  }, [events, form.event_name, form.sport]);
 
   const handleSelectStudent = (sid: string) => {
     const s = students.find((x) => (x.student_id || x.roll_number || x.id) === sid);
@@ -554,7 +564,14 @@ export function SportsAchievementsModule({
                 value={form.event_name}
                 onValueChange={(v) => {
                   const ev = events.find((e) => e.name === v);
-                  setForm({ ...form, event_name: v, sport: ev?.sport || form.sport });
+                  const evSports = parseSportsList(ev?.sport || '');
+                  const nextSport =
+                    evSports.length === 1
+                      ? evSports[0]
+                      : evSports.some((s) => s.toLowerCase() === form.sport.toLowerCase())
+                        ? form.sport
+                        : '';
+                  setForm({ ...form, event_name: v, sport: nextSport });
                 }}
               >
                 <SelectTrigger className="mt-1"><SelectValue placeholder="Select tournament" /></SelectTrigger>
@@ -565,7 +582,20 @@ export function SportsAchievementsModule({
             </div>
             <div>
               <Label>Sport *</Label>
-              <Input value={form.sport} onChange={(e) => setForm({ ...form, sport: e.target.value })} className="mt-1" />
+              <Select
+                value={form.sport}
+                onValueChange={(v) => setForm({ ...form, sport: v })}
+                disabled={!form.event_name && selectedEventSports.length === 0}
+              >
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder={form.event_name ? 'Select sport' : 'Select tournament first'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {selectedEventSports.map((sportName) => (
+                    <SelectItem key={sportName} value={sportName}>{sportName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label>Competition Level</Label>
