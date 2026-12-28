@@ -1,24 +1,36 @@
 import { supabase } from '@/lib/supabase';
 import { apiUrl } from '@/lib/apiBase';
+import { getFreshAccessToken, forceRefreshAccessToken } from '@/lib/sessionToken';
 
 const sb: any = supabase;
 const fail = (e: any): never => { throw new Error(e?.message || 'Request failed'); };
 
 async function callSportsApi(payload: Record<string, any>) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) throw new Error('Session expired. Please sign in again.');
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${session.access_token}`,
-  };
-  const pubKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-  if (pubKey) headers.apikey = pubKey;
+  let token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
+  if (!token) throw new Error('Session expired. Please sign in again.');
 
-  const res = await fetch(apiUrl('/api/admin/users'), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const pubKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+  const send = (bearer: string) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${bearer}`,
+    };
+    if (pubKey) headers.apikey = pubKey;
+    return fetch(apiUrl('/api/admin/users'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+  };
+
+  let res = await send(token);
+  if (res.status === 401) {
+    const refreshed = await forceRefreshAccessToken();
+    if (refreshed && refreshed !== token) {
+      token = refreshed;
+      res = await send(token);
+    }
+  }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json?.error || `Request failed (${res.status})`);
   return json;

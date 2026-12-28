@@ -38,21 +38,28 @@ export default function SportsManagement() {
 
   const load = useCallback(async () => {
     try {
-      const [e, t, r, cat, fix, ach] = await Promise.all([
+      const [eRes, tRes, rRes, catRes, fixRes, achRes] = await Promise.allSettled([
         sportsService.events(),
         sportsService.teams(),
         sportsService.listRegistrations(),
-        sportsService.listCategories().catch(() => []),
-        sportsService.listFixtures().catch(() => []),
-        sportsService.listAchievements().catch(() => []),
+        sportsService.listCategories(),
+        sportsService.listFixtures(),
+        sportsService.listAchievements(),
       ]);
-      setEvents(e);
-      setTeams(t);
-      setRegistrations(r || []);
-      setCategories(cat || []);
-      setFixtures(fix || []);
-      setAchievements(ach || []);
-      setError(null);
+      if (eRes.status === 'fulfilled') setEvents(eRes.value);
+      if (tRes.status === 'fulfilled') setTeams(tRes.value);
+      setRegistrations(rRes.status === 'fulfilled' ? (rRes.value || []) : []);
+      setCategories(catRes.status === 'fulfilled' ? (catRes.value || []) : []);
+      setFixtures(fixRes.status === 'fulfilled' ? (fixRes.value || []) : []);
+      setAchievements(achRes.status === 'fulfilled' ? (achRes.value || []) : []);
+
+      const coreError =
+        eRes.status === 'rejected'
+          ? eRes.reason
+          : tRes.status === 'rejected'
+            ? tRes.reason
+            : null;
+      setError(coreError ? (coreError?.message || 'Failed to load sports data') : null);
     }
     catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }, []);
