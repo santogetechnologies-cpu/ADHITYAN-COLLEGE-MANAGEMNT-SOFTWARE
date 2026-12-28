@@ -9,18 +9,10 @@ if (typeof window !== 'undefined') {
     }).catch(() => {});
   }
 
+  // Let lazyWithRetry handle transient dynamic-import retries first instead of
+  // immediately forcing a full page reload on every preload blip.
   window.addEventListener('vite:preloadError', (event) => {
-    try {
-      const key = 'adhityan-chunk-reload-ts';
-      const last = Number(window.sessionStorage.getItem(key) || '0');
-      if (Date.now() - last > 15_000) {
-        event.preventDefault();
-        window.sessionStorage.setItem(key, String(Date.now()));
-        window.location.reload();
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    event.preventDefault();
   });
 }
 

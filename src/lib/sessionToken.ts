@@ -149,72 +149,95 @@ async function refreshAccessTokenSingleFlight(
 
   if (!inFlightRefresh) {
     inFlightRefresh = (async () => {
+      const performRefresh = async (checkPreRotated: boolean): Promise<string | null> => {
+        try {
+          if (checkPreRotated) {
+            // Inside a cross-tab lock, check first if another tab already rotated the token.
+            const preRotated = await readRotatedToken(previousToken);
+            if (preRotated) {
+              lastRefreshFailedAt = 0;
+              lastForcedFailedAt = 0;
+              sessionExpiredDispatched = false;
+              return preRotated;
+            }
+          }
+
+          const { data, error } = await supabase.auth.refreshSession();
+          if (!error && data.session?.access_token) {
+            lastRefreshFailedAt = 0;
+            lastForcedFailedAt = 0;
+            sessionExpiredDispatched = false;
+            return data.session.access_token;
+          }
+
+          // Another tab or auto-refresh listener may have already rotated the refresh token.
+          // For "already used" races, poll storage briefly with backoff before giving up.
+          const delays = isConcurrentRotationError(error) ? [100, 200, 300, 400, 500] : [0];
+          for (const delayMs of delays) {
+            if (delayMs > 0) {
+              await new Promise((r) => setTimeout(r, delayMs));
+            }
+            const recovered = await readRotatedToken(previousToken);
+            if (recovered) {
+              lastRefreshFailedAt = 0;
+              lastForcedFailedAt = 0;
+              sessionExpiredDispatched = false;
+              return recovered;
+            }
+          }
+
+          // Before declaring the session dead, verify whether storage still holds a valid non-expired token
+          // (e.g. concurrent rotation completed in another tab or clock skew).
+          if (isConcurrentRotationError(error)) {
+            const { data: { session: existing } } = await supabase.auth.getSession();
+            const existingExpMs = resolveExpiresAtMs(existing?.access_token || '', existing?.expires_at);
+            if (existing?.access_token && existingExpMs > Date.now() + 10_000) {
+              lastRefreshFailedAt = 0;
+              lastForcedFailedAt = 0;
+              sessionExpiredDispatched = false;
+              return existing.access_token;
+            }
+          }
+
+          lastRefreshFailedAt = Date.now();
+          if (bypassCooldown) {
+            lastForcedFailedAt = Date.now();
+          }
+          if (fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000) {
+            return fallbackToken;
+          }
+
+          if (isTerminalRefreshError(error)) {
+            // One final check: never clear storage if a rotated valid token landed meanwhile.
+            const lastChance = await readRotatedToken(previousToken);
+            if (lastChance) {
+              lastRefreshFailedAt = 0;
+              lastForcedFailedAt = 0;
+              sessionExpiredDispatched = false;
+              return lastChance;
+            }
+            clearAuthTokenStorage();
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+            notifySessionExpired();
+          }
+          return null;
+        } catch {
+          lastRefreshFailedAt = Date.now();
+          if (bypassCooldown) {
+            lastForcedFailedAt = Date.now();
+          }
+          return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
+        }
+      };
+
       try {
-        const { data, error } = await supabase.auth.refreshSession();
-        if (!error && data.session?.access_token) {
-          lastRefreshFailedAt = 0;
-          lastForcedFailedAt = 0;
-          sessionExpiredDispatched = false;
-          return data.session.access_token;
+        // Coordinate refresh across open browser tabs via Web Locks when available.
+        const navLocks =
+          typeof navigator !== 'undefined' ? (navigator as any).locks : undefined;
+        if (navLocks && typeof navLocks.request === 'function') {
+          return await navLocks.request('adhityan-supabase-auth-refresh', () => performRefresh(true));
         }
-
-        // Another tab or auto-refresh listener may have already rotated the refresh token.
-        // For "already used" races, poll storage briefly with backoff before giving up.
-        const delays = isConcurrentRotationError(error) ? [100, 200, 300, 400, 500] : [0];
-        for (const delayMs of delays) {
-          if (delayMs > 0) {
-            await new Promise((r) => setTimeout(r, delayMs));
-          }
-          const recovered = await readRotatedToken(previousToken);
-          if (recovered) {
-            lastRefreshFailedAt = 0;
-            lastForcedFailedAt = 0;
-            sessionExpiredDispatched = false;
-            return recovered;
-          }
-        }
-
-        // Before declaring the session dead, verify whether storage still holds a valid non-expired token
-        // (e.g. concurrent rotation completed in another tab or clock skew).
-        if (isConcurrentRotationError(error)) {
-          const { data: { session: existing } } = await supabase.auth.getSession();
-          const existingExpMs = resolveExpiresAtMs(existing?.access_token || '', existing?.expires_at);
-          if (existing?.access_token && existingExpMs > Date.now() + 10_000) {
-            lastRefreshFailedAt = 0;
-            lastForcedFailedAt = 0;
-            sessionExpiredDispatched = false;
-            return existing.access_token;
-          }
-        }
-
-        lastRefreshFailedAt = Date.now();
-        if (bypassCooldown) {
-          lastForcedFailedAt = Date.now();
-        }
-        if (fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000) {
-          return fallbackToken;
-        }
-
-        if (isTerminalRefreshError(error)) {
-          // One final check: never clear storage if a rotated valid token landed meanwhile.
-          const lastChance = await readRotatedToken(previousToken);
-          if (lastChance) {
-            lastRefreshFailedAt = 0;
-            lastForcedFailedAt = 0;
-            sessionExpiredDispatched = false;
-            return lastChance;
-          }
-          clearAuthTokenStorage();
-          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-          notifySessionExpired();
-        }
-        return null;
-      } catch {
-        lastRefreshFailedAt = Date.now();
-        if (bypassCooldown) {
-          lastForcedFailedAt = Date.now();
-        }
-        return fallbackToken && fallbackExpiresAtMs > Date.now() + 3_000 ? fallbackToken : null;
+        return await performRefresh(false);
       } finally {
         inFlightRefresh = null;
       }

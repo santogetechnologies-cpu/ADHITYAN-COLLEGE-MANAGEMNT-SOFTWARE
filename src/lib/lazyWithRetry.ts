@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 
 const CHUNK_RELOAD_KEY = 'adhityan-chunk-reload-ts';
-const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
+const CHUNK_RELOAD_COOLDOWN_MS = 60_000;
 
 function isChunkLoadError(err: unknown): boolean {
   const msg = String((err as any)?.message || err || '');

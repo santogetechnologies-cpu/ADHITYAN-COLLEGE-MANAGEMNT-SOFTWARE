@@ -122,6 +122,15 @@ async function getAdminClient() {
 async function callAdminApi(action: string, payload: Record<string, unknown> = {}): Promise<any> {
   let token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
   if (!token) {
+    // Distinguish a genuinely missing/expired session from a transient refresh cooldown.
+    const { data: { session } } = await supabase.auth.getSession();
+    const expMs = (session?.expires_at ?? 0) * 1000;
+    if (session?.access_token && (expMs <= 0 || expMs > Date.now() + 5_000)) {
+      throw Object.assign(
+        new Error('Could not verify your session right now. Please retry in a moment.'),
+        { code: 'AUTH_RETRY' }
+      );
+    }
     throw Object.assign(new Error('Your session has expired or is missing. Please sign in again.'), { code: 'SESSION_EXPIRED' });
   }
 
