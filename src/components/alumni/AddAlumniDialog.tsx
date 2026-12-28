@@ -182,36 +182,16 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
           {/* Academic Information */}
           <div className="space-y-4">
             <h3 className="text-lg font-semibold">Academic Information</h3>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="rollNumber">Roll Number</Label>
+                <Label htmlFor="rollNumber">Register Number</Label>
                 <Input
                   id="rollNumber"
                   value={formData.rollNumber}
                   onChange={(e) => handleInputChange('rollNumber', e.target.value)}
-                  placeholder="Enter roll number"
+                  placeholder="Enter register number"
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="course">Course</Label>
-                <Select onValueChange={(value) => handleInputChange('course', value)}>
-                  <SelectTrigger id="course">
-                    <SelectValue placeholder="Select course" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {config.courses.length === 0 ? (
-                      <SelectItem value="General" disabled>Configure courses in Admin → Departments</SelectItem>
-                    ) : (
-                      config.courses.map((course) => (
-                        <SelectItem key={course} value={course}>{course}</SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="department">Department</Label>
                 <Select onValueChange={(value) => handleInputChange('department', value)}>
@@ -229,6 +209,9 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Graduation Date</Label>
                 <Popover>
