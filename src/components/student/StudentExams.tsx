@@ -553,10 +553,10 @@ export function StudentExams() {
       ========================================================================= */}
       <Dialog open={!!timetableModalExam} onOpenChange={(open) => !open && setTimetableModalExam(null)}>
         <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto bg-white p-6 rounded-2xl">
-          <DialogHeader className="print:hidden">
-            <DialogTitle className="text-base font-bold text-slate-900 flex items-center justify-between">
+          <DialogHeader className="print:hidden pr-10">
+            <DialogTitle className="text-base font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center space-x-2">
-                <Calendar className="w-5 h-5 text-[#1D61E7]" />
+                <Calendar className="w-5 h-5 text-[#1D61E7] shrink-0" />
                 <span>Official Examination Timetable</span>
               </span>
               <div className="flex items-center space-x-2">
