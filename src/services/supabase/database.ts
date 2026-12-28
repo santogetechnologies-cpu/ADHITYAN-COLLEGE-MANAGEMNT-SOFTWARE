@@ -7587,4 +7587,24 @@ export const db = {
   }): Promise<{ concern: any; notifiedCount?: number }> {
     return await callAdminApi('publish_admin_student_concern', payload);
   },
+
+  async getHodAvailableTeachers(): Promise<{ department: string; teachers: any[] }> {
+    return await callAdminApi('hod_list_available_teachers');
+  },
+
+  async assignHodTeacher(payload: { teacherId: string; designation?: string; phone?: string }): Promise<any> {
+    return await callAdminApi('hod_assign_teacher', payload);
+  },
+
+  async updateHodTeacher(payload: { teacherId: string; name?: string; phone?: string; status?: string; designation?: string }): Promise<any> {
+    return await callAdminApi('hod_update_teacher', payload);
+  },
+
+  async removeHodTeacher(teacherId: string): Promise<any> {
+    return await callAdminApi('hod_remove_teacher', { teacherId });
+  },
+
+  async replyHodNotification(notificationId: string, replyText: string): Promise<{ success: boolean; sentCount?: number; replyText?: string; repliedAt?: string }> {
+    return await callAdminApi('hod_reply_notification', { notificationId, replyText });
+  },
 };

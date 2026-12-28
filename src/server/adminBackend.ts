@@ -389,17 +389,24 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
   const isHodPortalOperation = [
     'hod_get_dashboard_overview',
     'hod_get_teachers',
+    'hod_list_available_teachers',
+    'hod_assign_teacher',
+    'hod_update_teacher',
+    'hod_remove_teacher',
     'hod_get_teacher_leaves',
     'hod_decide_teacher_leave',
     'hod_get_students',
     'hod_get_student_leaves',
     'hod_decide_student_leave',
+    'hod_get_student_concerns',
+    'hod_update_student_concern',
     'hod_get_disciplinary_records',
     'hod_create_disciplinary_record',
     'hod_update_disciplinary_record',
     'hod_get_department_attendance',
     'hod_get_notifications',
-    'hod_mark_notification_read'
+    'hod_mark_notification_read',
+    'hod_reply_notification'
   ].includes(action);
 
   if (isStudentPortalOperation) {
@@ -5231,7 +5238,6 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             message: description.slice(0, 240),
             type: record.priority === 'critical' || record.priority === 'high' ? 'warning' : 'info',
             priority: record.priority === 'critical' || record.priority === 'high' ? 'high' : 'medium',
-            read: false,
             is_read: false,
           }));
           const { error: nErr } = await supabaseAdmin.from('notifications').insert(notifRows);
@@ -5304,7 +5310,6 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             message: `${concernRow.user_name || 'A student'} (${studentDept}) submitted a ${concernRow.priority || 'medium'} priority helpdesk message.`,
             type: concernRow.priority === 'critical' || concernRow.priority === 'high' ? 'warning' : 'info',
             priority: concernRow.priority === 'critical' || concernRow.priority === 'high' ? 'high' : 'medium',
-            read: false,
             is_read: false,
           });
           if (!nErr) notifiedCount += 1;
@@ -5314,6 +5319,10 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
 
       case 'hod_get_dashboard_overview':
       case 'hod_get_teachers':
+      case 'hod_list_available_teachers':
+      case 'hod_assign_teacher':
+      case 'hod_update_teacher':
+      case 'hod_remove_teacher':
       case 'hod_get_teacher_leaves':
       case 'hod_decide_teacher_leave':
       case 'hod_get_students':
@@ -5326,7 +5335,8 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
       case 'hod_update_disciplinary_record':
       case 'hod_get_department_attendance':
       case 'hod_get_notifications':
-      case 'hod_mark_notification_read': {
+      case 'hod_mark_notification_read':
+      case 'hod_reply_notification': {
         return await handleHodAction(action, body, callerUser, callerRole || '', supabaseAdmin);
       }
 
@@ -6299,7 +6309,6 @@ async function handleHodAction(
           message: notes || `Your helpdesk ticket is now marked as ${status}.`,
           type: 'info',
           priority: 'medium',
-          read: false,
           is_read: false,
         });
       } catch {
@@ -6307,6 +6316,168 @@ async function handleHodAction(
       }
 
       return { status: 200, body: { success: true, concern: updated } };
+    }
+
+    case 'hod_list_available_teachers': {
+      const { data: allTeachers, error } = await supabaseAdmin
+        .from('profiles')
+        .select('id, name, email, phone, department, status, avatar_url, preferences')
+        .eq('role', 'teacher')
+        .order('name');
+      if (error) return { status: 400, body: { error: error.message } };
+      const available = (allTeachers || []).filter((t: any) => !hodMatchesDept(t.department, hodDept));
+      const ids = available.map((t: any) => t.id).filter(Boolean);
+      const srMap = new Map<string, any>();
+      if (ids.length > 0) {
+        const { data: srRows } = await supabaseAdmin
+          .from('staff_service_records')
+          .select('user_id, employee_code, designation, qualification')
+          .in('user_id', ids);
+        for (const sr of srRows || []) {
+          if (sr.user_id) srMap.set(sr.user_id, sr);
+        }
+      }
+      const enriched = available.map((t: any) => {
+        const sr = srMap.get(t.id);
+        const prefs = t.preferences && typeof t.preferences === 'object' ? t.preferences : {};
+        return {
+          ...t,
+          employee_code: sr?.employee_code || prefs.employee_id || prefs.staff_id || '',
+          designation: sr?.designation || prefs.designation || 'Faculty',
+          qualification: sr?.qualification || prefs.qualification || '',
+        };
+      });
+      return { status: 200, body: { success: true, department: hodDept, teachers: enriched } };
+    }
+
+    case 'hod_assign_teacher': {
+      const { teacherId, designation, phone } = body || {};
+      if (!teacherId) return { status: 400, body: { error: 'teacherId is required.' } };
+      const { data: target, error: tErr } = await supabaseAdmin
+        .from('profiles')
+        .select('id, name, email, phone, role, department, preferences')
+        .eq('id', teacherId)
+        .eq('role', 'teacher')
+        .maybeSingle();
+      if (tErr || !target) return { status: 404, body: { error: 'Teacher account not found.' } };
+      if (hodMatchesDept(target.department, hodDept)) {
+        return { status: 409, body: { error: 'This teacher is already assigned to your department.' } };
+      }
+      const nextPrefs = {
+        ...(target.preferences && typeof target.preferences === 'object' ? target.preferences : {}),
+        ...(designation ? { designation: String(designation).trim() } : {}),
+      };
+      const updatePayload: Record<string, any> = {
+        department: hodDept,
+        preferences: nextPrefs,
+      };
+      if (phone !== undefined && String(phone).trim()) {
+        updatePayload.phone = String(phone).trim();
+      }
+      const { data: updated, error: uErr } = await supabaseAdmin
+        .from('profiles')
+        .update(updatePayload)
+        .eq('id', teacherId)
+        .select('id, name, email, phone, department, status, preferences')
+        .maybeSingle();
+      if (uErr || !updated) return { status: 400, body: { error: uErr?.message || 'Could not assign teacher.' } };
+      return { status: 200, body: { success: true, teacher: updated } };
+    }
+
+    case 'hod_update_teacher': {
+      const { teacherId, name, phone, status, designation } = body || {};
+      if (!teacherId) return { status: 400, body: { error: 'teacherId is required.' } };
+      const { data: target, error: tErr } = await supabaseAdmin
+        .from('profiles')
+        .select('id, name, email, phone, role, department, status, preferences')
+        .eq('id', teacherId)
+        .eq('role', 'teacher')
+        .maybeSingle();
+      if (tErr || !target) return { status: 404, body: { error: 'Teacher account not found.' } };
+      if (!hodMatchesDept(target.department, hodDept)) {
+        return { status: 403, body: { error: 'You can only manage teachers in your own department.' } };
+      }
+      const nextPrefs = {
+        ...(target.preferences && typeof target.preferences === 'object' ? target.preferences : {}),
+        ...(designation !== undefined ? { designation: String(designation).trim() } : {}),
+      };
+      const updatePayload: Record<string, any> = { preferences: nextPrefs };
+      if (name !== undefined && String(name).trim()) updatePayload.name = String(name).trim();
+      if (phone !== undefined) updatePayload.phone = String(phone).trim() || null;
+      if (status && ['active', 'inactive'].includes(String(status))) updatePayload.status = String(status);
+
+      const { data: updated, error: uErr } = await supabaseAdmin
+        .from('profiles')
+        .update(updatePayload)
+        .eq('id', teacherId)
+        .select('id, name, email, phone, department, status, preferences')
+        .maybeSingle();
+      if (uErr || !updated) return { status: 400, body: { error: uErr?.message || 'Could not update teacher.' } };
+      return { status: 200, body: { success: true, teacher: updated } };
+    }
+
+    case 'hod_remove_teacher': {
+      const { teacherId } = body || {};
+      if (!teacherId) return { status: 400, body: { error: 'teacherId is required.' } };
+      const { data: target, error: tErr } = await supabaseAdmin
+        .from('profiles')
+        .select('id, role, department')
+        .eq('id', teacherId)
+        .eq('role', 'teacher')
+        .maybeSingle();
+      if (tErr || !target) return { status: 404, body: { error: 'Teacher account not found.' } };
+      if (!hodMatchesDept(target.department, hodDept)) {
+        return { status: 403, body: { error: 'You can only remove teachers from your own department.' } };
+      }
+      const { error: uErr } = await supabaseAdmin
+        .from('profiles')
+        .update({ department: null })
+        .eq('id', teacherId);
+      if (uErr) return { status: 400, body: { error: uErr.message } };
+      return { status: 200, body: { success: true } };
+    }
+
+    case 'hod_reply_notification': {
+      const { notificationId, replyText } = body || {};
+      const cleanReply = String(replyText || '').trim();
+      if (!notificationId || !cleanReply) {
+        return { status: 400, body: { error: 'notificationId and replyText are required.' } };
+      }
+      const { data: orig, error: nErr } = await supabaseAdmin
+        .from('notifications')
+        .select('*')
+        .eq('id', notificationId)
+        .eq('user_id', callerUser.id)
+        .maybeSingle();
+      if (nErr || !orig) return { status: 404, body: { error: 'Notification not found.' } };
+
+      await supabaseAdmin
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', notificationId)
+        .eq('user_id', callerUser.id);
+
+      const { data: recipients } = await supabaseAdmin
+        .from('profiles')
+        .select('id, role, status')
+        .in('role', ['admin', 'principal']);
+
+      const activeRecipients = (recipients || []).filter((p: any) => p.status !== 'inactive');
+      let sentCount = 0;
+      if (activeRecipients.length > 0) {
+        const rows = activeRecipients.map((r: any) => ({
+          user_id: r.id,
+          title: `HOD Reply (${hodDept}): ${String(orig.title || 'Notification').slice(0, 100)}`,
+          message: cleanReply,
+          type: 'info',
+          priority: 'medium',
+          is_read: false,
+        }));
+        const { error: insErr } = await supabaseAdmin.from('notifications').insert(rows);
+        if (!insErr) sentCount = rows.length;
+      }
+
+      return { status: 200, body: { success: true, sentCount, replyText: cleanReply, repliedAt: new Date().toISOString() } };
     }
 
     case 'hod_get_notifications': {

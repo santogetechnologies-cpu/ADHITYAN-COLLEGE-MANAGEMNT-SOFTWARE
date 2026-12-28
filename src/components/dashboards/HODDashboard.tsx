@@ -180,10 +180,26 @@ export default function HODDashboard() {
     try {
       await db.markHodNotificationRead(id, markAll);
       setNotifications((prev) =>
-        prev.map((n) => (markAll || n.id === id ? { ...n, read: true } : n))
+        prev.map((n) => (markAll || n.id === id ? { ...n, read: true, is_read: true } : n))
       );
     } catch (err: any) {
       toast({ title: 'Error', description: err?.message || 'Failed to update notification.', variant: 'destructive' });
+    }
+  };
+
+  const handleReplyNotification = async (notificationId: string, replyText: string) => {
+    try {
+      await db.replyHodNotification(notificationId, replyText);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true, is_read: true } : n))
+      );
+      toast({
+        title: 'Reply Sent',
+        description: 'Your reply has been sent to administration.',
+      });
+    } catch (err: any) {
+      toast({ title: 'Reply Failed', description: err?.message || 'Failed to send reply.', variant: 'destructive' });
+      throw err;
     }
   };
 
@@ -352,6 +368,7 @@ export default function HODDashboard() {
                   department={department}
                   teachers={teachers}
                   parentLoading={loading}
+                  onReload={loadAll}
                 />
               )}
               {activeTab === 'teacher_leaves' && (
@@ -409,6 +426,7 @@ export default function HODDashboard() {
                 <HodNotificationsTab
                   notifications={notifications}
                   onMarkRead={handleMarkNotificationRead}
+                  onReply={handleReplyNotification}
                 />
               )}
               {activeTab === 'settings' && user && (

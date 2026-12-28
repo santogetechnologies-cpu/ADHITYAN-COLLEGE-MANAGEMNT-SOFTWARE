@@ -1,9 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { db } from '@/services/supabase/database';
+import { useToast } from '@/hooks/use-toast';
+import { askConfirm } from '@/lib/dialogs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -16,14 +35,18 @@ import {
   AlertCircle,
   BookOpen,
   Briefcase,
+  CheckCircle2,
   GraduationCap,
   LayoutGrid,
   List,
   Loader2,
   Mail,
+  Pencil,
   Phone,
+  Plus,
   RefreshCw,
   Search,
+  Trash2,
   Users,
 } from 'lucide-react';
 
@@ -86,6 +109,7 @@ interface HodDepartmentStaffTabProps {
   department: string;
   teachers: HodTeacherInput[];
   parentLoading?: boolean;
+  onReload?: () => Promise<void>;
 }
 
 const dedupeStrings = (items: Array<string | null | undefined>): string[] => {
@@ -106,7 +130,9 @@ export function HodDepartmentStaffTab({
   department,
   teachers,
   parentLoading = false,
+  onReload,
 }: HodDepartmentStaffTabProps) {
+  const { toast } = useToast();
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [allocationFilter, setAllocationFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
@@ -115,6 +141,153 @@ export function HodDepartmentStaffTab({
   const [error, setError] = useState<string | null>(null);
   const [timetableRows, setTimetableRows] = useState<TimetableLookup[]>([]);
   const [serviceRows, setServiceRows] = useState<StaffServiceLookup[]>([]);
+
+  // Add Staff (assign existing teacher to HOD's department)
+  const [addOpen, setAddOpen] = useState(false);
+  const [assignSearch, setAssignSearch] = useState('');
+  const [availableTeachers, setAvailableTeachers] = useState<any[]>([]);
+  const [loadingAvailable, setLoadingAvailable] = useState(false);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [assignDesignation, setAssignDesignation] = useState('');
+  const [assignPhone, setAssignPhone] = useState('');
+  const [savingAdd, setSavingAdd] = useState(false);
+
+  // Edit Staff (manage teacher in HOD's department)
+  const [editTarget, setEditTarget] = useState<EnrichedDepartmentStaff | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editDesignation, setEditDesignation] = useState('');
+  const [editStatus, setEditStatus] = useState<'active' | 'inactive'>('active');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const openAddDialog = async () => {
+    setAssignSearch('');
+    setSelectedTeacherId('');
+    setAssignDesignation('');
+    setAssignPhone('');
+    setAddOpen(true);
+    setLoadingAvailable(true);
+    try {
+      const res = await db.getHodAvailableTeachers();
+      setAvailableTeachers(Array.isArray(res?.teachers) ? res.teachers : []);
+    } catch (err: any) {
+      setAvailableTeachers([]);
+      toast({
+        title: 'Unable to load teachers',
+        description: err?.message || 'Could not fetch available teacher accounts.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoadingAvailable(false);
+    }
+  };
+
+  const filteredAvailableTeachers = useMemo(() => {
+    const q = assignSearch.trim().toLowerCase();
+    if (!q) return availableTeachers;
+    return availableTeachers.filter((t) =>
+      `${t.name || ''} ${t.email || ''} ${t.department || ''} ${t.employee_code || ''} ${t.designation || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [availableTeachers, assignSearch]);
+
+  const selectedTeacher = availableTeachers.find((t) => t.id === selectedTeacherId);
+
+  const handleAssignTeacher = async () => {
+    if (!selectedTeacherId) {
+      toast({ title: 'Select a teacher to add', variant: 'destructive' });
+      return;
+    }
+    setSavingAdd(true);
+    try {
+      await db.assignHodTeacher({
+        teacherId: selectedTeacherId,
+        designation: assignDesignation.trim() || undefined,
+        phone: assignPhone.trim() || undefined,
+      });
+      toast({
+        title: 'Staff Added to Department',
+        description: `${selectedTeacher?.name || 'Teacher'} has been assigned to ${department}.`,
+      });
+      setAddOpen(false);
+      await onReload?.();
+      await loadAllocations();
+    } catch (err: any) {
+      toast({
+        title: 'Failed to assign staff',
+        description: err?.message || 'Could not assign teacher.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingAdd(false);
+    }
+  };
+
+  const openEditDialog = (s: EnrichedDepartmentStaff) => {
+    setEditTarget(s);
+    setEditName(s.name === 'Unnamed Staff' ? '' : s.name);
+    setEditPhone(s.phone === '—' ? '' : s.phone);
+    setEditDesignation(s.designation === 'Faculty' ? '' : s.designation);
+    setEditStatus(s.status === 'inactive' ? 'inactive' : 'active');
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editTarget) return;
+    setSavingEdit(true);
+    try {
+      await db.updateHodTeacher({
+        teacherId: editTarget.id,
+        name: editName.trim() || undefined,
+        phone: editPhone.trim(),
+        designation: editDesignation.trim(),
+        status: editStatus,
+      });
+      toast({
+        title: 'Teacher Updated',
+        description: `${editName.trim() || editTarget.name} details saved.`,
+      });
+      setEditTarget(null);
+      await onReload?.();
+      await loadAllocations();
+    } catch (err: any) {
+      toast({
+        title: 'Update failed',
+        description: err?.message || 'Could not update teacher details.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleRemoveTeacher = async (s: EnrichedDepartmentStaff) => {
+    const ok = await askConfirm(`Remove ${s.name} from ${department}?`, {
+      title: 'Remove Department Staff',
+      confirmLabel: 'Remove',
+      destructive: true,
+    });
+    if (!ok) return;
+    setRemovingId(s.id);
+    try {
+      await db.removeHodTeacher(s.id);
+      toast({
+        title: 'Staff Removed',
+        description: `${s.name} has been unassigned from ${department}.`,
+      });
+      await onReload?.();
+      await loadAllocations();
+    } catch (err: any) {
+      toast({
+        title: 'Remove failed',
+        description: err?.message || 'Could not remove teacher.',
+        variant: 'destructive',
+      });
+    } finally {
+      setRemovingId(null);
+    }
+  };
 
   const loadAllocations = useCallback(async () => {
     setLoading(true);
@@ -368,6 +541,14 @@ export function HodDepartmentStaffTab({
 
             <div className="flex flex-wrap items-center gap-2">
               <Button
+                size="sm"
+                className="h-9 text-xs bg-teal-700 hover:bg-teal-800 text-white"
+                onClick={() => void openAddDialog()}
+              >
+                <Plus className="w-3.5 h-3.5 mr-1.5" />
+                Add Staff
+              </Button>
+              <Button
                 variant="outline"
                 size="sm"
                 className="h-9 text-xs"
@@ -479,6 +660,7 @@ export function HodDepartmentStaffTab({
                     <TableHead>Assigned Subject(s)</TableHead>
                     <TableHead>Classes &amp; Contact</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -583,6 +765,33 @@ export function HodDepartmentStaffTab({
                           {s.status}
                         </Badge>
                       </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            title="Edit Teacher"
+                            onClick={() => openEditDialog(s)}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                            title="Remove from Department"
+                            disabled={removingId === s.id}
+                            onClick={() => void handleRemoveTeacher(s)}
+                          >
+                            {removingId === s.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </Button>
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -675,12 +884,214 @@ export function HodDepartmentStaffTab({
                       </p>
                     )}
                   </div>
+                  <div className="flex items-center justify-end gap-1.5 border-t border-slate-100 pt-2">
+                    <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => openEditDialog(s)}>
+                      <Pencil className="w-3 h-3 mr-1" /> Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] text-rose-600 border-rose-200 hover:bg-rose-50"
+                      disabled={removingId === s.id}
+                      onClick={() => void handleRemoveTeacher(s)}
+                    >
+                      <Trash2 className="w-3 h-3 mr-1" /> Remove
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </CardContent>
       </Card>
+
+      {/* Add Staff Dialog (matches Admin Department-wise Staff Management, scoped to HOD dept) */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Add Staff to {department}</DialogTitle>
+            <DialogDescription>
+              Search and select an existing teacher account to automatically fetch their details and assign them to {department}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-xs">
+            <div className="space-y-1.5">
+              <Label>Search Teacher</Label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted-foreground" />
+                <Input
+                  value={assignSearch}
+                  onChange={(e) => setAssignSearch(e.target.value)}
+                  placeholder="Search by name, email, employee ID, or department..."
+                  className="pl-8 h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Select Teacher *</Label>
+              {loadingAvailable ? (
+                <div className="flex items-center gap-2 py-2 text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading teachers...
+                </div>
+              ) : (
+                <Select
+                  value={selectedTeacherId}
+                  onValueChange={(val) => {
+                    setSelectedTeacherId(val);
+                    const match = availableTeachers.find((t) => t.id === val);
+                    setAssignPhone(match?.phone || '');
+                    setAssignDesignation(match?.designation || match?.preferences?.designation || '');
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue
+                      placeholder={
+                        filteredAvailableTeachers.length === 0
+                          ? 'No matching teachers available'
+                          : 'Choose teacher'
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredAvailableTeachers.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name} {t.department ? `(${t.department})` : '(Unassigned)'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            {selectedTeacher && (
+              <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {selectedTeacher.avatar_url ? (
+                      <img
+                        src={selectedTeacher.avatar_url}
+                        alt={selectedTeacher.name}
+                        className="w-10 h-10 rounded-full object-cover border border-white shadow-sm shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                        {getInitials(selectedTeacher.name || 'S')}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">{selectedTeacher.name}</p>
+                      <p className="text-[11px] font-medium text-teal-800 truncate">
+                        {selectedTeacher.designation || 'Faculty'}
+                        {selectedTeacher.employee_code ? ` • ${selectedTeacher.employee_code}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="bg-white text-emerald-700 border-emerald-200 text-[10px] shrink-0">
+                    <CheckCircle2 className="w-3 h-3 mr-1" /> Fetched
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-2 border-t border-teal-200/60">
+                  <div>
+                    <span className="text-slate-500">Email:</span>{' '}
+                    <span className="font-medium text-slate-800">{selectedTeacher.email || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Phone:</span>{' '}
+                    <span className="font-medium text-slate-800">{selectedTeacher.phone || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Current Dept:</span>{' '}
+                    <span className="font-medium text-slate-800">{selectedTeacher.department || 'Unassigned'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Qualification:</span>{' '}
+                    <span className="font-medium text-slate-800">{selectedTeacher.qualification || '—'}</span>
+                  </div>
+                </div>
+
+                {selectedTeacher.department && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                    This teacher is currently assigned to <strong>{selectedTeacher.department}</strong>. Assigning will move them to <strong>{department}</strong>.
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Designation (optional)</Label>
+                <Input
+                  value={assignDesignation}
+                  onChange={(e) => setAssignDesignation(e.target.value)}
+                  placeholder="e.g. Assistant Professor"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Phone (optional)</Label>
+                <Input
+                  value={assignPhone}
+                  onChange={(e) => setAssignPhone(e.target.value)}
+                  placeholder="Phone number"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button
+              className="bg-teal-700 hover:bg-teal-800 text-white"
+              onClick={() => void handleAssignTeacher()}
+              disabled={savingAdd || !selectedTeacherId}
+            >
+              {savingAdd ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Assigning...</> : `Assign to ${department}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Department Teacher Dialog */}
+      <Dialog open={!!editTarget} onOpenChange={(o) => { if (!o) setEditTarget(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Manage Department Teacher</DialogTitle>
+            <DialogDescription>
+              Update details for {editTarget?.name} in {department}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-xs">
+            <div className="space-y-1">
+              <Label>Name</Label>
+              <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Designation</Label>
+              <Input value={editDesignation} onChange={(e) => setEditDesignation(e.target.value)} placeholder="e.g. Lecturer" />
+            </div>
+            <div className="space-y-1">
+              <Label>Phone</Label>
+              <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Status</Label>
+              <Select value={editStatus} onValueChange={(v) => setEditStatus(v as 'active' | 'inactive')}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditTarget(null)}>Cancel</Button>
+            <Button onClick={() => void handleSaveEdit()} disabled={savingEdit}>
+              {savingEdit ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Saving...</> : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
