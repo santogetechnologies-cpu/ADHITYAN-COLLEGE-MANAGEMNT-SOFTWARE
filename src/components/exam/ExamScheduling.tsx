@@ -104,7 +104,18 @@ export const ExamScheduling = () => {
   const createExam = async () => {
     setBusy(true);
     try {
-      const created = await examService.createExam({ ...ex, course: ex.course || undefined, semester: ex.semester || undefined, exam_category: ex.exam_category || undefined });
+      const derivedTerm = ex.semester.trim()
+        ? `Semester ${ex.semester.trim()}`
+        : ex.exam_category.trim() || 'General';
+      const created = await examService.createExam({
+        name: ex.name,
+        term: derivedTerm,
+        academic_year: ex.academic_year,
+        start_date: ex.start_date,
+        end_date: ex.end_date,
+        semester: ex.semester || undefined,
+        exam_category: ex.exam_category || undefined,
+      });
       toast({ title: 'Examination created', description: `${created.title}. Now add its papers.` });
       setExamOpen(false);
       setEx({ name: '', term: '', academic_year: '', start_date: '', end_date: '', course: '', semester: '', exam_category: '' });
@@ -239,15 +250,13 @@ export const ExamScheduling = () => {
           <DialogHeader><DialogTitle>New examination</DialogTitle><DialogDescription>For example “Semester 1 – End semester” for 2026-27.</DialogDescription></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5 col-span-2"><Label className="text-xs font-semibold">Name *</Label><Input value={ex.name} onChange={(e) => setEx({ ...ex, name: e.target.value })} maxLength={150} /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-semibold">Term *</Label><Input value={ex.term} onChange={(e) => setEx({ ...ex, term: e.target.value })} placeholder="e.g. Term 1" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-semibold">Academic year *</Label><Input value={ex.academic_year} onChange={(e) => setEx({ ...ex, academic_year: e.target.value })} placeholder="2026-27" /></div>
+            <div className="space-y-1.5 col-span-2"><Label className="text-xs font-semibold">Academic year *</Label><Input value={ex.academic_year} onChange={(e) => setEx({ ...ex, academic_year: e.target.value })} placeholder="2026-27" /></div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Starts *</Label><Input type="date" value={ex.start_date} onChange={(e) => setEx({ ...ex, start_date: e.target.value })} /></div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Ends *</Label><Input type="date" value={ex.end_date} onChange={(e) => setEx({ ...ex, end_date: e.target.value })} /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-semibold">Course (optional)</Label><Input value={ex.course} onChange={(e) => setEx({ ...ex, course: e.target.value })} /></div>
             <div className="space-y-1.5"><Label className="text-xs font-semibold">Semester (optional)</Label><Input value={ex.semester} onChange={(e) => setEx({ ...ex, semester: e.target.value })} /></div>
-            <div className="space-y-1.5 col-span-2"><Label className="text-xs font-semibold">Category (optional)</Label><Input value={ex.exam_category} onChange={(e) => setEx({ ...ex, exam_category: e.target.value })} placeholder="Internal, Semester, Practical, Supplementary…" /></div>
+            <div className="space-y-1.5"><Label className="text-xs font-semibold">Category (optional)</Label><Input value={ex.exam_category} onChange={(e) => setEx({ ...ex, exam_category: e.target.value })} placeholder="Internal, Semester, Practical, Supplementary…" /></div>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setExamOpen(false)} disabled={busy}>Cancel</Button><Button onClick={createExam} disabled={busy || !ex.name.trim() || !ex.term.trim() || !ex.academic_year.trim() || !ex.start_date || !ex.end_date}>{busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}Create</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setExamOpen(false)} disabled={busy}>Cancel</Button><Button onClick={createExam} disabled={busy || !ex.name.trim() || !ex.academic_year.trim() || !ex.start_date || !ex.end_date}>{busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}Create</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -83,6 +83,11 @@ function isTerminalRefreshError(error: any): boolean {
   const msg = String(error?.message || error?.error_description || '').toLowerCase();
   const code = String(error?.code || '').toLowerCase();
   const status = Number(error?.status || 0);
+  // Concurrent refresh-token rotation ("already used") is a race between tabs/auto-refresh,
+  // not a revoked session. Handle it via rotated-token recovery rather than forced logout.
+  if (msg.includes('already used')) {
+    return false;
+  }
   if (
     code.includes('invalid_grant') ||
     code.includes('refresh_token') ||
@@ -95,7 +100,6 @@ function isTerminalRefreshError(error: any): boolean {
       msg.includes('invalid_grant') ||
       msg.includes('invalid refresh token') ||
       msg.includes('refresh_token_not_found') ||
-      msg.includes('already used') ||
       msg.includes('token has expired') ||
       msg.includes('revoked') ||
       msg.includes('session not found') ||
@@ -155,11 +159,11 @@ async function refreshAccessTokenSingleFlight(
         }
 
         // Another tab or auto-refresh listener may have already rotated the refresh token.
-        // For "already used" races, briefly wait and re-check storage before giving up.
-        const attempts = isConcurrentRotationError(error) ? 3 : 1;
-        for (let i = 0; i < attempts; i++) {
-          if (i > 0) {
-            await new Promise((r) => setTimeout(r, 150));
+        // For "already used" races, poll storage briefly with backoff before giving up.
+        const delays = isConcurrentRotationError(error) ? [100, 200, 300, 400, 500] : [0];
+        for (const delayMs of delays) {
+          if (delayMs > 0) {
+            await new Promise((r) => setTimeout(r, delayMs));
           }
           const recovered = await readRotatedToken(previousToken);
           if (recovered) {
@@ -167,6 +171,19 @@ async function refreshAccessTokenSingleFlight(
             lastForcedFailedAt = 0;
             sessionExpiredDispatched = false;
             return recovered;
+          }
+        }
+
+        // Before declaring the session dead, verify whether storage still holds a valid non-expired token
+        // (e.g. concurrent rotation completed in another tab or clock skew).
+        if (isConcurrentRotationError(error)) {
+          const { data: { session: existing } } = await supabase.auth.getSession();
+          const existingExpMs = resolveExpiresAtMs(existing?.access_token || '', existing?.expires_at);
+          if (existing?.access_token && existingExpMs > Date.now() + 10_000) {
+            lastRefreshFailedAt = 0;
+            lastForcedFailedAt = 0;
+            sessionExpiredDispatched = false;
+            return existing.access_token;
           }
         }
 
@@ -179,6 +196,14 @@ async function refreshAccessTokenSingleFlight(
         }
 
         if (isTerminalRefreshError(error)) {
+          // One final check: never clear storage if a rotated valid token landed meanwhile.
+          const lastChance = await readRotatedToken(previousToken);
+          if (lastChance) {
+            lastRefreshFailedAt = 0;
+            lastForcedFailedAt = 0;
+            sessionExpiredDispatched = false;
+            return lastChance;
+          }
           clearAuthTokenStorage();
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           notifySessionExpired();

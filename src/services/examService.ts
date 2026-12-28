@@ -127,12 +127,17 @@ export const examService = {
     }
   },
 
-  async createExam(input: { name: string; term: string; academic_year: string; start_date: string; end_date: string; course?: string; semester?: string; exam_category?: string }): Promise<ExamItem> {
+  async createExam(input: { name: string; term?: string; academic_year: string; start_date: string; end_date: string; course?: string; semester?: string; exam_category?: string }): Promise<ExamItem> {
     try {
-      if (!input.name.trim() || !input.term.trim() || !input.academic_year.trim()) throw new Error('Name, term and academic year are required.');
+      const resolvedTerm =
+        (input.term || '').trim() ||
+        (input.semester ? `Semester ${input.semester.trim()}` : '') ||
+        (input.exam_category || '').trim() ||
+        'General';
+      if (!input.name.trim() || !input.academic_year.trim()) throw new Error('Name and academic year are required.');
       if (input.end_date < input.start_date) throw new Error('The end date cannot be before the start date.');
       const { data, error } = await (supabase as any).from('exams').insert({
-        name: input.name.trim(), term: input.term.trim(), academic_year: input.academic_year.trim(),
+        name: input.name.trim(), term: resolvedTerm, academic_year: input.academic_year.trim(),
         start_date: input.start_date, end_date: input.end_date, status: 'Scheduled',
         course: input.course || null, semester: input.semester || null, exam_category: input.exam_category || null,
       }).select().single();
