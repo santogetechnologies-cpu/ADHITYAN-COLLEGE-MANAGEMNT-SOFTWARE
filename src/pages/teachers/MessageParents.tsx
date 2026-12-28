@@ -124,7 +124,9 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
 
       let loadedContacts: ParentContact[] = [];
       if (roleFilter === 'parent') {
-        const parentData = await db.getParentsForTeacher(user.id);
+        const parentData = await db.getParentsForTeacher(
+          user.role === 'teacher' ? user.id : undefined
+        );
         if (parentData && parentData.length > 0) {
           loadedContacts = parentData.map(p => ({
             id: p.id,

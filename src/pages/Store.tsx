@@ -109,8 +109,8 @@ const Store = () => {
   const [newProductForm, setNewProductForm] = useState({
     name: '',
     category: 'Clinical Equipment',
-    price: 500,
-    stock: 50,
+    price: '' as string | number,
+    stock: '' as string | number,
     description: '',
     image_url: '',
     rating: 4.8
@@ -310,7 +310,7 @@ const Store = () => {
   // Create Product flow (Store Admin)
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProductForm.name.trim() || newProductForm.price <= 0) {
+    if (!newProductForm.name.trim() || !(Number(newProductForm.price) > 0)) {
       toast({ title: 'Validation Error', description: 'Please provide a valid product name and price.', variant: 'destructive' });
       return;
     }
@@ -338,8 +338,8 @@ const Store = () => {
         setNewProductForm({
           name: '',
           category: 'Clinical Equipment',
-          price: 500,
-          stock: 50,
+          price: '',
+          stock: '',
           description: '',
           image_url: '',
           rating: 4.8
@@ -795,7 +795,24 @@ const Store = () => {
       </Dialog>
 
       {/* Add Product Dialog (Store Admin) */}
-      <Dialog open={addProductOpen} onOpenChange={setAddProductOpen}>
+      <Dialog
+        open={addProductOpen}
+        onOpenChange={(open) => {
+          setAddProductOpen(open);
+          if (!open) {
+            setProductImageFile(null);
+            setNewProductForm({
+              name: '',
+              category: 'Clinical Equipment',
+              price: '',
+              stock: '',
+              description: '',
+              image_url: '',
+              rating: 4.8
+            });
+          }
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Add Campus Store Product</DialogTitle>
@@ -835,8 +852,9 @@ const Store = () => {
                 <Input 
                   type="number"
                   min="1"
+                  placeholder="0"
                   value={newProductForm.price}
-                  onChange={(e) => setNewProductForm({ ...newProductForm, price: Number(e.target.value) })}
+                  onChange={(e) => setNewProductForm({ ...newProductForm, price: e.target.value })}
                   required
                 />
               </div>
@@ -847,8 +865,9 @@ const Store = () => {
               <Input
                 type="number"
                 min="0"
+                placeholder="0"
                 value={newProductForm.stock}
-                onChange={(e) => setNewProductForm({ ...newProductForm, stock: Number(e.target.value) })}
+                onChange={(e) => setNewProductForm({ ...newProductForm, stock: e.target.value })}
                 required
               />
             </div>

@@ -15,15 +15,16 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = vi.fn();
 }
 
-const { mockToast, mockDismiss, mockSupabaseFrom } = vi.hoisted(() => ({
+const { mockToast, mockDismiss, mockSupabaseFrom, MOCK_USER } = vi.hoisted(() => ({
   mockToast: vi.fn(),
   mockDismiss: vi.fn(),
   mockSupabaseFrom: vi.fn(),
+  MOCK_USER: { id: 'admin-1', name: 'Admin User', email: 'admin@college.edu', role: 'admin' },
 }));
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
-    user: { id: 'admin-1', name: 'Admin User', email: 'admin@college.edu', role: 'admin' },
+    user: MOCK_USER,
   }),
 }));
 
@@ -33,6 +34,24 @@ vi.mock('@/hooks/use-toast', () => ({
 
 vi.mock('@/components/Navigation', () => ({
   Navigation: ({ children }: { children: any }) => <div>{children}</div>,
+}));
+
+vi.mock('@/components/ui/select', () => ({
+  Select: ({ value, onValueChange, children }: any) => (
+    <div data-testid="mock-select">
+      <select
+        aria-label="mock-select"
+        value={value}
+        onChange={(e) => onValueChange?.(e.target.value)}
+      >
+        {children}
+      </select>
+    </div>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: any) => <>{children}</>,
+  SelectItem: ({ value, children }: any) => <option value={value}>{children}</option>,
 }));
 
 vi.mock('@/services/supabase/client', () => ({
@@ -113,10 +132,11 @@ describe('MessageParents Dynamic Success Notification', () => {
   });
 
   const selectRoleAndWait = async (roleLabel: string, firstRecipientName: string) => {
-    // Open role select (first combobox is Template, second is Recipient Role)
-    const triggers = screen.getAllByRole('combobox');
-    fireEvent.click(triggers[1]);
-    fireEvent.click(await screen.findByText(roleLabel));
+    const selects = screen.getAllByLabelText('mock-select') as HTMLSelectElement[];
+    const roleSelect = selects[2];
+    const matchingOpt = Array.from(roleSelect.options).find((o) => o.text === roleLabel);
+    if (!matchingOpt) throw new Error(`Option not found: ${roleLabel}`);
+    fireEvent.change(roleSelect, { target: { value: matchingOpt.value } });
     await screen.findByText(firstRecipientName);
   };
 
@@ -157,6 +177,7 @@ describe('MessageParents Dynamic Success Notification', () => {
   it('shows parents in success toast when sending to all parents', async () => {
     render(<MemoryRouter><MessageParents embedded /></MemoryRouter>);
     await screen.findByText('Parent One');
+    expect(db.getParentsForTeacher).toHaveBeenCalledWith(undefined);
 
     await fillAndSend(true);
 

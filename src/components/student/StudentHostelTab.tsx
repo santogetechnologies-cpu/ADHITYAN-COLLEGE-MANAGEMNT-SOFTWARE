@@ -25,6 +25,12 @@ export const StudentHostelTab: React.FC = () => {
   const [myComplaints, setMyComplaints] = useState<any[]>([]);
   const [myAttendance, setMyAttendance] = useState<Array<{ date: string; status: string }>>([]);
 
+  const toLocalDateTimeInput = (ms: number) => {
+    const d = new Date(ms);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   const [applyOpen, setApplyOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [studentSig, setStudentSig] = useState<string | null>(null);
@@ -32,9 +38,19 @@ export const StudentHostelTab: React.FC = () => {
     destination: '',
     purpose: '',
     parent_phone: '',
-    departure_time: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
-    expected_return_time: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+    departure_time: toLocalDateTimeInput(Date.now() + 3600000),
+    expected_return_time: toLocalDateTimeInput(Date.now() + 86400000),
   });
+
+  useEffect(() => {
+    if (applyOpen) {
+      setForm((prev) => ({
+        ...prev,
+        departure_time: toLocalDateTimeInput(Date.now() + 3600000),
+        expected_return_time: toLocalDateTimeInput(Date.now() + 86400000),
+      }));
+    }
+  }, [applyOpen]);
 
   const [maintOpen, setMaintOpen] = useState(false);
   const [maintCategory, setMaintCategory] = useState('Electrical');
@@ -329,7 +345,7 @@ export const StudentHostelTab: React.FC = () => {
 
       {/* Request Out-Pass Modal */}
       <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Request Hostel Out-Pass</DialogTitle>
           </DialogHeader>
@@ -346,14 +362,14 @@ export const StudentHostelTab: React.FC = () => {
               <label className="font-semibold">Purpose / Reason *</label>
               <Input required value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="Weekend home visit / Medical / Personal" className="h-8 text-xs" />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1 min-w-0">
                 <label className="font-semibold">Departure Time *</label>
-                <Input type="datetime-local" required value={form.departure_time} onChange={e => setForm({ ...form, departure_time: e.target.value })} className="h-8 text-xs" />
+                <Input type="datetime-local" required value={form.departure_time} onChange={e => setForm({ ...form, departure_time: e.target.value })} className="h-9 w-full px-2.5 text-xs" />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <label className="font-semibold">Expected Return *</label>
-                <Input type="datetime-local" required value={form.expected_return_time} onChange={e => setForm({ ...form, expected_return_time: e.target.value })} className="h-8 text-xs" />
+                <Input type="datetime-local" required value={form.expected_return_time} onChange={e => setForm({ ...form, expected_return_time: e.target.value })} className="h-9 w-full px-2.5 text-xs" />
               </div>
             </div>
             <div className="space-y-1">
