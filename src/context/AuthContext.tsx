@@ -69,7 +69,10 @@ interface AuthContextType {
   isLoading: boolean;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AUTH_CONTEXT_KEY = '__adhityan_auth_context__';
+const AuthContext: React.Context<AuthContextType | undefined> =
+  ((globalThis as any)[AUTH_CONTEXT_KEY] as React.Context<AuthContextType | undefined>) ||
+  ((globalThis as any)[AUTH_CONTEXT_KEY] = createContext<AuthContextType | undefined>(undefined));
 
 function mapAuthToUser(authUser: SupabaseAuthUser, profileData?: any, studentData?: any): User {
   const meta = authUser.user_metadata || {};
