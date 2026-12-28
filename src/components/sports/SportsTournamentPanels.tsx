@@ -32,13 +32,13 @@ export function SportsCategoriesPanel({
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState<Omit<SportsCategory, 'id'>>({
+  const [form, setForm] = useState<Omit<SportsCategory, 'id' | 'minPlayers' | 'maxPlayers'> & { minPlayers: string; maxPlayers: string }>({
     name: '',
     competitionType: 'Team',
     venueType: 'Outdoor',
     format: 'Knockout',
-    minPlayers: 1,
-    maxPlayers: 15,
+    minPlayers: '',
+    maxPlayers: '',
     rules: '',
     active: true,
   });
@@ -48,16 +48,24 @@ export function SportsCategoriesPanel({
     if (categories.some((c) => c.name.toLowerCase() === form.name.trim().toLowerCase())) {
       return toast({ title: 'Duplicate sport category', variant: 'destructive' });
     }
+    const minP = Number(form.minPlayers);
+    const maxP = Number(form.maxPlayers);
+    if (!form.minPlayers.trim() || !Number.isFinite(minP) || minP < 1) {
+      return toast({ title: 'Enter a valid minimum number of players (1 or more)', variant: 'destructive' });
+    }
+    if (!form.maxPlayers.trim() || !Number.isFinite(maxP) || maxP < minP) {
+      return toast({ title: 'Max players must be greater than or equal to min players', variant: 'destructive' });
+    }
     setBusy(true);
     try {
       const next: SportsCategory[] = [
         ...categories,
-        { ...form, id: `${Date.now()}`, name: form.name.trim() },
+        { ...form, id: `${Date.now()}`, name: form.name.trim(), minPlayers: minP, maxPlayers: maxP },
       ];
       await sportsService.saveCategories(next);
       toast({ title: 'Sport category added' });
       setOpen(false);
-      setForm({ name: '', competitionType: 'Team', venueType: 'Outdoor', format: 'Knockout', minPlayers: 1, maxPlayers: 15, rules: '', active: true });
+      setForm({ name: '', competitionType: 'Team', venueType: 'Outdoor', format: 'Knockout', minPlayers: '', maxPlayers: '', rules: '', active: true });
       await onReload();
     } catch (e: any) {
       toast({ title: 'Save failed', description: e?.message, variant: 'destructive' });
@@ -180,11 +188,25 @@ export function SportsCategoriesPanel({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <Label>Min Players</Label>
-                <Input type="number" min="1" value={form.minPlayers} onChange={(e) => setForm({ ...form, minPlayers: Number(e.target.value) || 1 })} className="mt-1" />
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="Enter min"
+                  value={form.minPlayers}
+                  onChange={(e) => setForm({ ...form, minPlayers: e.target.value })}
+                  className="mt-1"
+                />
               </div>
               <div>
                 <Label>Max Players</Label>
-                <Input type="number" min="1" value={form.maxPlayers} onChange={(e) => setForm({ ...form, maxPlayers: Number(e.target.value) || 1 })} className="mt-1" />
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="Enter max"
+                  value={form.maxPlayers}
+                  onChange={(e) => setForm({ ...form, maxPlayers: e.target.value })}
+                  className="mt-1"
+                />
               </div>
             </div>
             <div className="col-span-2">

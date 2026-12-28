@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Search, Users, Calendar, DollarSign, Heart, Plus, Filter, Download, Mail, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Search, Users, Calendar, DollarSign, Heart, Plus, Filter, Download, Loader2, Pencil, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { AlumniMentorship } from '@/components/alumni/AlumniMentorship';
@@ -327,9 +327,6 @@ export default function AlumniManagement() {
                                 </Badge>
                               </TableCell>
                               <TableCell className="flex items-center gap-1">
-                                <Button variant="ghost" size="sm" onClick={() => window.open(`mailto:${alumnus.email}`)} title="Email">
-                                  <Mail className="w-4 h-4" />
-                                </Button>
                                 <Button variant="ghost" size="sm" onClick={() => setEditingAlumni(alumnus)} title="Edit">
                                   <Pencil className="w-4 h-4" />
                                 </Button>
