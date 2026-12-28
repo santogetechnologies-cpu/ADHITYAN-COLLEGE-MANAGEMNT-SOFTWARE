@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Award, Download, Medal, Plus, SwitchCamera, Trash2, Trophy } from 'lucide-react';
 import {
   computeStandings,
+  parseSportsList,
   sportsService,
   type SportsAchievement,
   type SportsCategory,
@@ -244,6 +245,7 @@ export function SportsFixturesPanel({
 
   const [form, setForm] = useState({
     event_id: '',
+    sport: '',
     round: 'Quarter Final',
     group_name: 'Group A',
     match_date: new Date().toISOString().slice(0, 10),
@@ -254,10 +256,15 @@ export function SportsFixturesPanel({
     academic_year: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
   });
 
+  const selectedEventSports = useMemo(() => {
+    const ev = events.find((e) => e.id === form.event_id);
+    return ev ? parseSportsList(ev.sport) : [];
+  }, [events, form.event_id]);
+
   const scheduleFixture = async () => {
     const ev = events.find((e) => e.id === form.event_id);
-    if (!ev || !form.team_a.trim() || !form.team_b.trim()) {
-      return toast({ title: 'Tournament and both teams/players are required', variant: 'destructive' });
+    if (!ev || !form.sport.trim() || !form.team_a.trim() || !form.team_b.trim()) {
+      return toast({ title: 'Tournament, sport and both teams/players are required', variant: 'destructive' });
     }
     if (form.team_a.trim().toLowerCase() === form.team_b.trim().toLowerCase()) {
       return toast({ title: 'Team A and Team B must be different', variant: 'destructive' });
@@ -275,7 +282,7 @@ export function SportsFixturesPanel({
           id: `${Date.now()}`,
           event_id: ev.id,
           event_name: ev.name,
-          sport: ev.sport,
+          sport: form.sport.trim(),
           academic_year: form.academic_year,
           round: form.round,
           group_name: form.group_name,
@@ -413,10 +420,38 @@ export function SportsFixturesPanel({
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="col-span-2">
               <Label>Tournament / Event *</Label>
-              <Select value={form.event_id} onValueChange={(v) => setForm({ ...form, event_id: v })}>
+              <Select
+                value={form.event_id}
+                onValueChange={(v) => {
+                  const ev = events.find((e) => e.id === v);
+                  const evSports = parseSportsList(ev?.sport || '');
+                  setForm({
+                    ...form,
+                    event_id: v,
+                    sport: evSports.length === 1 ? evSports[0] : '',
+                  });
+                }}
+              >
                 <SelectTrigger className="mt-1"><SelectValue placeholder="Select tournament" /></SelectTrigger>
                 <SelectContent>
                   {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.name} ({e.sport})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="col-span-2">
+              <Label>Sport *</Label>
+              <Select
+                value={form.sport}
+                onValueChange={(v) => setForm({ ...form, sport: v })}
+                disabled={!form.event_id || selectedEventSports.length === 0}
+              >
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder={form.event_id ? 'Select sport' : 'Select tournament first'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {selectedEventSports.map((sportName) => (
+                    <SelectItem key={sportName} value={sportName}>{sportName}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
