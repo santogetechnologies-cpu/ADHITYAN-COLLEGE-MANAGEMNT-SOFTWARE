@@ -78,7 +78,7 @@ export default function SportsManagement() {
   const blankEv = { id: '', name: '', sport: '', date: '', status: 'Upcoming', participants: '', teams: '' };
   const [evOpen, setEvOpen] = useState(false); const [ev, setEv] = useState(blankEv);
   const saveEv = () => {
-    if (!ev.name.trim() || !ev.sport.trim() || !ev.date) return toast({ title: 'Name, sport and date are required', variant: 'destructive' });
+    if (!ev.name.trim() || !ev.sport.trim() || !ev.date) return toast({ title: 'Event name, sport type and date are required', variant: 'destructive' });
     void run(() => sportsService.saveEvent({ id: ev.id || undefined, name: ev.name.trim(), sport: ev.sport.trim(), date: ev.date, status: ev.status, participants: nonNeg(ev.participants), teams: nonNeg(ev.teams) } as any), ev.id ? 'Event updated' : 'Event added', () => setEvOpen(false));
   };
 
@@ -179,8 +179,8 @@ export default function SportsManagement() {
 
       <Dialog open={evOpen} onOpenChange={setEvOpen}><DialogContent><DialogHeader><DialogTitle>{ev.id ? 'Edit event' : 'Add event'}</DialogTitle></DialogHeader>
         <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2 space-y-1"><Label>Name</Label><Input value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} /></div>
-          <div className="space-y-1"><Label>Sport</Label><Input value={ev.sport} onChange={(e) => setEv({ ...ev, sport: e.target.value })} /></div>
+          <div className="col-span-2 space-y-1"><Label>Event Name</Label><Input value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Sport Type</Label><Input value={ev.sport} onChange={(e) => setEv({ ...ev, sport: e.target.value })} /></div>
           <div className="space-y-1"><Label>Date</Label><Input type="date" value={ev.date} onChange={(e) => setEv({ ...ev, date: e.target.value })} /></div>
           <div className="space-y-1"><Label>Status</Label><Select value={ev.status} onValueChange={(v) => setEv({ ...ev, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1"><Label>Participants</Label><Input type="number" min="0" value={ev.participants} onChange={(e) => setEv({ ...ev, participants: e.target.value })} /></div>
