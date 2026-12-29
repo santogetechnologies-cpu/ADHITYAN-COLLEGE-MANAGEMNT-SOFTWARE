@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ROLE_CONFIGS, type RoleNavItem } from '@/config/roles';
 import { ADMIN_SIDEBAR_CATEGORIES } from '@/config/adminSidebarNavigation';
 import { cn } from '@/lib/utils';
+import { PortalSvgBackground, resolvePortalBgVariant } from '@/components/ui/PortalSvgBackground';
 import { iconForPath, type SidebarIconProps } from '@/components/navigation/icons';
 import {
   PortalSidebar,
@@ -162,8 +163,11 @@ export function Navigation({
     ? `${roleConfig.label} Workspace`
     : 'College Management ERP';
 
+  const bgVariant = resolvePortalBgVariant(`${user?.role || ''} ${roleConfig?.label || ''} ${location.pathname}`);
+
   return (
-    <div className={cn('min-h-screen w-full overflow-x-hidden bg-background', className)}>
+    <div className={cn('relative min-h-screen w-full overflow-x-hidden bg-[#fffaf2]', className)}>
+      <PortalSvgBackground variant={bgVariant} />
       <PortalSidebar
         sections={sections}
         homeTo={home}
@@ -177,7 +181,7 @@ export function Navigation({
 
       <div
         className={cn(
-          'flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out',
+          'relative z-10 flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out',
           collapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]',
         )}
       >

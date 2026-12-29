@@ -8,81 +8,81 @@ All colors MUST be HSL for consistency.
 
 @layer base {
   :root {
-    /* Unified Brand Palette: Emerald, Jade, Ivory, Antique Gold, Slate */
-    --background: 43 38% 96%;          /* Warm Ivory (#f9f6ef) */
-    --foreground: 215 28% 17%;         /* Deep Slate (#1e293b) */
+    /* Entire Software Theme: #5B1A03 · #EE7022 · #FFC15C · #FFF4D2 */
+    --background: 45 100% 96%;         /* Soft airy tint of #FFF4D2 */
+    --foreground: 16 94% 18%;          /* #5B1A03 */
 
-    /* Card system — crisp pure ivory-white */
-    --card: 45 40% 99%;
-    --card-foreground: 215 28% 17%;
+    /* Card system */
+    --card: 0 0% 100%;
+    --card-foreground: 16 94% 18%;
 
     /* Popover system */
-    --popover: 45 40% 99%;
-    --popover-foreground: 215 28% 17%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 16 94% 18%;
 
-    /* Primary — Rich Emerald (#065f46) */
-    --primary: 162 88% 20%;
-    --primary-foreground: 43 45% 97%;  /* Ivory text */
-    --primary-light: 166 78% 32%;      /* Jade (#129173) */
-    --primary-dark: 163 90% 13%;       /* Deep Forest Emerald */
+    /* Primary — #EE7022 */
+    --primary: 23 86% 53%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 23 90% 62%;
+    --primary-dark: 16 94% 24%;
 
-    /* Secondary — Soft Ivory-Slate Surface */
-    --secondary: 42 26% 92%;
-    --secondary-foreground: 215 25% 24%;
-    --secondary-light: 43 38% 97%;
-    --secondary-dark: 40 20% 85%;
+    /* Secondary — #FFF4D2 Warm Cream */
+    --secondary: 45 100% 91%;
+    --secondary-foreground: 16 94% 18%;
+    --secondary-light: 45 100% 96%;
+    --secondary-dark: 37 64% 82%;
 
-    /* Muted tones — Warm Slate */
-    --muted: 42 22% 93%;
-    --muted-foreground: 215 16% 38%;
+    /* Muted tones */
+    --muted: 45 68% 93%;
+    --muted-foreground: 16 42% 34%;
 
-    /* Accent — Antique Gold (#c89b3c) */
-    --accent: 41 56% 51%;
-    --accent-foreground: 215 32% 14%;
-    --accent-light: 42 62% 88%;
-    --accent-dark: 40 72% 38%;
+    /* Accent — #FFC15C */
+    --accent: 37 100% 68%;
+    --accent-foreground: 16 94% 18%;
+    --accent-light: 45 100% 91%;
+    --accent-dark: 23 86% 53%;
 
-    /* Semantic statuses harmonized to palette */
-    --success: 160 80% 30%;            /* Jade Emerald */
-    --success-foreground: 43 45% 97%;
-    --warning: 41 72% 46%;             /* Antique Gold */
-    --warning-foreground: 215 32% 14%;
-    --destructive: 0 68% 48%;
-    --destructive-foreground: 43 45% 97%;
+    /* Semantic statuses harmonized with #5B1A03, #EE7022, #FFC15C, #FFF4D2 */
+    --success: 37 92% 46%;
+    --success-foreground: 0 0% 100%;
+    --warning: 37 100% 68%;            /* #FFC15C */
+    --warning-foreground: 16 94% 18%;
+    --destructive: 16 94% 28%;         /* Deep #5B1A03-toned alert */
+    --destructive-foreground: 45 100% 91%;
 
-    /* Border and input — Warm Slate-Ivory */
-    --border: 40 16% 84%;
-    --input: 40 16% 82%;
-    --ring: 166 78% 32%;               /* Jade focus ring */
+    /* Border and input */
+    --border: 37 46% 84%;
+    --input: 37 42% 82%;
+    --ring: 23 86% 53%;                /* #EE7022 */
 
     /* Layout and radius */
     --radius: 0.75rem;
 
-    /* Gradients — Emerald · Jade · Antique Gold */
-    --gradient-primary: linear-gradient(135deg, #064e3b 0%, #0d9488 100%);
-    --gradient-secondary: linear-gradient(135deg, #f9f6ef 0%, #e7f3ee 100%);
-    --gradient-hero: linear-gradient(135deg, #042f2e 0%, #065f46 58%, #0d9488 100%);
-    --gradient-accent: linear-gradient(135deg, #c89b3c 0%, #b8860b 100%);
+    /* Gradients built strictly from #5B1A03, #EE7022, #FFC15C, #FFF4D2 */
+    --gradient-primary: linear-gradient(135deg, #5B1A03 0%, #EE7022 100%);
+    --gradient-secondary: linear-gradient(135deg, #FFF4D2 0%, #ffe6b3 100%);
+    --gradient-hero: linear-gradient(135deg, #5B1A03 0%, #9b3510 52%, #EE7022 100%);
+    --gradient-accent: linear-gradient(135deg, #FFC15C 0%, #EE7022 100%);
 
     /* Layered elevation shadows */
-    --shadow-sm: 0 1px 3px rgba(30, 41, 59, 0.06), 0 1px 2px rgba(6, 95, 70, 0.04);
-    --shadow-md: 0 6px 18px -4px rgba(6, 95, 70, 0.1), 0 2px 6px -2px rgba(30, 41, 59, 0.05);
-    --shadow-lg: 0 14px 32px -8px rgba(6, 78, 59, 0.16), 0 4px 10px -4px rgba(30, 41, 59, 0.06);
-    --shadow-xl: 0 24px 48px -12px rgba(4, 47, 46, 0.24);
+    --shadow-sm: 0 1px 3px rgba(91, 26, 3, 0.08), 0 1px 2px rgba(238, 112, 34, 0.05);
+    --shadow-md: 0 6px 18px -4px rgba(91, 26, 3, 0.14), 0 2px 6px -2px rgba(238, 112, 34, 0.08);
+    --shadow-lg: 0 14px 32px -8px rgba(91, 26, 3, 0.2), 0 4px 10px -4px rgba(238, 112, 34, 0.1);
+    --shadow-xl: 0 24px 48px -12px rgba(91, 26, 3, 0.26);
 
     /* Animations */
     --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     --transition-bounce: all 0.45s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    /* Sidebar system — Deep Emerald-Slate with Antique Gold Highlights */
-    --sidebar-background: 164 62% 11%;
-    --sidebar-foreground: 43 38% 95%;
-    --sidebar-primary: 41 58% 58%;
-    --sidebar-primary-foreground: 164 62% 10%;
-    --sidebar-accent: 164 52% 16%;
-    --sidebar-accent-foreground: 43 45% 97%;
-    --sidebar-border: 41 36% 32%;
-    --sidebar-ring: 41 58% 58%;
+    /* Sidebar system — Deep #5B1A03 with #EE7022 / #FFC15C / #FFF4D2 accents */
+    --sidebar-background: 16 94% 18%;
+    --sidebar-foreground: 45 100% 91%;
+    --sidebar-primary: 23 86% 53%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 16 82% 24%;
+    --sidebar-accent-foreground: 45 100% 91%;
+    --sidebar-border: 16 70% 26%;
+    --sidebar-ring: 37 100% 68%;
   }
 
   .dark {
@@ -164,6 +164,21 @@ All colors MUST be HSL for consistency.
     line-height: 1.5;
   }
 
+  /* Standardize right-side horizontal padding & full width across ALL Admin subpages to match Overview */
+  .admin-layout-root main .container.mx-auto,
+  .admin-layout-root main > .max-w-7xl.mx-auto,
+  .admin-layout-root main > * > .max-w-7xl.mx-auto,
+  .admin-layout-root main > .max-w-6xl.mx-auto,
+  .admin-layout-root main > * > .max-w-6xl.mx-auto {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
   .admin-layout-root h1 {
     font-size: 1.625rem;
     /* ~26px */
@@ -218,26 +233,26 @@ All colors MUST be HSL for consistency.
 
   .admin-layout-root .bg-card:nth-child(4n + 1):hover {
     transform: translateY(-4px);
-    border-color: rgba(13, 148, 136, 0.48);
-    box-shadow: 0 16px 32px -12px rgba(13, 148, 136, 0.24), 0 0 0 1px rgba(13, 148, 136, 0.14);
+    border-color: rgba(91, 26, 3, 0.45);
+    box-shadow: 0 16px 32px -12px rgba(91, 26, 3, 0.24), 0 0 0 1px rgba(91, 26, 3, 0.14);
   }
 
   .admin-layout-root .bg-card:nth-child(4n + 2):hover {
     transform: translateY(-3px) scale(1.006);
-    border-color: rgba(37, 99, 235, 0.45);
-    box-shadow: 0 14px 30px -10px rgba(37, 99, 235, 0.22), 0 0 0 1px rgba(56, 189, 248, 0.18);
+    border-color: rgba(238, 112, 34, 0.65);
+    box-shadow: 0 14px 30px -10px rgba(238, 112, 34, 0.28), 0 0 0 1px rgba(238, 112, 34, 0.18);
   }
 
   .admin-layout-root .bg-card:nth-child(4n + 3):hover {
     transform: translateY(-4px);
-    border-color: rgba(217, 119, 6, 0.46);
-    box-shadow: 0 16px 30px -12px rgba(217, 119, 6, 0.22), inset 0 2px 0 rgba(251, 191, 36, 0.55);
+    border-color: rgba(255, 193, 92, 0.85);
+    box-shadow: 0 16px 30px -12px rgba(255, 193, 92, 0.36), inset 0 2px 0 #FFC15C;
   }
 
   .admin-layout-root .bg-card:nth-child(4n):hover {
     transform: translateY(-3px);
-    border-color: rgba(79, 70, 229, 0.45);
-    box-shadow: 0 16px 34px -12px rgba(15, 41, 74, 0.24), 0 0 0 1px rgba(99, 102, 241, 0.16);
+    border-color: rgba(238, 112, 34, 0.55);
+    box-shadow: 0 16px 34px -12px rgba(91, 26, 3, 0.22), inset 0 2px 0 #EE7022;
   }
 
   @media (prefers-reduced-motion: reduce) {

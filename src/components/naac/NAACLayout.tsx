@@ -9,6 +9,7 @@ import { AdminSidebarProvider, useAdminSidebar } from '@/context/AdminSidebarCon
 import { AdminExecutiveNavbar } from '@/components/admin/AdminExecutiveNavbar';
 import { AdminSidebar } from '@/components/admin/navigation/AdminSidebar';
 import { cn } from '@/lib/utils';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { NAACNavigation } from './NAACNavigation';
 import { NAACHeader } from './NAACHeader';
 
@@ -79,12 +80,8 @@ export function NAACLayout() {
       <ProtectedRoute allowedRoles={['admin', 'principal', 'naac_coordinator', 'hod', 'teacher']}>
         <AdminSidebarProvider>
           <NAACProvider>
-            <div className="admin-layout-root relative min-h-screen w-full overflow-x-hidden bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
-              <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-                <div className="absolute -left-24 -top-32 h-[34rem] w-[34rem] rounded-full bg-emerald-200/35 blur-3xl" />
-                <div className="absolute -right-28 top-1/4 h-[36rem] w-[36rem] rounded-full bg-sky-200/40 blur-3xl" />
-                <div className="absolute -bottom-36 left-1/3 h-[32rem] w-[32rem] rounded-full bg-purple-200/35 blur-3xl" />
-              </div>
+            <div className="admin-layout-root relative min-h-screen w-full overflow-x-hidden bg-[#fffaf2] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#5B1A03]">
+              <PortalSvgBackground variant="naac" />
               <NAACAdminWorkspace />
             </div>
           </NAACProvider>
@@ -96,7 +93,8 @@ export function NAACLayout() {
   return (
     <ProtectedRoute allowedRoles={['admin', 'principal', 'naac_coordinator', 'hod', 'teacher']}>
       <NAACProvider>
-        <div className="min-h-screen bg-background">
+        <div className="relative min-h-screen bg-[#fffaf2]">
+          <PortalSvgBackground variant="naac" />
           <SidebarProvider
             style={
               {
@@ -105,7 +103,7 @@ export function NAACLayout() {
               } as React.CSSProperties
             }
           >
-            <div className="flex min-h-screen w-full">
+            <div className="relative z-10 flex min-h-screen w-full">
               <NAACNavigation />
               <main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
                 <NAACHeader />

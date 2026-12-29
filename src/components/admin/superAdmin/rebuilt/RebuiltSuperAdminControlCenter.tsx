@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { askConfirm } from '@/lib/dialogs';
 import { MasterSystemConfigState, RoleCustomConfig, WidgetPlacement, NavItemConfig as RoleNavItem, RolePageConfig, ModuleDefinition, FeatureDefinition } from '@/types/superAdmin.types';
 import { SuperAdminCommandHeader } from './header/SuperAdminCommandHeader';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { RoleControlCenterView } from './views/RoleControlCenterView';
 import { ModuleManagementView } from './views/ModuleManagementView';
 import { WorkflowEngineView } from './views/WorkflowEngineView';
@@ -262,13 +263,13 @@ export function RebuiltSuperAdminControlCenter() {
 
   if (isLoading || !masterConfig) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb] px-4">
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-white border border-slate-200/90 px-8 py-7 shadow-sm">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0f294a] to-[#2563a8] flex items-center justify-center shadow-xs">
-            <Loader2 className="w-5 h-5 animate-spin text-white" />
+      <div className="min-h-screen flex items-center justify-center bg-[#fffaf0] px-4">
+        <div className="flex flex-col items-center gap-3 rounded-2xl bg-white border border-[#FFC15C]/40 px-8 py-7 shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#5B1A03] to-[#EE7022] flex items-center justify-center shadow-xs">
+            <Loader2 className="w-5 h-5 animate-spin text-[#FFF4D2]" />
           </div>
-          <p className="text-sm font-semibold text-slate-800">Loading Command Center</p>
-          <p className="text-xs text-slate-500">Synchronizing roles, modules &amp; governance policies...</p>
+          <p className="text-sm font-semibold text-[#5B1A03]">Loading Command Center</p>
+          <p className="text-xs text-[#5B1A03]/70">Synchronizing roles, modules &amp; governance policies...</p>
         </div>
       </div>
     );
@@ -291,8 +292,9 @@ export function RebuiltSuperAdminControlCenter() {
   const activeDomainMeta = navDomainItems.find((i) => i.id === activeTab) || navDomainItems[0];
 
   return (
-    <div className="min-h-screen bg-[#f9f6ef] flex flex-col overflow-x-clip">
-      {/* 1. Deep-Navy Executive Command Header (no Back to Dashboard button) */}
+    <div className="relative min-h-screen bg-[#fffaf2] flex flex-col overflow-x-clip">
+      <PortalSvgBackground variant="super_admin" />
+      {/* 1. Espresso-Orange Executive Command Header (no Back to Dashboard button) */}
       <SuperAdminCommandHeader
         activeCollege={activeCollege}
         activeVersion={masterConfig.activeReleaseVersion || 'v1.0.0'}
@@ -305,14 +307,14 @@ export function RebuiltSuperAdminControlCenter() {
       />
 
       {/* 2. Unique Full-Width Command Hub: Live Summary Ribbon + 7-Domain Horizontal Switcher */}
-      <div className="w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-4">
+      <div className="relative z-10 w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-4">
         {/* Live At-a-Glance Summary Strip (pure Supabase data) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: 'Configured Roles', value: Object.keys(masterConfig.roles).length, sub: 'RBAC access profiles', accent: 'border-l-[#0f294a]' },
-            { label: 'System Modules', value: masterConfig.modules?.length || 0, sub: `${masterConfig.features?.length || 0} feature toggles`, accent: 'border-l-sky-500' },
-            { label: 'Total Accounts', value: totalAccounts, sub: `${activeAccounts} active`, accent: 'border-l-emerald-500' },
-            { label: 'Inactive Accounts', value: inactiveAccounts, sub: 'Disabled / suspended', accent: 'border-l-amber-500' },
+            { label: 'Configured Roles', value: Object.keys(masterConfig.roles).length, sub: 'RBAC access profiles', accent: 'border-l-[#5B1A03]' },
+            { label: 'System Modules', value: masterConfig.modules?.length || 0, sub: `${masterConfig.features?.length || 0} feature toggles`, accent: 'border-l-[#EE7022]' },
+            { label: 'Total Accounts', value: totalAccounts, sub: `${activeAccounts} active`, accent: 'border-l-[#FFC15C]' },
+            { label: 'Inactive Accounts', value: inactiveAccounts, sub: 'Disabled / suspended', accent: 'border-l-[#5B1A03]/60' },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -347,16 +349,14 @@ export function RebuiltSuperAdminControlCenter() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`h-11 px-3.5 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold whitespace-nowrap transition-all duration-200 ${
-                    isActive
-                      ? 'bg-gradient-to-r from-[#064e3b] to-[#0d9488] text-[#faf6ec] shadow-sm'
-                      : 'text-slate-600 hover:bg-[#f3efe4] hover:text-slate-900'
-                  }`}
+                  className={`h-11 px-3.5 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold whitespace-nowrap transition-all duration-200 ${isActive
+                    ? 'bg-gradient-to-r from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] shadow-sm'
+                    : 'text-[#5B1A03]/75 hover:bg-[#FFF4D2] hover:text-[#5B1A03]'
+                    }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-[#f3dfa7]' : 'text-slate-500'
-                    }`}
+                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FFC15C]' : 'text-[#5B1A03]/60'
+                      }`}
                   />
                   <span>{item.label}</span>
                   {item.count !== undefined && (
@@ -378,7 +378,7 @@ export function RebuiltSuperAdminControlCenter() {
         {/* Active Domain Context Bar + Full-Width Workspace */}
         <main className="w-full min-w-0 pb-8 space-y-3">
           <div className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
-            <span className="w-2 h-2 rounded-full bg-sky-500" />
+            <span className="w-2 h-2 rounded-full bg-[#EE7022]" />
             <span>Active Domain:</span>
             <span className="text-slate-900 font-bold">{activeDomainMeta.fullLabel}</span>
           </div>

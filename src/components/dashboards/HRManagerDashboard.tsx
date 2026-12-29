@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -424,9 +425,10 @@ export default function HRManagerDashboard() {
   }, [staffRecords, deptFilter, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-[#F4F8FE] text-slate-800 p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="relative min-h-screen bg-[#fffaf2] text-[#5B1A03] p-4 sm:p-6 lg:p-8 space-y-6">
+      <PortalSvgBackground variant="hr" />
       {/* Top Directorate Header */}
-      <div className="bg-white p-5 border border-slate-200/80 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="relative z-10 bg-white/95 backdrop-blur-sm p-5 border border-[#FFC15C]/40 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-[#071E47] text-white flex items-center justify-center font-bold text-sm">
             HR

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PortalSidebar, usePortalSidebarState, type PortalNavSection } from '@/components/navigation/PortalSidebar';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { iconForPath } from '@/components/navigation/icons';
 import { Menu, PanelLeftClose, PanelLeftOpen, Megaphone } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -339,7 +340,8 @@ export function ParentDashboard() {
   ];
 
   const renderShell = (content: ReactNode) => (
-    <div className="min-h-screen bg-slate-50 font-['Plus_Jakarta_Sans','Inter',sans-serif] text-slate-900">
+    <div className="relative min-h-screen bg-[#fffaf2] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#5B1A03]">
+      <PortalSvgBackground variant="parent" />
       <PortalSidebar
         sections={parentSidebarSections}
         homeTo="/dashboard/parent"
@@ -356,7 +358,7 @@ export function ParentDashboard() {
       />
 
       <div
-        className={`flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out ${
+        className={`relative z-10 flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out ${
           sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]'
         }`}
       >

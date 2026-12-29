@@ -12,6 +12,7 @@ import {
   PrincipalView
 } from './principal/PrincipalSidebar';
 import { usePortalSidebarState } from '@/components/navigation/PortalSidebar';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 
 // 13 Principal Modules
 import { OverviewModule } from './principal/modules/OverviewModule';
@@ -763,7 +764,8 @@ export default function PrincipalDashboard() {
   }, []);
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-slate-50/60">
+    <div className={`relative min-h-screen w-full overflow-x-clip ${insideAdminShell ? 'bg-transparent' : 'bg-[#fffaf2]'}`}>
+      {!insideAdminShell && <PortalSvgBackground variant="principal" />}
       {/* -------------------------------------------------------------------- */}
       {/* 1. DEDICATED PRINCIPAL SIDEBAR (EXACTLY 13 MODULES)                  */}
       {/* -------------------------------------------------------------------- */}
@@ -791,12 +793,16 @@ export default function PrincipalDashboard() {
       {/* 2. MAIN EXECUTIVE CONTENT WORKSPACE                                  */}
       {/* -------------------------------------------------------------------- */}
       <div
-        className={`flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out ${
+        className={`relative z-10 flex min-h-screen min-w-0 flex-col transition-[padding-left] duration-300 ease-out ${
           !insideAdminShell ? (sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]') : ''
         }`}
       >
         {/* Top Executive Header Bar */}
-        <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-5 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <header
+          className={`sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 py-3 flex flex-wrap items-center justify-between gap-3 ${
+            insideAdminShell ? 'px-0' : 'px-3 sm:px-5 lg:px-6'
+          }`}
+        >
           <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
@@ -866,7 +872,11 @@ export default function PrincipalDashboard() {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full min-w-0">
+        <main
+          className={`flex-1 w-full min-w-0 ${
+            insideAdminShell ? 'py-4 px-0' : 'p-3 sm:p-5 lg:p-6'
+          }`}
+        >
           {loading ? (
             <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-3">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />

@@ -6,6 +6,7 @@ import { useToast } from '@/hooks/use-toast';
 import { invalidateRequestCache } from '@/lib/requestCache';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import {
   LayoutDashboard, Users, Briefcase, CalendarClock, GraduationCap, CalendarCheck,
   ShieldAlert, ClipboardCheck, FileBarChart2, Bell, Settings, MessageSquare,
@@ -210,14 +211,14 @@ export default function HODDashboard() {
 
   const sidebarContent = (
     <div
-      className="relative flex flex-col h-full overflow-hidden text-[#faf6ec]"
-      style={{ background: 'linear-gradient(180deg, #083b36 0%, #0c524b 55%, #111f24 100%)' }}
+      className="relative flex flex-col h-full overflow-hidden text-white"
+      style={{ background: 'linear-gradient(180deg, #5B1A03 0%, #7c2709 55%, #b84b14 100%)' }}
     >
-      {/* Subtle Department Dot Pattern & Antique Gold Watermark SVG */}
-      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.08]">
+      {/* Subtle Department Dot Pattern & #FFC15C Watermark SVG */}
+      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.1]">
         <defs>
           <pattern id="hod-dot-pat" width="22" height="22" patternUnits="userSpaceOnUse">
-            <circle cx="3" cy="3" r="1.2" fill="#c89b3c" />
+            <circle cx="3" cy="3" r="1.2" fill="#FFC15C" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#hod-dot-pat)" />
@@ -226,24 +227,24 @@ export default function HODDashboard() {
         aria-hidden="true"
         viewBox="0 0 120 120"
         fill="none"
-        stroke="#c89b3c"
+        stroke="#FFF4D2"
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="pointer-events-none absolute -right-6 bottom-16 h-40 w-40 opacity-[0.08]"
+        className="pointer-events-none absolute -right-6 bottom-16 h-40 w-40 opacity-[0.12]"
       >
         <rect x="26" y="20" width="68" height="82" rx="4" />
         <path d="M44 40H52M68 40H76M44 58H52M68 58H76M44 76H52M68 76H76" />
       </svg>
 
-      <div className="relative z-10 p-4 border-b border-[#c89b3c]/25">
+      <div className="relative z-10 p-4 border-b border-white/15">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#c89b3c]/20 border border-[#c89b3c]/40 flex items-center justify-center shrink-0">
-            <Building2 className="w-5 h-5 text-[#f3dfa7]" />
+          <div className="w-9 h-9 rounded-xl bg-[#EE7022]/30 border border-[#FFC15C]/50 flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5 text-[#FFC15C]" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-bold text-[#faf6ec] truncate">HOD Portal</p>
-            <p className="text-[11px] text-[#f3dfa7] font-medium truncate">{department}</p>
+            <p className="text-sm font-bold text-white truncate">HOD Portal</p>
+            <p className="text-[11px] text-[#FFC15C] font-medium truncate">{department}</p>
           </div>
         </div>
       </div>
@@ -273,22 +274,22 @@ export default function HODDashboard() {
               }}
               className={`group relative w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all duration-200 ${
                 active
-                  ? 'bg-white/[0.12] text-[#faf6ec] shadow-xs'
-                  : 'text-[#d9e5e1] hover:bg-white/[0.07] hover:text-[#faf6ec]'
+                  ? 'bg-white/[0.16] text-white shadow-xs'
+                  : 'text-white/80 hover:bg-white/[0.09] hover:text-white'
               }`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#c89b3c] shadow-[0_0_10px_rgba(200,155,60,0.85)]"
+                  className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#FFC15C] shadow-[0_0_10px_rgba(255,193,92,0.9)]"
                 />
               )}
               <span className="flex items-center gap-2.5 truncate">
-                <Icon className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${active ? 'text-[#f3dfa7]' : 'text-[#9cbab3]'}`} />
+                <Icon className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${active ? 'text-[#FFC15C]' : 'text-[#FFF4D2]/75'}`} />
                 <span className="truncate">{item.label}</span>
               </span>
               {badgeCount > 0 && (
-                <Badge className="bg-[#c89b3c]/30 text-[#faf6ec] border border-[#c89b3c]/45 text-[10px] px-1.5 py-0 h-4">
+                <Badge className="bg-[#FFC15C] text-[#5B1A03] border-0 text-[10px] font-bold px-1.5 py-0 h-4">
                   {badgeCount}
                 </Badge>
               )}
@@ -297,11 +298,11 @@ export default function HODDashboard() {
         })}
       </nav>
 
-      <div className="relative z-10 p-3 border-t border-[#c89b3c]/20 bg-black/15">
+      <div className="relative z-10 p-3 border-t border-white/15 bg-black/10">
         <Button
           variant="ghost"
           size="sm"
-          className="w-full justify-start text-[#f3dfa7] hover:text-[#faf6ec] hover:bg-white/10 text-xs"
+          className="w-full justify-start text-[#FFC15C] hover:text-[#5B1A03] hover:bg-[#FFF4D2] text-xs"
           onClick={handleLogout}
         >
           <LogOut className="w-4 h-4 mr-2" /> Sign Out
@@ -311,9 +312,10 @@ export default function HODDashboard() {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="relative min-h-screen flex bg-[#fffaf2]">
+      <PortalSvgBackground variant="hod" />
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 sticky top-0 h-screen">
+      <aside className="relative z-20 hidden lg:block w-64 shrink-0 border-r border-[#5B1A03]/15 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
 
@@ -326,7 +328,7 @@ export default function HODDashboard() {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Button

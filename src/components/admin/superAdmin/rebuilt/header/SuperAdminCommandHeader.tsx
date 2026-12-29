@@ -32,7 +32,7 @@ export function SuperAdminCommandHeader({
   onOpenRollbackDialog
 }: SuperAdminCommandHeaderProps) {
   return (
-    <header className="sticky top-0 z-40 bg-gradient-to-r from-[#052e23] via-[#064e3b] to-[#111c24] text-[#faf6ec] border-b border-[#c89b3c]/30 shadow-md">
+    <header className="sticky top-0 z-40 bg-gradient-to-r from-[#5B1A03] via-[#993510] to-[#EE7022] text-white border-b border-[#FFC15C]/35 shadow-md">
       <div className="w-full px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Left: Branding */}
         <div className="flex items-center gap-3.5 min-w-0">
@@ -90,7 +90,7 @@ export function SuperAdminCommandHeader({
             size="sm"
             onClick={onPublishLive}
             disabled={isSaving}
-            className="h-9 px-4 rounded-xl text-xs font-bold bg-[#c89b3c] hover:bg-[#b8860b] text-[#052e23] shadow-sm transition-all"
+            className="h-9 px-4 rounded-xl text-xs font-bold bg-[#FFC15C] hover:bg-[#FFF4D2] text-[#5B1A03] shadow-sm transition-all"
           >
             <Send className="w-3.5 h-3.5 mr-1.5" />
             <span>{isSaving ? 'Publishing...' : 'Publish Changes'}</span>

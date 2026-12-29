@@ -13,6 +13,7 @@ import { matchesBroadcastAudience } from '@/lib/broadcastAudience';
 
 // Layout Chrome
 import { CampusProDesktopSidebar } from '@/components/student/CampusProDesktopSidebar';
+import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { CampusProDesktopHeader } from '@/components/student/CampusProDesktopHeader';
 import { CampusProMobileHeader } from '@/components/student/CampusProMobileHeader';
 import { CampusProMobileNav } from '@/components/student/CampusProMobileNav';
@@ -390,17 +391,13 @@ export function StudentDashboard() {
   }
 
   return (
-    <div 
-      className="min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-hidden flex flex-col lg:flex-row antialiased text-slate-800 relative bg-[#F4F8FE] bg-cover bg-top lg:bg-left-top bg-no-repeat bg-fixed"
-      style={{
-        backgroundImage: `url('/lovable-uploads/Academic%20Blue%20Campus%20Portal%20Background.png')`,
-      }}
-    >
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-hidden flex flex-col lg:flex-row antialiased text-[#5B1A03] relative bg-[#fffaf2]">
+      <PortalSvgBackground variant="student" />
       {/* =========================================================================
           DESKTOP SIDEBAR (Visible on lg: 1024px and up)
       ========================================================================= */}
       <div
-        className={`hidden shrink-0 transition-[width] duration-300 ease-out lg:block ${
+        className={`relative z-20 hidden shrink-0 transition-[width] duration-300 ease-out lg:block ${
           sidebarCollapsed ? 'lg:w-[84px]' : 'lg:w-[264px]'
         }`}
       >
@@ -419,7 +416,7 @@ export function StudentDashboard() {
       {/* =========================================================================
           MAIN APPLICATION VIEW AREA
       ========================================================================= */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen lg:min-h-0 lg:h-screen lg:overflow-y-auto overflow-x-hidden">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0 min-h-screen lg:min-h-0 lg:h-screen lg:overflow-y-auto overflow-x-hidden">
         {/* Desktop Top Header (Visible on lg: 1024px and up) */}
         <div className="hidden lg:block">
           <CampusProDesktopHeader

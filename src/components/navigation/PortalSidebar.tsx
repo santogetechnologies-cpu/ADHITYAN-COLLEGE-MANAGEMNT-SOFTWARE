@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronRight,
@@ -89,217 +89,217 @@ interface PortalTheme {
 }
 
 function getPortalTheme(role?: string, subtitle = ''): PortalTheme {
-  // Every portal shares the strict Emerald · Jade · Ivory · Antique Gold · Slate palette
-  // while keeping its own unique SVG pattern, watermark, and gradient balance.
+  // Strictly uses the unified palette: #5B1A03 · #EE7022 · #FFC15C · #FFF4D2
+  // while preserving each portal's unique SVG pattern & watermark.
   const key = `${role || ''} ${subtitle}`.toLowerCase();
 
   if (key.includes('principal')) {
     return {
       id: 'principal',
-      gradient: 'linear-gradient(180deg, #06382b 0%, #0a4a3a 55%, #0f172a 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.85)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#06382b]',
-      sectionText: 'text-[#e5cc8d]/70',
-      badgeActive: 'bg-[#c89b3c]/30 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 58%, #8f2d0b 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#431202]',
+      sectionText: 'text-[#FFC15C]/80',
+      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
       pattern: 'rings',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'award',
     };
   }
   if (key.includes('hod') || key.includes('department')) {
     return {
       id: 'hod',
-      gradient: 'linear-gradient(180deg, #083b36 0%, #0c524b 55%, #111f24 100%)',
-      accentBar: 'bg-[#10b981] shadow-[0_0_12px_rgba(16,185,129,0.8)]',
-      accentText: 'text-[#a7f3d0]',
-      accentBg: 'bg-[#0d9488]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#083b36]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #5B1A03 0%, #7c2709 55%, #b84b14 100%)',
+      accentBar: 'bg-[#EE7022] shadow-[0_0_12px_rgba(238,112,34,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
+      accentRing: 'ring-[#5B1A03]',
+      sectionText: 'text-[#FFF4D2]/80',
+      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
       pattern: 'dots',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'building',
     };
   }
   if (key.includes('parent')) {
     return {
       id: 'parent',
-      gradient: 'linear-gradient(180deg, #132a28 0%, #0b463d 58%, #0f1f1d 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.8)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#10b981]/20 text-[#faf6ec]',
-      accentRing: 'ring-[#132a28]',
-      sectionText: 'text-[#d9c38c]/70',
-      badgeActive: 'bg-[#10b981]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #5B1A03 0%, #8c310f 58%, #c9581a 100%)',
+      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.85)]',
+      accentText: 'text-[#FFF4D2]',
+      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#5B1A03]',
+      sectionText: 'text-[#FFC15C]/80',
+      badgeActive: 'bg-[#FFF4D2] text-[#5B1A03]',
       pattern: 'waves',
-      patternColor: '#10b981',
+      patternColor: '#FFC15C',
       glyph: 'users',
     };
   }
   if (key.includes('student')) {
     return {
       id: 'student',
-      gradient: 'linear-gradient(180deg, #05332a 0%, #084d40 55%, #162229 100%)',
-      accentBar: 'bg-[#14b8a6] shadow-[0_0_12px_rgba(20,184,166,0.8)]',
-      accentText: 'text-[#99f6e4]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#05332a]',
-      sectionText: 'text-[#f3dfa7]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #631e05 0%, #a13a10 55%, #EE7022 100%)',
+      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#FFF4D2]/20 text-[#FFF4D2]',
+      accentRing: 'ring-[#631e05]',
+      sectionText: 'text-[#FFF4D2]/75',
+      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
       pattern: 'dots',
-      patternColor: '#14b8a6',
+      patternColor: '#FFF4D2',
       glyph: 'book',
     };
   }
   if (key.includes('librar')) {
     return {
       id: 'library',
-      gradient: 'linear-gradient(180deg, #1b2428 0%, #0b3d33 58%, #10191d 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.85)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#1b2428]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #4b1502 0%, #5B1A03 55%, #a13e12 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
+      accentRing: 'ring-[#4b1502]',
+      sectionText: 'text-[#FFC15C]/80',
+      badgeActive: 'bg-[#EE7022] text-white',
       pattern: 'chevrons',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'stack',
     };
   }
   if (key.includes('finance') || key.includes('accountant')) {
     return {
       id: 'finance',
-      gradient: 'linear-gradient(180deg, #121c21 0%, #08382c 58%, #0b1418 100%)',
-      accentBar: 'bg-[#d4a843] shadow-[0_0_12px_rgba(212,168,67,0.85)]',
-      accentText: 'text-[#f6e3b1]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#121c21]',
-      sectionText: 'text-[#e5cc8d]/70',
-      badgeActive: 'bg-[#c89b3c]/30 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #3e1102 0%, #5B1A03 58%, #8c2e0a 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#3e1102]',
+      sectionText: 'text-[#FFC15C]/85',
+      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
       pattern: 'grid',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'chart',
     };
   }
   if (key.includes('hr')) {
     return {
       id: 'hr',
-      gradient: 'linear-gradient(180deg, #172326 0%, #0c443a 58%, #0f172a 100%)',
-      accentBar: 'bg-[#10b981] shadow-[0_0_12px_rgba(16,185,129,0.8)]',
-      accentText: 'text-[#a7f3d0]',
-      accentBg: 'bg-[#10b981]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#172326]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #5B1A03 0%, #862c0b 58%, #c9561a 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.85)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#EE7022]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#5B1A03]',
+      sectionText: 'text-[#FFF4D2]/75',
+      badgeActive: 'bg-[#EE7022] text-white',
       pattern: 'rings',
-      patternColor: '#10b981',
+      patternColor: '#FFF4D2',
       glyph: 'users',
     };
   }
   if (key.includes('teacher') || key.includes('faculty')) {
     return {
       id: 'teacher',
-      gradient: 'linear-gradient(180deg, #063d30 0%, #0a5443 55%, #0f1f1c 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.8)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#063d30]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #5B1A03 0%, #9b3510 55%, #d65f1c 100%)',
+      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#5B1A03]',
+      sectionText: 'text-[#FFF4D2]/80',
+      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
       pattern: 'diagonal',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'book',
     };
   }
   if (key.includes('store') || key.includes('inventory')) {
     return {
       id: 'store',
-      gradient: 'linear-gradient(180deg, #0d2a2a 0%, #0f4441 55%, #111827 100%)',
-      accentBar: 'bg-[#14b8a6] shadow-[0_0_12px_rgba(20,184,166,0.8)]',
-      accentText: 'text-[#99f6e4]',
-      accentBg: 'bg-[#14b8a6]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#0d2a2a]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #4b1502 0%, #6f2307 58%, #b34813 100%)',
+      accentBar: 'bg-[#EE7022] shadow-[0_0_12px_rgba(238,112,34,0.85)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#EE7022]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#4b1502]',
+      sectionText: 'text-[#FFC15C]/80',
+      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
       pattern: 'hex',
-      patternColor: '#14b8a6',
+      patternColor: '#FFC15C',
       glyph: 'box',
     };
   }
   if (key.includes('transport') || key.includes('driver')) {
     return {
       id: 'transport',
-      gradient: 'linear-gradient(180deg, #162328 0%, #0d4039 58%, #0f172a 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.8)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#0d9488]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#162328]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 55%, #c75518 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
+      accentRing: 'ring-[#431202]',
+      sectionText: 'text-[#FFC15C]/80',
+      badgeActive: 'bg-[#EE7022] text-white',
       pattern: 'waves',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'route',
     };
   }
   if (key.includes('hostel') || key.includes('warden')) {
     return {
       id: 'hostel',
-      gradient: 'linear-gradient(180deg, #142126 0%, #0a3c34 58%, #1e293b 100%)',
-      accentBar: 'bg-[#10b981] shadow-[0_0_12px_rgba(16,185,129,0.8)]',
-      accentText: 'text-[#a7f3d0]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#142126]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #5B1A03 0%, #7d2809 58%, #b94c14 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.85)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#EE7022]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#5B1A03]',
+      sectionText: 'text-[#FFF4D2]/75',
+      badgeActive: 'bg-[#EE7022] text-white',
       pattern: 'grid',
-      patternColor: '#10b981',
+      patternColor: '#FFC15C',
       glyph: 'building',
     };
   }
   if (key.includes('placement')) {
     return {
       id: 'placement',
-      gradient: 'linear-gradient(180deg, #0b2e28 0%, #0d4d42 55%, #1e293b 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.8)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#10b981]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#0b2e28]',
-      sectionText: 'text-[#e5cc8d]/65',
-      badgeActive: 'bg-[#c89b3c]/25 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #5B1A03 0%, #993510 58%, #d9611d 100%)',
+      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.85)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#5B1A03]',
+      sectionText: 'text-[#FFC15C]/80',
+      badgeActive: 'bg-[#FFF4D2] text-[#5B1A03]',
       pattern: 'dots',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'briefcase',
     };
   }
   if (key.includes('naac')) {
     return {
       id: 'naac',
-      gradient: 'linear-gradient(180deg, #073326 0%, #104538 55%, #1e293b 100%)',
-      accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.85)]',
-      accentText: 'text-[#f3dfa7]',
-      accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-      accentRing: 'ring-[#073326]',
-      sectionText: 'text-[#e5cc8d]/70',
-      badgeActive: 'bg-[#c89b3c]/30 text-[#faf6ec]',
+      gradient: 'linear-gradient(180deg, #3f1102 0%, #5B1A03 52%, #b84a14 100%)',
+      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
+      accentText: 'text-[#FFC15C]',
+      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
+      accentRing: 'ring-[#3f1102]',
+      sectionText: 'text-[#FFC15C]/85',
+      badgeActive: 'bg-[#EE7022] text-white',
       pattern: 'rings',
-      patternColor: '#c89b3c',
+      patternColor: '#FFC15C',
       glyph: 'award',
     };
   }
-  // Admin / Default — Deep Emerald · Jade · Antique Gold · Slate
+  // Admin / Default — #5B1A03 · #EE7022 · #FFC15C · #FFF4D2
   return {
     id: 'command',
-    gradient: 'linear-gradient(180deg, #052e23 0%, #064e3b 50%, #111c24 100%)',
-    accentBar: 'bg-[#c89b3c] shadow-[0_0_12px_rgba(200,155,60,0.88)]',
-    accentText: 'text-[#f3dfa7]',
-    accentBg: 'bg-[#c89b3c]/25 text-[#faf6ec]',
-    accentRing: 'ring-[#052e23]',
-    sectionText: 'text-[#e5cc8d]/70',
-    badgeActive: 'bg-[#c89b3c]/28 text-[#faf6ec]',
+    gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 56%, #993510 100%)',
+    accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
+    accentText: 'text-[#FFC15C]',
+    accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
+    accentRing: 'ring-[#431202]',
+    sectionText: 'text-[#FFC15C]/80',
+    badgeActive: 'bg-[#EE7022] text-white',
     pattern: 'hex',
-    patternColor: '#c89b3c',
+    patternColor: '#FFC15C',
     glyph: 'command',
   };
 }
@@ -452,6 +452,37 @@ interface PortalSidebarProps {
   footerNote?: string;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Persistent sidebar scroll position (survives layout remounts like NAAC)    */
+/* -------------------------------------------------------------------------- */
+
+const sidebarScrollMemory = new Map<string, number>();
+
+function readSavedSidebarScroll(key: string): number | null {
+  const mem = sidebarScrollMemory.get(key);
+  if (typeof mem === 'number') return mem;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedSidebarScroll(key: string, scrollTop: number) {
+  const value = Math.max(0, Math.round(scrollTop));
+  sidebarScrollMemory.set(key, value);
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(key, String(value));
+  } catch {
+    /* sessionStorage may be unavailable in private mode */
+  }
+}
+
 export function PortalSidebar({
   sections,
   homeTo,
@@ -466,6 +497,37 @@ export function PortalSidebar({
   const { user } = useAuth();
   const location = useLocation();
   const theme = getPortalTheme(user?.role, subtitle);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const scrollStorageKey = `adhityan_sidebar_scroll:${subtitle}`;
+
+  const saveDesktopScroll = useCallback(() => {
+    if (desktopNavRef.current) {
+      writeSavedSidebarScroll(scrollStorageKey, desktopNavRef.current.scrollTop);
+    }
+  }, [scrollStorageKey]);
+
+  // Restore saved scroll position synchronously before paint so switching between
+  // AdminLayout routes and standalone NAACLayout routes never jumps the sidebar to the top.
+  useLayoutEffect(() => {
+    const nav = desktopNavRef.current;
+    if (!nav) return;
+    const saved = readSavedSidebarScroll(scrollStorageKey);
+    if (saved !== null) {
+      nav.scrollTop = saved;
+    }
+  }, [scrollStorageKey, location.pathname, collapsed]);
+
+  // Also restore scroll position when the mobile drawer opens.
+  useLayoutEffect(() => {
+    if (!mobileOpen) return;
+    const nav = mobileNavRef.current;
+    if (!nav) return;
+    const saved = readSavedSidebarScroll(scrollStorageKey);
+    if (saved !== null) {
+      nav.scrollTop = saved;
+    }
+  }, [mobileOpen, scrollStorageKey]);
   const initials = (user?.name || 'U')
     .split(' ')
     .filter(Boolean)
@@ -569,7 +631,10 @@ export function PortalSidebar({
           to={item.to}
           end={item.end}
           title={isCollapsedDesktop ? item.label : undefined}
-          onClick={isMobile ? onCloseMobile : undefined}
+          onClick={() => {
+            if (!isMobile) saveDesktopScroll();
+            if (isMobile) onCloseMobile();
+          }}
           className={sharedClassName}
           aria-current={isItemActive ? 'page' : undefined}
         >
@@ -678,6 +743,10 @@ export function PortalSidebar({
 
         {/* Sections */}
         <nav
+          ref={isMobile ? mobileNavRef : desktopNavRef}
+          onScroll={(e) => {
+            writeSavedSidebarScroll(scrollStorageKey, e.currentTarget.scrollTop);
+          }}
           aria-label="Primary navigation"
           className={cn(
             'sidebar-scroll relative z-10 flex-1 overflow-y-auto pb-4',
