@@ -560,8 +560,8 @@ export default function CreateAssignment() {
   };
 
   return (
-    <Navigation className="min-h-screen bg-background">
-      <main className="container max-w-4xl mx-auto p-6 space-y-6">
+    <Navigation className="min-h-screen bg-transparent">
+      <main className="w-full p-4 sm:p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center space-x-2">
             <BookOpen className="w-6 h-6 text-primary" />
@@ -802,53 +802,55 @@ export default function CreateAssignment() {
           </CardContent>
         </Card>
       ) : (
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="grid lg:grid-cols-3 gap-6">
-          {/* Main Assignment Details */}
-          <div className="lg:col-span-2 space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Assignment Details</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <Label htmlFor="title">Assignment Title</Label>
-                  <Input 
-                    id="title" 
-                    placeholder="Enter assignment title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    required
-                  />
-                </div>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* All Assignment Form Fields & Controls in One Responsive Horizontal Row */}
+        <Card className="rounded-2xl border border-[#FFC15C]/40 bg-white/95 shadow-2xs">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-bold text-[#5B1A03]">Assignment Details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Primary Horizontal Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3 items-end">
+              <div className="xl:col-span-2">
+                <Label htmlFor="title" className="text-xs">Assignment Title</Label>
+                <Input
+                  id="title"
+                  placeholder="Enter assignment title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  className="h-9 text-xs mt-1"
+                />
+              </div>
 
-                <div>
-                  <Label htmlFor="assignment-class">Class</Label>
-                  <Select
-                    value={selectedClasses[0] || ''}
-                    onValueChange={(val) => setSelectedClasses(val ? [val] : [])}
-                  >
-                    <SelectTrigger id="assignment-class">
-                      <SelectValue placeholder="Select class" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableClasses.length === 0 ? (
-                        <SelectItem value="none" disabled>
-                          No assigned classes found
+              <div>
+                <Label htmlFor="assignment-class" className="text-xs">Class</Label>
+                <Select
+                  value={selectedClasses[0] || ''}
+                  onValueChange={(val) => setSelectedClasses(val ? [val] : [])}
+                >
+                  <SelectTrigger id="assignment-class" className="h-9 text-xs mt-1">
+                    <SelectValue placeholder="Select class" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableClasses.length === 0 ? (
+                      <SelectItem value="none" disabled>
+                        No assigned classes found
+                      </SelectItem>
+                    ) : (
+                      availableClasses.map((cls) => (
+                        <SelectItem key={cls.id} value={cls.id}>
+                          {cls.name}
                         </SelectItem>
-                      ) : (
-                        availableClasses.map((cls) => (
-                          <SelectItem key={cls.id} value={cls.id}>
-                            {cls.name}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
 
-                <div>
-                  <Label htmlFor="subject">Subject</Label>
+              <div>
+                <Label htmlFor="subject" className="text-xs">Subject</Label>
+                <div className="mt-1">
                   <SubjectCombobox
                     id="subject"
                     value={subject}
@@ -859,61 +861,97 @@ export default function CreateAssignment() {
                     emptyMessage="No Admin-assigned subjects found for selected class."
                   />
                 </div>
+              </div>
 
+              <div>
+                <Label htmlFor="type" className="text-xs">Type</Label>
+                <Select value={assignmentType} onValueChange={(val: any) => setAssignmentType(val)}>
+                  <SelectTrigger id="type" className="h-9 text-xs mt-1">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="homework">Homework</SelectItem>
+                    <SelectItem value="assignment">Assignment</SelectItem>
+                    <SelectItem value="project">Project</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label htmlFor="totalMarks" className="text-xs">Total Marks</Label>
+                <Input
+                  id="totalMarks"
+                  type="number"
+                  placeholder="100"
+                  className="h-9 text-xs mt-1"
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="weightage" className="text-xs">Weightage (%)</Label>
+                <Input
+                  id="weightage"
+                  type="number"
+                  placeholder="10"
+                  className="h-9 text-xs mt-1"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 sm:col-span-2 lg:col-span-1">
                 <div>
-                  <Label htmlFor="type">Assignment Type</Label>
-                  <Select value={assignmentType} onValueChange={(val: any) => setAssignmentType(val)}>
-                    <SelectTrigger id="type">
-                      <SelectValue placeholder="Select type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="homework">Homework</SelectItem>
-                      <SelectItem value="assignment">Assignment</SelectItem>
-                      <SelectItem value="project">Project</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label className="text-xs">Due Date</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9 w-full justify-start text-left font-normal text-xs px-2 mt-1 truncate"
+                      >
+                        <CalendarIcon className="mr-1 h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{dueDate ? format(dueDate, 'dd/MM') : 'Date'}</span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                      <Calendar
+                        mode="single"
+                        selected={dueDate}
+                        onSelect={(date) => date && setDueDate(date)}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                 </div>
-
                 <div>
-                  <Label htmlFor="description">Description</Label>
-                  <Textarea 
-                    id="description" 
-                    placeholder="Enter assignment description and instructions"
-                    rows={4}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                  <Label htmlFor="dueTime" className="text-xs">Time</Label>
+                  <Input
+                    id="dueTime"
+                    type="time"
+                    value={dueTime}
+                    onChange={(e) => setDueTime(e.target.value)}
+                    className="h-9 text-xs px-1.5 mt-1"
                   />
                 </div>
+              </div>
+            </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="totalMarks">Total Marks</Label>
-                    <Input 
-                      id="totalMarks" 
-                      type="number" 
-                      placeholder="100"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="weightage">Weightage (%)</Label>
-                    <Input 
-                      id="weightage" 
-                      type="number" 
-                      placeholder="10"
-                    />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            {/* Secondary Horizontal Row: Description, Attachments & Settings */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-2 border-t border-border/60 items-start">
+              <div className="lg:col-span-5">
+                <Label htmlFor="description" className="text-xs">Description</Label>
+                <Textarea
+                  id="description"
+                  placeholder="Enter assignment description and instructions"
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="text-xs mt-1"
+                />
+              </div>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <Upload className="w-4 h-4" />
-                  <span>Attachments</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
+              <div className="lg:col-span-4 space-y-2">
+                <Label className="text-xs flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" /> Attachments
+                </Label>
                 <FileUpload
                   bucket="attachments"
                   folder={user?.id ? `${user.id}/assignments` : 'assignments'}
@@ -926,155 +964,100 @@ export default function CreateAssignment() {
                   }}
                 />
                 {attachments.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border">
-                    <Label className="text-xs font-semibold">Attached Files & Links</Label>
-                    <div className="space-y-2">
-                      {attachments.map((attachment, index) => {
-                        const meta = storageService.getAttachmentMetadata(attachment);
-                        return (
-                          <div key={index} className="flex items-center justify-between gap-2 p-2 border rounded-lg text-xs bg-muted/30">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Paperclip className="w-3.5 h-3.5 text-primary shrink-0" />
-                              <span className="truncate max-w-[220px] font-medium" title={meta.fileName}>
-                                {meta.fileName}
-                              </span>
-                              <Badge variant="secondary" className="text-[10px] shrink-0">
-                                {meta.fileType}
-                              </Badge>
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 px-2 text-[11px]"
-                                onClick={() => void handleOpenAttachment(attachment)}
-                              >
-                                <ExternalLink className="w-3 h-3 mr-1" />
-                                Preview
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 w-6 p-0"
-                                onClick={() => removeAttachment(index)}
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </Button>
-                            </div>
+                  <div className="space-y-1.5">
+                    {attachments.map((attachment, index) => {
+                      const meta = storageService.getAttachmentMetadata(attachment);
+                      return (
+                        <div key={index} className="flex items-center justify-between gap-2 p-1.5 border rounded-lg text-xs bg-muted/30">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Paperclip className="w-3 h-3 text-primary shrink-0" />
+                            <span className="truncate max-w-[140px] font-medium" title={meta.fileName}>
+                              {meta.fileName}
+                            </span>
+                            <Badge variant="secondary" className="text-[10px] shrink-0">
+                              {meta.fileType}
+                            </Badge>
                           </div>
-                        );
-                      })}
-                    </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-1.5 text-[10px]"
+                              onClick={() => void handleOpenAttachment(attachment)}
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 w-6 p-0"
+                              onClick={() => removeAttachment(index)}
+                            >
+                              <X className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          </div>
+              </div>
 
-          {/* Sidebar */}
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <CalendarIcon className="w-4 h-4" />
-                  <span>Due Date & Time</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <Label>Due Date</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className="w-full justify-start text-left font-normal"
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {dueDate ? format(dueDate, "PPP") : "Pick a date"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={dueDate}
-                        onSelect={(date) => date && setDueDate(date)}
-                        initialFocus
-                      />
-                    </PopoverContent>
-                  </Popover>
+              <div className="lg:col-span-3 space-y-2">
+                <Label className="text-xs">Options &amp; Controls</Label>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1 text-xs">
+                  <div className="flex items-center space-x-1.5">
+                    <Checkbox id="allowLateSubmission" />
+                    <Label htmlFor="allowLateSubmission" className="text-xs font-normal cursor-pointer">
+                      Allow late
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <Checkbox id="enablePlagiarism" />
+                    <Label htmlFor="enablePlagiarism" className="text-xs font-normal cursor-pointer">
+                      Plagiarism
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <Checkbox id="autoGrade" />
+                    <Label htmlFor="autoGrade" className="text-xs font-normal cursor-pointer">
+                      Auto-grade
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <Checkbox id="sendNotifications" defaultChecked />
+                    <Label htmlFor="sendNotifications" className="text-xs font-normal cursor-pointer">
+                      Notify students
+                    </Label>
+                  </div>
                 </div>
 
-                <div>
-                  <Label htmlFor="dueTime">Due Time</Label>
-                  <Input 
-                    id="dueTime" 
-                    type="time" 
-                    value={dueTime}
-                    onChange={(e) => setDueTime(e.target.value)}
-                  />
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Button variant="outline" size="sm" type="button" onClick={handleBack} className="h-9">
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" className="h-9 min-w-28" disabled={isSubmitting || isUploadingFiles}>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                        Creating...
+                      </>
+                    ) : isUploadingFiles ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                        Uploading...
+                      </>
+                    ) : (
+                      'Create Assignment'
+                    )}
+                  </Button>
                 </div>
-
-                <div className="flex items-center space-x-2">
-                  <Checkbox id="allowLateSubmission" />
-                  <Label htmlFor="allowLateSubmission" className="text-sm">
-                    Allow late submissions
-                  </Label>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Submission Settings</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center space-x-2">
-                  <Checkbox id="enablePlagiarism" />
-                  <Label htmlFor="enablePlagiarism" className="text-sm">
-                    Enable plagiarism check
-                  </Label>
-                </div>
-                
-                <div className="flex items-center space-x-2">
-                  <Checkbox id="autoGrade" />
-                  <Label htmlFor="autoGrade" className="text-sm">
-                    Auto-grade submissions
-                  </Label>
-                </div>
-                
-                <div className="flex items-center space-x-2">
-                  <Checkbox id="sendNotifications" defaultChecked />
-                  <Label htmlFor="sendNotifications" className="text-sm">
-                    Send notifications to students
-                  </Label>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        <div className="flex justify-end space-x-4">
-          <Button variant="outline" type="button" onClick={handleBack}>
-            Cancel
-          </Button>
-          <Button type="submit" className="min-w-32" disabled={isSubmitting || isUploadingFiles}>
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Creating...
-              </>
-            ) : isUploadingFiles ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Uploading...
-              </>
-            ) : (
-              'Create Assignment'
-            )}
-          </Button>
-        </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </form>
       )}
       </main>

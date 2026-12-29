@@ -376,10 +376,9 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className={`grid w-full ${isAdminPage ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="compose">Compose Message</TabsTrigger>
             <TabsTrigger value="history">Message History ({recentMessages.length})</TabsTrigger>
-            {!isAdminPage && <TabsTrigger value="templates">Templates</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="compose" className="space-y-6">
@@ -641,78 +640,6 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
               </CardContent>
             </Card>
           </TabsContent>
-
-          {!isAdminPage && (
-          <TabsContent value="templates" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle>Message Templates</CardTitle>
-                  <Button variant="outline" size="sm" onClick={async () => {
-                    const customTitle = await askText('Give the template a name', { title: 'New template (1 of 3)', required: true });
-                    if (!customTitle) return;
-                    const customSub = await askText('Subject line', { title: 'New template (2 of 3)', required: true });
-                    if (!customSub) return;
-                    const customBody = await askText('Message text', { title: 'New template (3 of 3)', required: true, multiline: true });
-                    if (customTitle && customSub && customBody) {
-                      setSubject(customSub);
-                      setMessageBody(customBody);
-                      setActiveTab('compose');
-                    }
-                  }}>
-                    Create Template
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="grid md:grid-cols-2 gap-4">
-                  {messageTemplates.map((template) => (
-                    <Card key={template.id}>
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-lg">{template.name}</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-2">
-                          <div>
-                            <Label className="text-sm font-medium">Subject:</Label>
-                            <p className="text-sm text-muted-foreground">{template.subject}</p>
-                          </div>
-                          <div>
-                            <Label className="text-sm font-medium">Preview:</Label>
-                            <p className="text-sm text-muted-foreground line-clamp-3">
-                              {template.content.substring(0, 100)}...
-                            </p>
-                          </div>
-                          <div className="flex space-x-2 mt-3">
-                            <Button 
-                              variant="outline" 
-                              size="sm" 
-                              className="flex-1"
-                              onClick={() => handleUseTemplate(template)}
-                            >
-                              Use Template
-                            </Button>
-                            <Button 
-                              variant="ghost" 
-                              size="sm"
-                              onClick={() => {
-                                setSubject(template.subject);
-                                setMessageBody(template.content);
-                                setActiveTab('compose');
-                              }}
-                            >
-                              Edit
-                            </Button>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-          )}
         </Tabs>
       </main>
     </Navigation>

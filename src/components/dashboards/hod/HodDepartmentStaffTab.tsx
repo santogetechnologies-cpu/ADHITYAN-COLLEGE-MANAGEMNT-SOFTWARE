@@ -134,7 +134,8 @@ export function HodDepartmentStaffTab({
 }: HodDepartmentStaffTabProps) {
   const { toast } = useToast();
   const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('cards');
+  const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [allocationFilter, setAllocationFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
 
   const [loading, setLoading] = useState(true);
@@ -799,107 +800,167 @@ export function HodDepartmentStaffTab({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filtered.map((s) => (
-                <div
-                  key={s.id}
-                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-300 transition-colors flex flex-col gap-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {s.avatarUrl ? (
-                        <img
-                          src={s.avatarUrl}
-                          alt={s.name}
-                          className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-full bg-teal-50 text-teal-800 border border-teal-100 flex items-center justify-center text-xs font-bold shrink-0">
-                          {getInitials(s.name)}
+              {filtered.map((s) => {
+                const isExpanded = Boolean(expandedSubjects[s.id]);
+                const MAX_VISIBLE_SUBJECTS = 3;
+                const totalSubjects = s.subjects.length;
+                const visibleSubjects = isExpanded
+                  ? s.subjects
+                  : s.subjects.slice(0, MAX_VISIBLE_SUBJECTS);
+                const hiddenCount = Math.max(0, totalSubjects - MAX_VISIBLE_SUBJECTS);
+
+                return (
+                  <div
+                    key={s.id}
+                    className="group relative flex flex-col h-full overflow-hidden rounded-2xl border border-[#FFC15C]/40 bg-white shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.22)]"
+                  >
+                    {/* Top Accent Bar */}
+                    <div className="h-1 w-full bg-gradient-to-r from-[#5B1A03] via-[#EE7022] to-[#FFC15C]" />
+
+                    <div className="flex flex-col flex-1 p-5 gap-4">
+                      {/* Profile Header */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {s.avatarUrl ? (
+                            <img
+                              src={s.avatarUrl}
+                              alt={s.name}
+                              className="w-14 h-14 rounded-2xl object-cover border-2 border-[#FFF4D2] shadow-xs shrink-0"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] flex items-center justify-center text-base font-bold shadow-xs shrink-0">
+                              {getInitials(s.name)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#5B1A03] truncate">{s.name}</p>
+                            <p className="text-xs font-medium text-[#5B1A03]/75 truncate mt-0.5">
+                              {s.designation}
+                            </p>
+                            <span className="inline-flex items-center mt-1 rounded-md bg-[#FFF4D2]/70 border border-[#FFC15C]/50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#5B1A03]">
+                              ID: {s.employeeCode}
+                            </span>
+                          </div>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={
+                            s.status === 'active'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold capitalize shrink-0'
+                              : 'bg-slate-100 text-slate-600 border-slate-200 text-[10px] font-semibold capitalize shrink-0'
+                          }
+                        >
+                          {s.status}
+                        </Badge>
+                      </div>
+
+                      {/* Qualification & Employment Type */}
+                      {(s.qualification || s.employmentType) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5B1A03]/70">
+                          {s.qualification && (
+                            <span className="inline-flex items-center gap-1">
+                              <GraduationCap className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                              <span className="truncate">{s.qualification}</span>
+                            </span>
+                          )}
+                          {s.employmentType && (
+                            <span className="text-[10.5px] text-[#5B1A03]/55">
+                              {s.employmentType}
+                              {s.dateOfJoining ? ` • Joined ${s.dateOfJoining}` : ''}
+                            </span>
+                          )}
                         </div>
                       )}
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-900 truncate">{s.name}</p>
-                        <p className="text-[11px] font-medium text-teal-700 truncate">
-                          {s.designation}
+
+                      {/* Contact Details */}
+                      <div className="rounded-xl bg-[#fffaf2] border border-[#FFC15C]/35 px-3 py-2.5 space-y-1.5 text-[11.5px]">
+                        <p className="flex items-center gap-2 text-[#5B1A03] truncate">
+                          <Mail className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                          <span className="truncate">{s.email}</span>
+                        </p>
+                        <p className="flex items-center gap-2 text-[#5B1A03]/80 truncate">
+                          <Phone className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                          <span className="truncate">{s.phone}</span>
                         </p>
                       </div>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={
-                        s.status === 'active'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] capitalize shrink-0'
-                          : 'bg-slate-100 text-slate-600 text-[10px] capitalize shrink-0'
-                      }
-                    >
-                      {s.status}
-                    </Badge>
-                  </div>
 
-                  <div className="text-[11px] text-slate-600 space-y-1 border-t border-slate-100 pt-2.5">
-                    <p>
-                      <span className="text-slate-400">ID:</span>{' '}
-                      <span className="font-medium text-slate-800">{s.employeeCode}</span>
-                      {s.employmentType ? ` • ${s.employmentType}` : ''}
-                    </p>
-                    {s.qualification && (
-                      <p className="flex items-center gap-1.5">
-                        <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="truncate">{s.qualification}</span>
-                      </p>
-                    )}
-                    <p className="flex items-center gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">{s.email}</span>
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>{s.phone}</span>
-                    </p>
-                  </div>
+                      {/* Assigned Subjects (max 3 chips + View All toggle) */}
+                      <div className="space-y-2 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5B1A03]/60">
+                            Assigned Subjects ({totalSubjects})
+                          </span>
+                          {hiddenCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSubjects((prev) => ({
+                                  ...prev,
+                                  [s.id]: !prev[s.id],
+                                }))
+                              }
+                              className="text-[11px] font-semibold text-[#EE7022] hover:text-[#5B1A03] transition-colors"
+                            >
+                              {isExpanded ? 'Show Less' : `View All (+${hiddenCount})`}
+                            </button>
+                          )}
+                        </div>
 
-                  <div className="border-t border-slate-100 pt-2.5 space-y-1.5 mt-auto">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                      Assigned Subject(s)
-                    </p>
-                    {s.subjects.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No subjects assigned</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {s.subjects.map((subj) => (
-                          <Badge
-                            key={subj}
-                            variant="secondary"
-                            className="bg-teal-50 text-teal-800 border border-teal-200/70 text-[10px]"
-                          >
-                            {subj}
-                          </Badge>
-                        ))}
+                        {totalSubjects === 0 ? (
+                          <p className="text-[11px] text-[#5B1A03]/45 italic">
+                            No subjects assigned yet
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {visibleSubjects.map((subj) => (
+                              <Badge
+                                key={subj}
+                                variant="secondary"
+                                className="bg-[#FFF4D2]/75 text-[#5B1A03] border border-[#FFC15C]/55 text-[10.5px] font-medium hover:bg-[#FFF4D2]"
+                              >
+                                {subj}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+
+                        {s.classes.length > 0 && (
+                          <p className="text-[10.5px] text-[#5B1A03]/55 truncate pt-0.5">
+                            Classes: {s.classes.slice(0, 2).join(', ')}
+                            {s.classes.length > 2 ? ` +${s.classes.length - 2}` : ''}
+                          </p>
+                        )}
                       </div>
-                    )}
-                    {s.classes.length > 0 && (
-                      <p className="text-[11px] text-slate-500 pt-1">
-                        <span className="font-medium text-slate-700">Classes:</span>{' '}
-                        {s.classes.join(', ')}
-                      </p>
-                    )}
+
+                      {/* Card Footer Actions */}
+                      <div className="mt-auto pt-3 border-t border-[#FFF4D2] flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1 h-8 rounded-xl text-xs font-semibold border-[#FFC15C]/60 text-[#5B1A03] hover:bg-[#FFF4D2] hover:text-[#5B1A03]"
+                          onClick={() => openEditDialog(s)}
+                        >
+                          <Pencil className="w-3.5 h-3.5 mr-1.5 text-[#EE7022]" /> Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                          disabled={removingId === s.id}
+                          onClick={() => void handleRemoveTeacher(s)}
+                          title="Remove from department"
+                        >
+                          {removingId === s.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </Button>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-end gap-1.5 border-t border-slate-100 pt-2">
-                    <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => openEditDialog(s)}>
-                      <Pencil className="w-3 h-3 mr-1" /> Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-[11px] text-rose-600 border-rose-200 hover:bg-rose-50"
-                      disabled={removingId === s.id}
-                      onClick={() => void handleRemoveTeacher(s)}
-                    >
-                      <Trash2 className="w-3 h-3 mr-1" /> Remove
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>

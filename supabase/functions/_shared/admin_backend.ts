@@ -5139,7 +5139,7 @@ async function handleHodAction(
               : `Your ${leave.leave_type} request (${leave.start_date} to ${leave.end_date}) was rejected by HOD (${hodProfile.name || 'HOD'}): ${String(reason).trim()}`,
           type: decision === 'Approve' ? 'info' : 'warning',
           priority: 'high',
-          read: false,
+          is_read: false,
         });
       }
 
@@ -5156,7 +5156,7 @@ async function handleHodAction(
             message: `${leave.staff_name} (${leave.department}) ${leave.leave_type} request (${leave.start_date} to ${leave.end_date}) was approved by HOD and awaits your final approval.`,
             type: 'info',
             priority: 'high',
-            read: false,
+            is_read: false,
           });
         }
       }
@@ -5268,7 +5268,7 @@ async function handleHodAction(
             : `Your leave request (${reqRow.from_date} to ${reqRow.to_date}) was rejected by HOD: ${String(note).trim()}`,
         type: decision === 'Approve' ? 'success' : 'warning',
         priority: 'medium',
-        read: false,
+        is_read: false,
       });
 
       return { status: 200, body: { success: true, request: updated } };
@@ -5340,7 +5340,7 @@ async function handleHodAction(
           message: `A ${validSeverity} disciplinary incident was logged by HOD (${hodProfile.name || 'HOD'}): ${String(incident).trim().slice(0, 120)}`,
           type: 'warning',
           priority: 'high',
-          read: false,
+          is_read: false,
         });
       }
 
