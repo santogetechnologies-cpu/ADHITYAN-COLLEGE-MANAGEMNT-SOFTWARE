@@ -15,26 +15,26 @@ import { UserAccountControlView } from './views/UserAccountControlView';
 import { SecurityEnforcementView } from './views/SecurityEnforcementView';
 import { AuditMonitoringView } from './views/AuditMonitoringView';
 import { RollbackVersionDialog } from './dialogs/RollbackVersionDialog';
-import { 
-  Users, 
-  Boxes, 
-  GitBranch, 
-  Building2, 
-  UserCog, 
-  ShieldCheck, 
+import {
+  Users,
+  Boxes,
+  GitBranch,
+  Building2,
+  UserCog,
+  ShieldCheck,
   FileText,
   Loader2,
   ChevronRight
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-export type SuperAdminDomainTab = 
-  | 'roles' 
-  | 'modules' 
-  | 'workflows' 
-  | 'college' 
-  | 'users' 
-  | 'security' 
+export type SuperAdminDomainTab =
+  | 'roles'
+  | 'modules'
+  | 'workflows'
+  | 'college'
+  | 'users'
+  | 'security'
   | 'audit';
 
 export function RebuiltSuperAdminControlCenter() {
@@ -291,7 +291,7 @@ export function RebuiltSuperAdminControlCenter() {
   const activeDomainMeta = navDomainItems.find((i) => i.id === activeTab) || navDomainItems[0];
 
   return (
-    <div className="min-h-screen bg-[#f2f5fa] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#f9f6ef] flex flex-col overflow-x-clip">
       {/* 1. Deep-Navy Executive Command Header (no Back to Dashboard button) */}
       <SuperAdminCommandHeader
         activeCollege={activeCollege}
@@ -349,23 +349,22 @@ export function RebuiltSuperAdminControlCenter() {
                   onClick={() => setActiveTab(item.id)}
                   className={`h-11 px-3.5 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold whitespace-nowrap transition-all duration-200 ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#0f294a] to-[#1e4a7d] text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                      ? 'bg-gradient-to-r from-[#064e3b] to-[#0d9488] text-[#faf6ec] shadow-sm'
+                      : 'text-slate-600 hover:bg-[#f3efe4] hover:text-slate-900'
                   }`}
                 >
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-sky-200' : 'text-slate-500'
+                      isActive ? 'text-[#f3dfa7]' : 'text-slate-500'
                     }`}
                   />
                   <span>{item.label}</span>
                   {item.count !== undefined && (
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none shrink-0 ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none shrink-0 ${isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-600'
+                        }`}
                     >
                       {item.count}
                     </span>

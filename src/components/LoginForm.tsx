@@ -11,7 +11,7 @@ import { ROLE_CONFIGS } from '@/config/roles';
 import { parentLinkingService } from '@/services/parentLinkingService';
 import { studentParentAuthService } from '@/services/studentParentAuthService';
 import { FirstLoginDialog } from '@/components/auth/FirstLoginDialog';
-import { InstitutionName } from '@/lib/institution';
+import { InstitutionName, useInstitutionName } from '@/lib/institution';
 import { supabase } from '@/lib/supabase';
 import { consumeSessionExpiredNotice } from '@/lib/sessionToken';
 import {
@@ -77,6 +77,10 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
   const [isResetting, setIsResetting] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const { login, logout, resetPassword, verifyResetOtp, updatePassword, isLoading } = useAuth();
+  const institutionName = useInstitutionName();
+  const nameWords = institutionName.trim().split(/\s+/).filter(Boolean);
+  const heroPrimaryWord = nameWords[0] || '';
+  const heroSubWords = nameWords.slice(1).join(' ');
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -144,12 +148,12 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
     if (!role) {
       return {
         label: 'Email, Student / Parent ID, or Mobile',
-        placeholder: 'e.g. name@college.edu, STU-2026-1001, or mobile',
+        placeholder: 'Enter your Gmail',
       };
     }
     return {
       label: 'Email Address or Mobile',
-      placeholder: 'e.g. staff@adhityan.edu.in or registered mobile',
+      placeholder: 'Enter your Gmail',
     };
   };
 
@@ -479,7 +483,7 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
           <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/90 p-1 shadow-xs border border-[#002855]/10 flex items-center justify-center shrink-0">
             <img
               src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
-              alt="Adhityan Institute Logo"
+              alt={institutionName ? `${institutionName} Logo` : 'Institution Logo'}
               className="w-full h-full object-contain"
               loading="eager"
               decoding="async"
@@ -514,32 +518,36 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
       {/* Main Asymmetric Split Composition */}
       <main className="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 pt-6 lg:pt-2 pb-6 lg:pb-0 grid grid-cols-1 lg:grid-cols-12 items-start lg:items-center gap-8 lg:gap-6">
         {/* Left Oversized Branding + Tagline */}
-        <section className="relative z-20 lg:col-span-7 flex flex-col justify-start lg:self-start lg:pt-6 xl:pt-8 min-w-0 login-fade-up">
-          <div className="w-full max-w-[780px]">
-            <h1
-              className="font-black uppercase text-[#002855] leading-[0.86] tracking-[-0.025em] select-none"
-              style={{
-                fontFamily: "'Montserrat', sans-serif",
-                fontSize: 'clamp(3.15rem, 8.9vw, 8.1rem)',
-              }}
-            >
-              ADHITYAN
-            </h1>
-            <div className="mt-2 sm:mt-3 flex items-center gap-5 sm:gap-7">
-              <span
-                className="text-sm sm:text-xl lg:text-[23px] font-medium tracking-[0.55em] uppercase text-[#002855] whitespace-nowrap"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
+        <section className="relative z-20 lg:col-span-7 flex flex-col justify-start lg:self-start lg:pt-3 xl:pt-4 min-w-0 login-fade-up">
+          <div className="w-full max-w-[740px]">
+            {heroPrimaryWord && (
+              <h1
+                className="font-black uppercase text-[#002855] leading-[0.86] tracking-[-0.025em] select-none"
+                style={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontSize: 'clamp(2.85rem, 7.6vw, 6.9rem)',
+                }}
               >
-                Institute
-              </span>
+                {heroPrimaryWord}
+              </h1>
+            )}
+            <div className="mt-3 sm:mt-4 flex items-center gap-4 sm:gap-6">
+              {heroSubWords && (
+                <span
+                  className="text-sm sm:text-lg lg:text-[21px] font-medium tracking-[0.42em] uppercase text-[#002855] whitespace-nowrap"
+                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                >
+                  {heroSubWords}
+                </span>
+              )}
               <span className="h-px flex-1 bg-[#002855]/35" />
             </div>
           </div>
 
-          <div className="flex items-stretch gap-4 pt-5 sm:pt-7 lg:pt-8">
+          <div className="flex items-stretch gap-4 pt-1.5 sm:pt-2.5 lg:pt-2.5">
             <span className="w-[3.5px] rounded-full bg-[#002855] shrink-0" />
             <p
-              className="text-xl sm:text-2xl lg:text-[29px] leading-[1.28] text-[#102642]"
+              className="text-xl sm:text-4xl lg:text-[28px] leading-[1.28] text-[#102642]"
               style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
             >
               Empowering Education.
@@ -554,7 +562,44 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
         <section className="relative z-20 lg:col-span-5 flex flex-col justify-center items-center lg:items-end w-full lg:pr-4 xl:pr-8 lg:pb-12 login-fade-up-delay">
           <div className="w-full max-w-[390px] space-y-5 sm:space-y-6 bg-white/85 lg:bg-transparent border border-slate-200/80 lg:border-0 rounded-2xl lg:rounded-none p-5 sm:p-6 lg:p-0 shadow-sm lg:shadow-none">
             <div className="space-y-2">
-              <div className="w-14 h-[3.5px] bg-[#002855] rounded-full" />
+              {/* Premium Education Emblem SVG (borderless) */}
+              <div className="inline-flex items-center justify-center w-16 h-16 login-float-slow">
+                <svg
+                  viewBox="0 0 48 48"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="w-14 h-14"
+                  aria-hidden="true"
+                >
+                  {/* Graduation cap */}
+                  <path
+                    d="M24 8L42 16.5L24 25L6 16.5L24 8Z"
+                    fill="#002855"
+                  />
+                  <path
+                    d="M14 20.5V27.5C14 27.5 18 31 24 31C30 31 34 27.5 34 27.5V20.5L24 25.5L14 20.5Z"
+                    fill="#2164ad"
+                  />
+                  {/* Tassel */}
+                  <path
+                    d="M39 18V27.5"
+                    stroke="#d97706"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="39" cy="29.5" r="2" fill="#d97706" />
+                  {/* Open book base */}
+                  <path
+                    d="M10 34.5C10 34.5 16.5 33 24 36C31.5 33 38 34.5 38 34.5V40.5C38 40.5 31.5 39 24 42C16.5 39 10 40.5 10 40.5V34.5Z"
+                    stroke="#002855"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    fill="#ffffff"
+                    fillOpacity="0.9"
+                  />
+                  <path d="M24 36V42" stroke="#2164ad" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </div>
               <h2
                 className="text-[34px] sm:text-[44px] font-extrabold tracking-[-0.02em] leading-[1.08]"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
@@ -672,7 +717,7 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
                             id="reset-email"
                             type="email"
                             autoComplete="email"
-                            placeholder="name@adhityan.edu.in"
+                            placeholder="Enter your Gmail"
                             value={resetEmail}
                             onChange={(e) => {
                               setResetEmail(e.target.value);
@@ -920,7 +965,7 @@ export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
               <span className="w-1.5 h-1.5 rounded-full bg-[#002855]" />
             </span>
             <span className="tracking-[0.16em] uppercase font-medium">
-              Adhityan College Management System
+              {institutionName ? `${institutionName} — Management System` : 'College Management System'}
             </span>
           </div>
           <p className="font-medium">© {new Date().getFullYear()} <InstitutionName />. All rights reserved.</p>

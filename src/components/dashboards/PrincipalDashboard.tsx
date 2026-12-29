@@ -763,7 +763,7 @@ export default function PrincipalDashboard() {
   }, []);
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50/60">
+    <div className="min-h-screen w-full overflow-x-clip bg-slate-50/60">
       {/* -------------------------------------------------------------------- */}
       {/* 1. DEDICATED PRINCIPAL SIDEBAR (EXACTLY 13 MODULES)                  */}
       {/* -------------------------------------------------------------------- */}
@@ -796,7 +796,7 @@ export default function PrincipalDashboard() {
         }`}
       >
         {/* Top Executive Header Bar */}
-        <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-5 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
@@ -808,7 +808,7 @@ export default function PrincipalDashboard() {
             </button>
 
             <div className="min-w-0">
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <span className="text-base font-bold text-slate-900 truncate">
                   <InstitutionName />
                 </span>
@@ -822,7 +822,7 @@ export default function PrincipalDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div className="hidden md:flex items-center space-x-1.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               <span>{currentDateFormatted}</span>
@@ -866,7 +866,7 @@ export default function PrincipalDashboard() {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-2 sm:p-4 w-full min-w-0">
+        <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full min-w-0">
           {loading ? (
             <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-3">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />

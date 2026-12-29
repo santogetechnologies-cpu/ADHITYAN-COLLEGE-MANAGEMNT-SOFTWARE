@@ -48,7 +48,7 @@ export function AdminSidebar() {
       mobileOpen={mobileOpen}
       onCloseMobile={() => setMobileOpen(false)}
       onLogout={handleLogout}
-      footerNote="Admissions · Academics · Finance · Governance"
+      footerNote=""
     />
   );
 }

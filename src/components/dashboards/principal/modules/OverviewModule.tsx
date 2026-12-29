@@ -236,14 +236,14 @@ export function OverviewModule({
       {/* -------------------------------------------------------------------- */}
       {/* 2. MAIN DASHBOARD CONTENT GRIDS                                      */}
       {/* -------------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         
         {/* Left Column (2 Cols wide on desktop) */}
-        <div className="lg:col-span-2 space-y-5">
+        <div className="lg:col-span-2 min-w-0 space-y-5">
           
           {/* Department Performance Overview */}
-          <Card className="bg-white border-slate-200 shadow-2xs">
-            <CardHeader className="p-4 pb-3 flex flex-row items-center justify-between border-b border-slate-100">
+          <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
+            <CardHeader className="p-4 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
               <div>
                 <CardTitle className="text-sm font-bold text-slate-900">
                   Department Distribution & Student Allocation
@@ -308,8 +308,8 @@ export function OverviewModule({
           </Card>
 
           {/* Pending Approval Summary */}
-          <Card className="bg-white border-slate-200 shadow-2xs">
-            <CardHeader className="p-4 pb-3 flex flex-row items-center justify-between border-b border-slate-100">
+          <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
+            <CardHeader className="p-4 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-amber-600" />
                 <CardTitle className="text-sm font-bold text-slate-900">
@@ -360,15 +360,15 @@ export function OverviewModule({
           </Card>
 
           {/* Recent Campus Announcements */}
-          <Card className="bg-white border-slate-200 shadow-2xs">
-            <CardHeader className="p-4 pb-3 flex flex-row items-center justify-between border-b border-slate-100">
-              <div className="flex items-center space-x-2">
-                <Megaphone className="w-4 h-4 text-blue-600" />
-                <CardTitle className="text-sm font-bold text-slate-900">
+          <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
+            <CardHeader className="p-4 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
+              <div className="flex items-center space-x-2 min-w-0">
+                <Megaphone className="w-4 h-4 text-blue-600 shrink-0" />
+                <CardTitle className="text-sm font-bold text-slate-900 truncate">
                   Recent Official Announcements
                 </CardTitle>
               </div>
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button 
                   size="sm" 
                   onClick={onOpenBroadcastModal}
@@ -414,10 +414,10 @@ export function OverviewModule({
         </div>
 
         {/* Right Column (1 Col wide on desktop) */}
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           
           {/* Institutional Attendance Summary */}
-          <Card className="bg-white border-slate-200 shadow-2xs">
+          <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
             <CardHeader className="p-4 pb-3 border-b border-slate-100">
               <CardTitle className="text-sm font-bold text-slate-900">
                 Attendance Compliance
@@ -456,8 +456,8 @@ export function OverviewModule({
           </Card>
 
           {/* Upcoming College Events */}
-          <Card className="bg-white border-slate-200 shadow-2xs">
-            <CardHeader className="p-4 pb-3 flex flex-row items-center justify-between border-b border-slate-100">
+          <Card className="bg-white border-slate-200 shadow-2xs overflow-hidden">
+            <CardHeader className="p-4 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
               <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-rose-600" />
                 <span>Upcoming Calendar</span>

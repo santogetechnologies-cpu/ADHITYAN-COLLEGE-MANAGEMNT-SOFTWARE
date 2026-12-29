@@ -209,20 +209,46 @@ export default function HODDashboard() {
   const pendingHelpdeskCount = helpdeskConcerns.filter((c) => c.status === 'Pending' || c.status === 'In Progress').length;
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-slate-900 text-slate-100">
-      <div className="p-4 border-b border-slate-800">
+    <div
+      className="relative flex flex-col h-full overflow-hidden text-[#faf6ec]"
+      style={{ background: 'linear-gradient(180deg, #083b36 0%, #0c524b 55%, #111f24 100%)' }}
+    >
+      {/* Subtle Department Dot Pattern & Antique Gold Watermark SVG */}
+      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.08]">
+        <defs>
+          <pattern id="hod-dot-pat" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1.2" fill="#c89b3c" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#hod-dot-pat)" />
+      </svg>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 120 120"
+        fill="none"
+        stroke="#c89b3c"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="pointer-events-none absolute -right-6 bottom-16 h-40 w-40 opacity-[0.08]"
+      >
+        <rect x="26" y="20" width="68" height="82" rx="4" />
+        <path d="M44 40H52M68 40H76M44 58H52M68 58H76M44 76H52M68 76H76" />
+      </svg>
+
+      <div className="relative z-10 p-4 border-b border-[#c89b3c]/25">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center shrink-0">
-            <Building2 className="w-5 h-5 text-white" />
+          <div className="w-9 h-9 rounded-xl bg-[#c89b3c]/20 border border-[#c89b3c]/40 flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5 text-[#f3dfa7]" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-bold truncate">HOD Portal</p>
-            <p className="text-[11px] text-teal-300 truncate">{department}</p>
+            <p className="text-sm font-bold text-[#faf6ec] truncate">HOD Portal</p>
+            <p className="text-[11px] text-[#f3dfa7] font-medium truncate">{department}</p>
           </div>
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+      <nav className="sidebar-scroll relative z-10 flex-1 overflow-y-auto p-3 space-y-1">
         {HOD_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
@@ -245,18 +271,24 @@ export default function HODDashboard() {
                 setActiveTab(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`group relative w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all duration-200 ${
                 active
-                  ? 'bg-teal-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-white/[0.12] text-[#faf6ec] shadow-xs'
+                  : 'text-[#d9e5e1] hover:bg-white/[0.07] hover:text-[#faf6ec]'
               }`}
             >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#c89b3c] shadow-[0_0_10px_rgba(200,155,60,0.85)]"
+                />
+              )}
               <span className="flex items-center gap-2.5 truncate">
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${active ? 'text-[#f3dfa7]' : 'text-[#9cbab3]'}`} />
                 <span className="truncate">{item.label}</span>
               </span>
               {badgeCount > 0 && (
-                <Badge className="bg-amber-500 text-slate-950 text-[10px] px-1.5 py-0 h-4">
+                <Badge className="bg-[#c89b3c]/30 text-[#faf6ec] border border-[#c89b3c]/45 text-[10px] px-1.5 py-0 h-4">
                   {badgeCount}
                 </Badge>
               )}
@@ -265,11 +297,11 @@ export default function HODDashboard() {
         })}
       </nav>
 
-      <div className="p-3 border-t border-slate-800">
+      <div className="relative z-10 p-3 border-t border-[#c89b3c]/20 bg-black/15">
         <Button
           variant="ghost"
           size="sm"
-          className="w-full justify-start text-rose-300 hover:text-rose-200 hover:bg-slate-800 text-xs"
+          className="w-full justify-start text-[#f3dfa7] hover:text-[#faf6ec] hover:bg-white/10 text-xs"
           onClick={handleLogout}
         >
           <LogOut className="w-4 h-4 mr-2" /> Sign Out

@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-/** The college's name comes from Settings (institutional_settings), never from code. */
-const FALLBACK = 'Your Institution';
+/** The college's name comes strictly from Settings (institutional_settings), with no hardcoded fallback. */
+const FALLBACK = '';
+const LEGACY_PLACEHOLDER = 'Your Institution';
 const STORAGE_KEY = 'adhityan_institution_name';
 
 function readStoredName(): string | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
     const val = window.localStorage.getItem(STORAGE_KEY)?.trim();
-    return val && val !== FALLBACK ? val : null;
+    return val && val !== LEGACY_PLACEHOLDER ? val : null;
   } catch {
     return null;
   }
@@ -18,8 +19,10 @@ function readStoredName(): string | null {
 function writeStoredName(name: string | null): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    if (name && name !== FALLBACK) {
+    if (name && name !== LEGACY_PLACEHOLDER) {
       window.localStorage.setItem(STORAGE_KEY, name);
+    } else {
+      window.localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
     // Ignore storage quota / privacy mode errors
@@ -40,7 +43,7 @@ function load(force = false): Promise<string> {
     inflight = Promise.resolve((supabase as any).rpc('get_public_institution_name'))
       .then((r: any) => {
         const n = typeof r?.data === 'string' ? r.data.trim() : '';
-        if (n && n !== FALLBACK) {
+        if (n && n !== LEGACY_PLACEHOLDER) {
           cached = n;
           writeStoredName(n);
           notify(n);
@@ -75,7 +78,12 @@ export function getInstitutionName(): string {
 
 export function setInstitutionName(name: string): void {
   const trimmed = name.trim();
-  if (!trimmed || trimmed === FALLBACK) return;
+  if (!trimmed || trimmed === LEGACY_PLACEHOLDER) {
+    cached = null;
+    writeStoredName(null);
+    notify(FALLBACK);
+    return;
+  }
   cached = trimmed;
   writeStoredName(trimmed);
   notify(trimmed);
@@ -85,7 +93,8 @@ export function useInstitutionName(): string {
   const [name, setName] = useState(cached ?? FALLBACK);
   useEffect(() => {
     listeners.add(setName);
-    void load().then(setName);
+    // Always revalidate against Supabase Settings on mount so updates show even after refresh
+    void load(true).then(setName);
     return () => {
       listeners.delete(setName);
     };

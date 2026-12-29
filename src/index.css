@@ -8,81 +8,81 @@ All colors MUST be HSL for consistency.
 
 @layer base {
   :root {
-    /* Base colors - Clean Light Grey & Deep Navy #304B8E */
-    --background: 210 20% 98%;
-    --foreground: 223 50% 22%;
+    /* Unified Brand Palette: Emerald, Jade, Ivory, Antique Gold, Slate */
+    --background: 43 38% 96%;          /* Warm Ivory (#f9f6ef) */
+    --foreground: 215 28% 17%;         /* Deep Slate (#1e293b) */
 
-    /* Card system */
-    --card: 0 0% 100%;
-    --card-foreground: 223 50% 22%;
+    /* Card system — crisp pure ivory-white */
+    --card: 45 40% 99%;
+    --card-foreground: 215 28% 17%;
 
     /* Popover system */
-    --popover: 0 0% 100%;
-    --popover-foreground: 223 50% 22%;
+    --popover: 45 40% 99%;
+    --popover-foreground: 215 28% 17%;
 
-    /* Primary - Ocean Blue #4688BD */
-    --primary: 207 47% 51%;
-    --primary-foreground: 0 0% 100%;
-    --primary-light: 207 47% 60%;
-    --primary-dark: 223 50% 37%;
+    /* Primary — Rich Emerald (#065f46) */
+    --primary: 162 88% 20%;
+    --primary-foreground: 43 45% 97%;  /* Ivory text */
+    --primary-light: 166 78% 32%;      /* Jade (#129173) */
+    --primary-dark: 163 90% 13%;       /* Deep Forest Emerald */
 
-    /* Secondary - Clean Light Grey Surface */
-    --secondary: 210 20% 95%;
-    --secondary-foreground: 223 50% 28%;
-    --secondary-light: 210 20% 98%;
-    --secondary-dark: 210 18% 90%;
+    /* Secondary — Soft Ivory-Slate Surface */
+    --secondary: 42 26% 92%;
+    --secondary-foreground: 215 25% 24%;
+    --secondary-light: 43 38% 97%;
+    --secondary-dark: 40 20% 85%;
 
-    /* Muted tones */
-    --muted: 210 20% 96%;
-    --muted-foreground: 223 25% 42%;
+    /* Muted tones — Warm Slate */
+    --muted: 42 22% 93%;
+    --muted-foreground: 215 16% 38%;
 
-    /* Accent - Cyan #83D7EA */
-    --accent: 191 71% 72%;
-    --accent-foreground: 223 50% 22%;
-    --accent-light: 191 71% 82%;
-    --accent-dark: 191 71% 58%;
+    /* Accent — Antique Gold (#c89b3c) */
+    --accent: 41 56% 51%;
+    --accent-foreground: 215 32% 14%;
+    --accent-light: 42 62% 88%;
+    --accent-dark: 40 72% 38%;
 
-    /* Status colors */
-    --success: 160 65% 36%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 223 50% 20%;
-    --destructive: 0 78% 55%;
-    --destructive-foreground: 0 0% 100%;
+    /* Semantic statuses harmonized to palette */
+    --success: 160 80% 30%;            /* Jade Emerald */
+    --success-foreground: 43 45% 97%;
+    --warning: 41 72% 46%;             /* Antique Gold */
+    --warning-foreground: 215 32% 14%;
+    --destructive: 0 68% 48%;
+    --destructive-foreground: 43 45% 97%;
 
-    /* Border and input */
-    --border: 214 20% 90%;
-    --input: 214 20% 92%;
-    --ring: 207 47% 51%;
+    /* Border and input — Warm Slate-Ivory */
+    --border: 40 16% 84%;
+    --input: 40 16% 82%;
+    --ring: 166 78% 32%;               /* Jade focus ring */
 
     /* Layout and radius */
     --radius: 0.75rem;
 
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, #4688BD, #304B8E);
-    --gradient-secondary: linear-gradient(135deg, #F8FAFC, #83D7EA);
-    --gradient-hero: linear-gradient(135deg, #304B8E, #4688BD);
-    --gradient-accent: linear-gradient(135deg, #83D7EA, #4688BD);
+    /* Gradients — Emerald · Jade · Antique Gold */
+    --gradient-primary: linear-gradient(135deg, #064e3b 0%, #0d9488 100%);
+    --gradient-secondary: linear-gradient(135deg, #f9f6ef 0%, #e7f3ee 100%);
+    --gradient-hero: linear-gradient(135deg, #042f2e 0%, #065f46 58%, #0d9488 100%);
+    --gradient-accent: linear-gradient(135deg, #c89b3c 0%, #b8860b 100%);
 
-    /* Shadows for depth */
-    --shadow-sm: 0 2px 4px -2px hsl(223 50% 37% / 0.08);
-    --shadow-md: 0 8px 16px -4px hsl(223 50% 37% / 0.12);
-    --shadow-lg: 0 16px 32px -8px hsl(223 50% 37% / 0.16);
-    --shadow-xl: 0 24px 48px -12px hsl(223 50% 37% / 0.2);
+    /* Layered elevation shadows */
+    --shadow-sm: 0 1px 3px rgba(30, 41, 59, 0.06), 0 1px 2px rgba(6, 95, 70, 0.04);
+    --shadow-md: 0 6px 18px -4px rgba(6, 95, 70, 0.1), 0 2px 6px -2px rgba(30, 41, 59, 0.05);
+    --shadow-lg: 0 14px 32px -8px rgba(6, 78, 59, 0.16), 0 4px 10px -4px rgba(30, 41, 59, 0.06);
+    --shadow-xl: 0 24px 48px -12px rgba(4, 47, 46, 0.24);
 
     /* Animations */
     --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     --transition-bounce: all 0.45s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    /* Sidebar system - Deep Navy #304B8E */
-    --sidebar-background: 223 50% 37%;
-    --sidebar-foreground: 56 36% 96%;
-    --sidebar-primary: 191 71% 72%;
-    --sidebar-primary-foreground: 223 50% 20%;
-    --sidebar-accent: 223 50% 30%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 223 45% 28%;
-    --sidebar-ring: 191 71% 72%;
+    /* Sidebar system — Deep Emerald-Slate with Antique Gold Highlights */
+    --sidebar-background: 164 62% 11%;
+    --sidebar-foreground: 43 38% 95%;
+    --sidebar-primary: 41 58% 58%;
+    --sidebar-primary-foreground: 164 62% 10%;
+    --sidebar-accent: 164 52% 16%;
+    --sidebar-accent-foreground: 43 45% 97%;
+    --sidebar-border: 41 36% 32%;
+    --sidebar-ring: 41 58% 58%;
   }
 
   .dark {
@@ -137,10 +137,16 @@ All colors MUST be HSL for consistency.
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 0.9375rem;
     line-height: 1.55;
     overflow-x: clip;
     max-width: 100%;
+  }
+
+  h1, h2, h3 {
+    font-family: 'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif;
+    letter-spacing: -0.015em;
   }
 
   header,
@@ -198,6 +204,46 @@ All colors MUST be HSL for consistency.
   .admin-layout-root td {
     font-size: 0.875rem;
     /* 14px */
+  }
+
+  /* Distinct, GPU-composited hover effects for every card across all Admin pages */
+  .admin-layout-root .bg-card {
+    position: relative;
+    transition:
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.26s ease,
+      background-color 0.26s ease;
+  }
+
+  .admin-layout-root .bg-card:nth-child(4n + 1):hover {
+    transform: translateY(-4px);
+    border-color: rgba(13, 148, 136, 0.48);
+    box-shadow: 0 16px 32px -12px rgba(13, 148, 136, 0.24), 0 0 0 1px rgba(13, 148, 136, 0.14);
+  }
+
+  .admin-layout-root .bg-card:nth-child(4n + 2):hover {
+    transform: translateY(-3px) scale(1.006);
+    border-color: rgba(37, 99, 235, 0.45);
+    box-shadow: 0 14px 30px -10px rgba(37, 99, 235, 0.22), 0 0 0 1px rgba(56, 189, 248, 0.18);
+  }
+
+  .admin-layout-root .bg-card:nth-child(4n + 3):hover {
+    transform: translateY(-4px);
+    border-color: rgba(217, 119, 6, 0.46);
+    box-shadow: 0 16px 30px -12px rgba(217, 119, 6, 0.22), inset 0 2px 0 rgba(251, 191, 36, 0.55);
+  }
+
+  .admin-layout-root .bg-card:nth-child(4n):hover {
+    transform: translateY(-3px);
+    border-color: rgba(79, 70, 229, 0.45);
+    box-shadow: 0 16px 34px -12px rgba(15, 41, 74, 0.24), 0 0 0 1px rgba(99, 102, 241, 0.16);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .admin-layout-root .bg-card:hover {
+      transform: none !important;
+    }
   }
 
   /* Remove native up/down spinner arrows on all numeric inputs across all 20 ERP roles */
@@ -258,6 +304,24 @@ All colors MUST be HSL for consistency.
       padding: 0.5rem 0.625rem;
     }
   }
+}
+
+/* Hide scrollbar & scroll buttons on portal sidebars while keeping smooth wheel/touch scrolling */
+.sidebar-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.sidebar-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Lightweight GPU-composited animations for the unified college login page */

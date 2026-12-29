@@ -156,7 +156,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-white p-1.5 shadow-sm">
               <img
                 src={resolvedLogoSrc}
-                alt={collegeName && collegeName !== 'Your Institution' ? `${collegeName} Logo` : 'College Logo'}
+                alt={collegeName?.trim() ? `${collegeName.trim()} Logo` : 'College Logo'}
                 className="h-full w-full object-contain"
               />
             </span>
@@ -166,7 +166,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <span className="min-w-0">
               <span className="flex items-center gap-1.5">
                 <span className="truncate text-[13.5px] font-semibold tracking-tight text-white">
-                  {collegeName && collegeName !== 'Your Institution' ? collegeName : <InstitutionName />}
+                  {collegeName?.trim() ? collegeName.trim() : <InstitutionName />}
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-400/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sky-200">
                   <Sparkles className="h-2.5 w-2.5" />

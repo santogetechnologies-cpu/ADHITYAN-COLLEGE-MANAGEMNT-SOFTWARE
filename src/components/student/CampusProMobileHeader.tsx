@@ -98,7 +98,7 @@ export const CampusProMobileHeader: React.FC<MobileHeaderProps> = ({
             <div className="w-9 h-9 rounded-xl bg-[#F4F8FE] border border-blue-200/80 flex items-center justify-center p-1 shrink-0">
               <img
                 src={resolvedLogoSrc}
-                alt={collegeName && collegeName !== 'Your Institution' ? `${collegeName} Logo` : 'College Logo'}
+                alt={collegeName?.trim() ? `${collegeName.trim()} Logo` : 'College Logo'}
                 className="w-full h-full object-contain"
               />
             </div>
@@ -107,13 +107,13 @@ export const CampusProMobileHeader: React.FC<MobileHeaderProps> = ({
           <div className="min-w-0">
             <h1 className="text-[14.5px] font-extrabold text-slate-900 truncate leading-tight">
               {currentView === 'dashboard'
-                ? collegeName && collegeName !== 'Your Institution'
-                  ? collegeName
+                ? collegeName?.trim()
+                  ? collegeName.trim()
                   : <InstitutionName />
                 : pageTitle}
             </h1>
             <p className="text-[11px] font-semibold text-[#1D61E7] truncate leading-tight">
-              {currentView === 'dashboard' ? 'Student Portal' : (collegeName && collegeName !== 'Your Institution' ? collegeName : <InstitutionName />)}
+              {currentView === 'dashboard' ? 'Student Portal' : (collegeName?.trim() ? collegeName.trim() : <InstitutionName />)}
             </p>
           </div>
         </div>
