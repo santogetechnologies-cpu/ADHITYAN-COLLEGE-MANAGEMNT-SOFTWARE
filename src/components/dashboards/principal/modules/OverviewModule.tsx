@@ -74,140 +74,162 @@ export function OverviewModule({
       {/* -------------------------------------------------------------------- */}
       {/* 1. SUMMARY STATISTICS (8 CORE KPI METRICS)                           */}
       {/* -------------------------------------------------------------------- */}
-      <div>
-        <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-          Institutional Vital Metrics
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-3">
-          {/* 1. Total Students */}
-          <Card 
-            onClick={() => onNavigate('students')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Total Students</span>
-                <Users className="w-4 h-4 text-blue-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">{students.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Enrolled Paramedical</p>
-            </CardContent>
-          </Card>
-
-          {/* 2. Total Faculty & Staff */}
-          <Card 
-            onClick={() => onNavigate('faculty')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Faculty & Staff</span>
-                <GraduationCap className="w-4 h-4 text-emerald-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">{faculty.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Teaching & Clinical</p>
-            </CardContent>
-          </Card>
-
-          {/* 3. Total Departments */}
-          <Card 
-            onClick={() => onNavigate('departments')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Departments</span>
-                <Building2 className="w-4 h-4 text-purple-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">{departments.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Academic Programs</p>
-            </CardContent>
-          </Card>
-
-          {/* 4. Student Attendance */}
-          <Card 
-            onClick={() => onNavigate('attendance')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Student Attendance</span>
-                <Clock className="w-4 h-4 text-indigo-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">
-                {attendanceMetrics.totalRecords > 0 ? `${attendanceMetrics.rate}%` : '0.0%'}
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">
-                {attendanceMetrics.totalRecords > 0 ? `${attendanceMetrics.presentRecords} of ${attendanceMetrics.totalRecords} sessions` : 'No sessions logged'}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* 5. Faculty Attendance */}
-          <Card 
-            onClick={() => onNavigate('attendance')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Faculty On Duty</span>
-                <TrendingUp className="w-4 h-4 text-teal-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">
-                {faculty.length > 0 ? `${Math.max(0, faculty.length - pendingLeaves.length)} / ${faculty.length}` : '0 / 0'}
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">
-                {pendingLeaves.length > 0 ? `${pendingLeaves.length} on leave review` : 'All faculty active'}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* 6. Pending Approvals */}
-          <Card 
-            onClick={() => onNavigate('approvals')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Pending Approvals</span>
-                <ShieldCheck className="w-4 h-4 text-amber-600" />
-              </div>
-              <div className="text-2xl font-black text-amber-700 mt-1">{totalPendingApprovals}</div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Requires executive sanction</p>
-            </CardContent>
-          </Card>
-
-          {/* 7. Current Admissions */}
-          <Card 
-            onClick={() => onNavigate('admissions')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Admissions</span>
-                <UserCheck className="w-4 h-4 text-emerald-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">{admissions.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">
-                {approvedAdmissionsCount} approved candidates
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* 8. Upcoming Events */}
-          <Card 
-            onClick={() => onNavigate('events')}
-            className="bg-white border-slate-200/90 shadow-2xs hover:border-primary/50 transition-colors cursor-pointer"
-          >
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Upcoming Events</span>
-                <Calendar className="w-4 h-4 text-rose-600" />
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">{events.length}</div>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Academic & clinical</p>
-            </CardContent>
-          </Card>
+      <div className="w-full">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xs sm:text-sm font-extrabold text-[#002855] uppercase tracking-[0.14em] flex items-center gap-2">
+            <span className="h-4 w-1 rounded-full bg-gradient-to-b from-[#002855] to-sky-500 inline-block" />
+            Institutional Vital Metrics
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[
+            {
+              key: 'students',
+              label: 'Total Students',
+              value: students.length,
+              sub: 'Enrolled Paramedical',
+              valueCls: 'text-slate-900 group-hover:text-blue-700',
+              icon: Users,
+              iconBg: 'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+              bar: 'from-blue-500 via-sky-500 to-cyan-400',
+              borderHover: 'hover:border-blue-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(37,99,235,0.28)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-blue-50/50',
+              target: 'students' as PrincipalView,
+            },
+            {
+              key: 'faculty',
+              label: 'Faculty & Staff',
+              value: faculty.length,
+              sub: 'Teaching & Clinical',
+              valueCls: 'text-slate-900 group-hover:text-emerald-700',
+              icon: GraduationCap,
+              iconBg: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+              bar: 'from-emerald-500 via-teal-500 to-green-400',
+              borderHover: 'hover:border-emerald-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(5,150,105,0.28)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-emerald-50/50',
+              target: 'faculty' as PrincipalView,
+            },
+            {
+              key: 'departments',
+              label: 'Departments',
+              value: departments.length,
+              sub: 'Academic Programs',
+              valueCls: 'text-slate-900 group-hover:text-purple-700',
+              icon: Building2,
+              iconBg: 'bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white',
+              bar: 'from-purple-500 via-violet-500 to-fuchsia-400',
+              borderHover: 'hover:border-purple-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(147,51,234,0.28)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-purple-50/50',
+              target: 'departments' as PrincipalView,
+            },
+            {
+              key: 'student-attendance',
+              label: 'Student Attendance',
+              value: attendanceMetrics.totalRecords > 0 ? `${attendanceMetrics.rate}%` : '0.0%',
+              sub: attendanceMetrics.totalRecords > 0 ? `${attendanceMetrics.presentRecords} of ${attendanceMetrics.totalRecords} sessions` : 'No sessions logged',
+              valueCls: 'text-slate-900 group-hover:text-indigo-700',
+              icon: Clock,
+              iconBg: 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
+              bar: 'from-indigo-500 via-blue-500 to-sky-400',
+              borderHover: 'hover:border-indigo-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(79,70,229,0.28)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-indigo-50/50',
+              target: 'attendance' as PrincipalView,
+            },
+            {
+              key: 'faculty-duty',
+              label: 'Faculty On Duty',
+              value: faculty.length > 0 ? `${Math.max(0, faculty.length - pendingLeaves.length)} / ${faculty.length}` : '0 / 0',
+              sub: pendingLeaves.length > 0 ? `${pendingLeaves.length} on leave review` : 'All faculty active',
+              valueCls: 'text-slate-900 group-hover:text-teal-700',
+              icon: TrendingUp,
+              iconBg: 'bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white',
+              bar: 'from-teal-500 via-cyan-500 to-emerald-400',
+              borderHover: 'hover:border-teal-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(13,148,136,0.28)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-teal-50/50',
+              target: 'attendance' as PrincipalView,
+            },
+            {
+              key: 'approvals',
+              label: 'Pending Approvals',
+              value: totalPendingApprovals,
+              sub: 'Requires executive sanction',
+              valueCls: 'text-amber-700 group-hover:text-amber-800',
+              icon: ShieldCheck,
+              iconBg: 'bg-amber-50 text-amber-600 group-hover:bg-amber-500 group-hover:text-white',
+              bar: 'from-amber-500 via-orange-400 to-yellow-400',
+              borderHover: 'hover:border-amber-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(245,158,11,0.32)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-amber-50/60',
+              target: 'approvals' as PrincipalView,
+            },
+            {
+              key: 'admissions',
+              label: 'Admissions',
+              value: admissions.length,
+              sub: `${approvedAdmissionsCount} approved candidates`,
+              valueCls: 'text-slate-900 group-hover:text-emerald-700',
+              icon: UserCheck,
+              iconBg: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+              bar: 'from-emerald-500 via-lime-500 to-teal-400',
+              borderHover: 'hover:border-emerald-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(16,185,129,0.28)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-emerald-50/50',
+              target: 'admissions' as PrincipalView,
+            },
+            {
+              key: 'events',
+              label: 'Upcoming Events',
+              value: events.length,
+              sub: 'Academic & clinical',
+              valueCls: 'text-slate-900 group-hover:text-rose-700',
+              icon: Calendar,
+              iconBg: 'bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white',
+              bar: 'from-rose-500 via-pink-500 to-orange-400',
+              borderHover: 'hover:border-rose-300',
+              shadowHover: 'hover:shadow-[0_14px_28px_-10px_rgba(225,29,72,0.26)]',
+              bgHover: 'hover:bg-gradient-to-br hover:from-white hover:to-rose-50/50',
+              target: 'events' as PrincipalView,
+            },
+          ].map((metric) => {
+            const Icon = metric.icon;
+            return (
+              <Card
+                key={metric.key}
+                onClick={() => onNavigate(metric.target)}
+                className={`group relative overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-xs cursor-pointer transition-all duration-300 ease-out hover:-translate-y-1.5 active:translate-y-0 ${metric.borderHover} ${metric.shadowHover} ${metric.bgHover}`}
+              >
+                {/* Sliding top gradient accent revealed on hover */}
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${metric.bar} origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out`}
+                />
+                <CardContent className="p-4 relative z-10">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-600 group-hover:text-slate-800 transition-colors">
+                      {metric.label}
+                    </span>
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-110 group-hover:-rotate-3 group-hover:shadow-sm ${metric.iconBg}`}>
+                      <Icon className="w-[18px] h-[18px]" />
+                    </div>
+                  </div>
+                  <div className={`text-2xl sm:text-[28px] font-black tracking-tight mt-2 transition-colors duration-200 ${metric.valueCls}`}>
+                    {metric.value}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-slate-500 font-medium truncate">
+                      {metric.sub}
+                    </p>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-400 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:text-slate-700 transition-all duration-200 shrink-0" />
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       </div>
 
@@ -472,30 +494,6 @@ export function OverviewModule({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Important Alerts & Directives */}
-          <Card className="bg-white border-slate-200 shadow-2xs">
-            <CardHeader className="p-4 pb-3 border-b border-slate-100">
-              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>Institutional Directives</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 text-xs space-y-2">
-              <div className="p-2.5 bg-amber-50 rounded-lg border border-amber-200/60 text-amber-900">
-                <p className="font-semibold text-[11px]">Academic Schedule Compliance</p>
-                <p className="text-[10px] text-amber-800 mt-0.5 leading-relaxed">
-                  All clinical faculty must submit end-of-week lesson updates through the Teacher Portal for accreditation records.
-                </p>
-              </div>
-              <div className="p-2.5 bg-blue-50 rounded-lg border border-blue-200/60 text-blue-900">
-                <p className="font-semibold text-[11px]">Admissions Verification</p>
-                <p className="text-[10px] text-blue-800 mt-0.5 leading-relaxed">
-                  Review and sanction pending candidate submissions to automatically provision student & parent login credentials.
-                </p>
-              </div>
             </CardContent>
           </Card>
 

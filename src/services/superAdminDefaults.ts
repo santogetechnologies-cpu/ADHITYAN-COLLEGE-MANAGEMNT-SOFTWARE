@@ -829,8 +829,8 @@ export const DEFAULT_WIDGET_CATALOG: WidgetDefinition[] = [
 // DEFAULT GLOBAL INSTITUTIONAL SETTINGS
 // ============================================================================
 export const DEFAULT_GLOBAL_SETTINGS: GlobalSettingsConfig = {
-  institutionName: 'Adithyan College of Paramedical Sciences',
-  institutionCode: 'ADITHYAN-PARAMED-2026',
+  institutionName: '',
+  institutionCode: '',
   academicYear: '2026-2027',
   currentSemester: 'Odd Semester (2026)',
   contactEmail: '',

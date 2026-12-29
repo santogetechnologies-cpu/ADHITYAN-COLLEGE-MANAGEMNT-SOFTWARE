@@ -178,13 +178,9 @@ export function WorkflowEngineView() {
         {activeWorkflow && (
           <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center space-x-2">
-              <Badge className="bg-indigo-600 text-white font-semibold">
+              <Badge className="bg-[#0f294a] text-white font-semibold px-3 py-1 rounded-full">
                 {activeWorkflow.name}
               </Badge>
-              <Badge variant="outline" className="border-slate-300 text-slate-600">
-                Entity: {activeWorkflow.entityTable}
-              </Badge>
-              <span className="text-slate-500">Version: v{activeWorkflow.version}.0</span>
             </div>
 
             <div className="flex items-center space-x-2">
@@ -203,171 +199,208 @@ export function WorkflowEngineView() {
         )}
       </div>
 
-      {/* 2. Visual Multi-Stage Stepper & Inspector */}
+      {/* 2. Visual Multi-Stage Flow Pipeline & Editor */}
       {activeWorkflow && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">
-              Configured Stages ({activeWorkflow.stages.length} Total)
-            </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Configured Stages ({activeWorkflow.stages.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Step-by-step approval flow from submission to final decision
+              </p>
+            </div>
             <Button
               variant="outline"
               size="sm"
               onClick={handleAddStage}
-              className="text-xs h-8 border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+              className="text-xs h-9 px-3.5 rounded-xl border-[#1e4a7d]/25 text-[#0f294a] hover:bg-sky-50 font-semibold w-fit"
             >
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add Stage
+              <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Stage
             </Button>
           </div>
 
-          <div className="space-y-4">
-            {activeWorkflow.stages.map((stage, index) => (
-              <div
-                key={stage.id}
-                className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4 hover:border-slate-300 transition-all"
-              >
-                {/* Stage Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
+          {/* Compact Visual Flow Strip */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 px-4 py-3 shadow-2xs overflow-x-auto">
+            <div className="flex items-center gap-2 min-w-max">
+              {activeWorkflow.stages.map((stage, idx) => (
+                <React.Fragment key={`flow-${stage.id}`}>
+                  <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 border border-slate-200 pl-1.5 pr-3 py-1">
+                    <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#0f294a] to-[#2563a8] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                      {stage.order}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-800 whitespace-nowrap">
+                      {stage.name || `Stage ${stage.order}`}
+                    </span>
+                  </div>
+                  {idx < activeWorkflow.stages.length - 1 && (
+                    <ArrowRight className="w-4 h-4 text-sky-500 shrink-0" />
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+
+          {/* Connected Step-by-Step Stage Cards */}
+          <div className="relative space-y-0">
+            {activeWorkflow.stages.map((stage, index) => {
+              const isLast = index === activeWorkflow.stages.length - 1;
+              return (
+                <div key={stage.id} className="relative flex gap-3 sm:gap-5">
+                  {/* Timeline Step Spine */}
+                  <div className="flex flex-col items-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#0f294a] to-[#1e4a7d] text-white flex items-center justify-center font-extrabold text-xs shadow-sm ring-4 ring-[#f2f5fa] z-10 mt-4">
                       {stage.order}
                     </div>
-                    <div>
-                      <Input
-                        value={stage.name}
-                        onChange={(e) => handleUpdateStage(stage.id, { name: e.target.value })}
-                        className="h-7 text-xs font-bold text-slate-900 max-w-sm"
-                      />
-                    </div>
+                    {!isLast && (
+                      <div className="w-[2px] flex-1 bg-gradient-to-b from-[#1e4a7d]/40 to-sky-300/60 my-1" />
+                    )}
                   </div>
 
-                  <div className="flex items-center space-x-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveStage(stage.id)}
-                      className="text-rose-600 hover:bg-rose-50 h-7 text-xs px-2"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </div>
+                  {/* Stage Card */}
+                  <div className={`flex-1 min-w-0 ${isLast ? '' : 'pb-4'}`}>
+                    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-4 hover:border-sky-300 hover:shadow-sm transition-all">
+                      {/* Stage Header */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+                        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full shrink-0">
+                            Step {stage.order}
+                          </span>
+                          <Input
+                            value={stage.name}
+                            onChange={(e) => handleUpdateStage(stage.id, { name: e.target.value })}
+                            className="h-8 text-sm font-bold text-slate-900 border-slate-200 focus:border-[#0f294a] max-w-md"
+                          />
+                        </div>
 
-                {/* Stage Config Matrix */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-                  
-                  {/* Responsible Roles */}
-                  <div>
-                    <label className="font-semibold text-slate-700 block mb-1.5 flex items-center">
-                      <Users className="w-3.5 h-3.5 mr-1 text-slate-400" />
-                      Responsible Roles
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      {ALL_ROLES.map(r => {
-                        const isAssigned = stage.responsibleRoles.includes(r.key);
-                        return (
-                          <button
-                            key={r.key}
-                            type="button"
-                            onClick={() => {
-                              const nextRoles = isAssigned
-                                ? stage.responsibleRoles.filter(role => role !== r.key)
-                                : [...stage.responsibleRoles, r.key];
-                              handleUpdateStage(stage.id, { responsibleRoles: nextRoles });
-                            }}
-                            className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
-                              isAssigned
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                            }`}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveStage(stage.id)}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 h-8 text-xs px-2.5 rounded-lg w-fit shrink-0"
+                          title="Remove Stage"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1" />
+                          <span>Remove</span>
+                        </Button>
+                      </div>
+
+                      {/* Stage Config Matrix */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
+                        {/* Responsible Roles */}
+                        <div className="md:col-span-2 xl:col-span-1 space-y-1.5">
+                          <label className="font-semibold text-slate-700 flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5 text-sky-600" />
+                            Responsible Roles
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ALL_ROLES.map(r => {
+                              const isAssigned = stage.responsibleRoles.includes(r.key);
+                              return (
+                                <button
+                                  key={r.key}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextRoles = isAssigned
+                                      ? stage.responsibleRoles.filter(role => role !== r.key)
+                                      : [...stage.responsibleRoles, r.key];
+                                    handleUpdateStage(stage.id, { responsibleRoles: nextRoles });
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                                    isAssigned
+                                      ? 'bg-[#0f294a] text-white border-[#0f294a]'
+                                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {r.name.split(' ')[0]}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Required Approvals */}
+                        <div className="space-y-1.5">
+                          <label className="font-semibold text-slate-700 flex items-center gap-1">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                            Required Sign-offs
+                          </label>
+                          <Select
+                            value={String(stage.requiredApprovals)}
+                            onValueChange={(val) => handleUpdateStage(stage.id, { requiredApprovals: parseInt(val, 10) })}
                           >
-                            {r.name.split(' ')[0]}
-                          </button>
-                        );
-                      })}
+                            <SelectTrigger className="h-9 text-xs rounded-lg">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">1 Approval (Standard)</SelectItem>
+                              <SelectItem value="2">2 Approvals (Dual-Sign)</SelectItem>
+                              <SelectItem value="3">3 Approvals (Executive Council)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Rejection Behavior */}
+                        <div className="space-y-1.5">
+                          <label className="font-semibold text-slate-700 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                            Rejection Behavior
+                          </label>
+                          <Select
+                            value={stage.rejectionBehavior}
+                            onValueChange={(val: any) => handleUpdateStage(stage.id, { rejectionBehavior: val })}
+                          >
+                            <SelectTrigger className="h-9 text-xs rounded-lg">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="terminate">Terminate / Reject Entirely</SelectItem>
+                              <SelectItem value="return_to_previous">Return to Previous Stage</SelectItem>
+                              <SelectItem value="return_to_initiator">Return to Initiator for Correction</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Target Status On Approval */}
+                        <div className="space-y-1.5">
+                          <label className="font-semibold text-slate-700 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
+                            Status on Approval
+                          </label>
+                          <Input
+                            value={stage.targetStatusOnApproval}
+                            onChange={(e) => handleUpdateStage(stage.id, { targetStatusOnApproval: e.target.value })}
+                            className="h-9 text-xs font-mono rounded-lg"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Entry Notification */}
+                      <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Bell className="w-3.5 h-3.5 text-slate-500" />
+                          <span className="text-slate-700 font-medium">Notify applicant on entry</span>
+                          <Switch
+                            checked={stage.sendNotificationOnEntry}
+                            onCheckedChange={(c) => handleUpdateStage(stage.id, { sendNotificationOnEntry: c })}
+                          />
+                        </div>
+
+                        {stage.sendNotificationOnEntry && (
+                          <Input
+                            placeholder="Notification message sent when reaching this stage..."
+                            value={stage.notificationTemplate || ''}
+                            onChange={(e) => handleUpdateStage(stage.id, { notificationTemplate: e.target.value })}
+                            className="h-8 text-xs sm:max-w-md rounded-lg bg-slate-50/70 focus:bg-white"
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
-
-                  {/* Required Approvals */}
-                  <div>
-                    <label className="font-semibold text-slate-700 block mb-1.5 flex items-center">
-                      <ShieldCheck className="w-3.5 h-3.5 mr-1 text-slate-400" />
-                      Required Sign-offs
-                    </label>
-                    <Select
-                      value={String(stage.requiredApprovals)}
-                      onValueChange={(val) => handleUpdateStage(stage.id, { requiredApprovals: parseInt(val, 10) })}
-                    >
-                      <SelectTrigger className="h-7 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="1">1 Approval (Standard)</SelectItem>
-                        <SelectItem value="2">2 Approvals (Dual-Sign)</SelectItem>
-                        <SelectItem value="3">3 Approvals (Executive Council)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Rejection Behavior */}
-                  <div>
-                    <label className="font-semibold text-slate-700 block mb-1.5 flex items-center">
-                      <AlertCircle className="w-3.5 h-3.5 mr-1 text-slate-400" />
-                      Rejection Behavior
-                    </label>
-                    <Select
-                      value={stage.rejectionBehavior}
-                      onValueChange={(val: any) => handleUpdateStage(stage.id, { rejectionBehavior: val })}
-                    >
-                      <SelectTrigger className="h-7 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="terminate">Terminate / Reject Entirely</SelectItem>
-                        <SelectItem value="return_to_previous">Return to Previous Stage</SelectItem>
-                        <SelectItem value="return_to_initiator">Return to Initiator for Correction</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Target Status On Approval */}
-                  <div>
-                    <label className="font-semibold text-slate-700 block mb-1.5 flex items-center">
-                      <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-slate-400" />
-                      Status on Approval
-                    </label>
-                    <Input
-                      value={stage.targetStatusOnApproval}
-                      onChange={(e) => handleUpdateStage(stage.id, { targetStatusOnApproval: e.target.value })}
-                      className="h-7 text-xs font-mono"
-                    />
-                  </div>
-
                 </div>
-
-                {/* Entry Notification */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <div className="flex items-center space-x-2">
-                    <Bell className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="text-slate-600">Send Notification Alert on Entry:</span>
-                    <Switch
-                      checked={stage.sendNotificationOnEntry}
-                      onCheckedChange={(c) => handleUpdateStage(stage.id, { sendNotificationOnEntry: c })}
-                    />
-                  </div>
-
-                  {stage.sendNotificationOnEntry && (
-                    <Input
-                      placeholder="Notification text..."
-                      value={stage.notificationTemplate || ''}
-                      onChange={(e) => handleUpdateStage(stage.id, { notificationTemplate: e.target.value })}
-                      className="h-7 text-xs max-w-md"
-                    />
-                  )}
-                </div>
-
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

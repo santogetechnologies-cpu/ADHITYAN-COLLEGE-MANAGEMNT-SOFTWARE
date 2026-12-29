@@ -866,7 +866,7 @@ export default function PrincipalDashboard() {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full min-w-0 mx-auto">
+        <main className="flex-1 p-2 sm:p-4 w-full min-w-0">
           {loading ? (
             <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-3">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -875,11 +875,8 @@ export default function PrincipalDashboard() {
               </p>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-6 w-full">
               {renderModule()}
-              {currentView === 'dashboard' && (
-                <FrontDeskEnquiriesCard enquiries={enquiries} onRefresh={loadData} />
-              )}
             </div>
           )}
         </main>

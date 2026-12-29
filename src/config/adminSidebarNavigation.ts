@@ -161,7 +161,7 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
       },
       {
         id: 'teachers',
-        title: 'Department-wise Staff Management',
+        title: 'Department-wise Staff',
         shortTitle: 'Department Staff',
         url: '/admin/teachers',
         icon: Users,

@@ -25,7 +25,11 @@ interface CollegeContextType {
 }
 
 const PLACEHOLDER: College = { id: INSTITUTION_ID, name: 'Your Institution', code: 'INST', institution_type: 'Paramedical', contact_email: '' };
-const CollegeContext = createContext<CollegeContextType | undefined>(undefined);
+// Persist context identity across Vite HMR reloads so mounted providers and consumers always match.
+const COLLEGE_CONTEXT_KEY = '__adhityan_college_context__';
+const g = globalThis as unknown as Record<string, React.Context<CollegeContextType | undefined> | undefined>;
+const CollegeContext: React.Context<CollegeContextType | undefined> =
+  g[COLLEGE_CONTEXT_KEY] ?? (g[COLLEGE_CONTEXT_KEY] = createContext<CollegeContextType | undefined>(undefined));
 
 export function CollegeProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();

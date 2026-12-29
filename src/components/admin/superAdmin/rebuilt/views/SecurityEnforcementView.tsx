@@ -55,11 +55,6 @@ export function SecurityEnforcementView() {
             </p>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <Badge className="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs font-semibold">
-              <Lock className="w-3 h-3 mr-1 text-emerald-600" /> RLS Enforcement Active
-            </Badge>
-          </div>
         </div>
       </div>
 
