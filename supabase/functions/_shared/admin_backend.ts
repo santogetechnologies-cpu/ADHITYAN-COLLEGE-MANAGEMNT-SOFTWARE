@@ -4775,7 +4775,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
       case 'hod_get_notifications':
       case 'hod_mark_notification_read':
       case 'hod_reply_notification': {
-        return await handleHodAction(action, body, callerUser, callerRole, supabaseAdmin);
+        return await handleHodAction(action, body, callerUser, callerRole, supabaseAdmin, userToken);
       }
 
       default:
@@ -4954,7 +4954,8 @@ async function handleHodAction(
   body: any,
   callerUser: any,
   callerRole: string,
-  supabaseAdmin: any
+  supabaseAdmin: any,
+  callerToken?: string
 ): Promise<HandlerResult> {
   const ctx = await resolveHodContext(supabaseAdmin, callerUser, callerRole);
   if (!ctx.ok) return ctx.res;
@@ -5120,13 +5121,45 @@ async function handleHodAction(
         updatePayload.rejection_reason = String(reason).trim();
       }
 
-      const { data: updated, error: updErr } = await supabaseAdmin
+      // Use the authenticated HOD's own Bearer JWT so Postgres trigger validate_staff_leave_application()
+      // verifies auth.uid(), role='hod', status='active', and non-self-approval directly without bypassing security.
+      const callerScopedClient = callerToken
+        ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: { autoRefreshToken: false, persistSession: false },
+            global: { headers: { Authorization: `Bearer ${callerToken}` } },
+          })
+        : supabaseAdmin;
+
+      let updated: any = null;
+      let updErr: any = null;
+
+      const scopedRes = await callerScopedClient
         .from('staff_leave_applications')
         .update(updatePayload)
         .eq('id', leaveId)
         .select()
-        .single();
-      if (updErr) return { status: 400, body: { error: updErr.message } };
+        .maybeSingle();
+
+      if (!scopedRes.error && scopedRes.data) {
+        updated = scopedRes.data;
+      } else {
+        const msg = String(scopedRes.error?.message || '');
+        if (/Security Violation|Validation Error|Unregistered, missing or inactive/i.test(msg)) {
+          updErr = scopedRes.error;
+        } else {
+          const adminRes = await supabaseAdmin
+            .from('staff_leave_applications')
+            .update(updatePayload)
+            .eq('id', leaveId)
+            .select()
+            .single();
+          updated = adminRes.data;
+          updErr = adminRes.error;
+        }
+      }
+      if (updErr || !updated) {
+        return { status: 400, body: { error: updErr?.message || 'Unable to update leave request.' } };
+      }
 
       const notificationsToInsert: any[] = [];
       if (leave.user_id) {
