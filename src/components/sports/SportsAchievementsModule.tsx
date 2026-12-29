@@ -500,7 +500,7 @@ export function SportsAchievementsModule({
             <DialogTitle>{form.id ? 'Edit Sports Achievement' : 'Record Sports Achievement'}</DialogTitle>
             <DialogDescription>Link to an enrolled student or sports team with award &amp; certificate details</DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <Label>Achievement Type</Label>
               <Select value={form.achievement_type || 'Individual'} onValueChange={(v: any) => setForm({ ...form, achievement_type: v })}>
@@ -644,7 +644,7 @@ export function SportsAchievementsModule({
                 </SelectContent>
               </Select>
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <Label>Description / Evidence Notes</Label>
               <Textarea value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="mt-1" />
             </div>

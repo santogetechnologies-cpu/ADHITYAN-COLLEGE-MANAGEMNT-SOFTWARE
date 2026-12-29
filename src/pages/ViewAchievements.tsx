@@ -250,13 +250,13 @@ const ViewAchievements = () => {
         {/* Child Selector for Parents with Multiple Children */}
         {user?.role === 'parent' && linkedChildren.length > 1 && (
           <Card className="border-secondary/40 shadow-sm">
-            <CardContent className="pt-4 flex items-center justify-between">
+            <CardContent className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center space-x-2">
                 <GraduationCap className="w-5 h-5 text-primary" />
                 <Label className="font-semibold text-sm">Select Student:</Label>
               </div>
               <Select value={selectedChildId} onValueChange={setSelectedChildId}>
-                <SelectTrigger className="w-60">
+                <SelectTrigger className="w-full sm:w-60">
                   <SelectValue placeholder="Choose Child" />
                 </SelectTrigger>
                 <SelectContent>
@@ -300,7 +300,7 @@ const ViewAchievements = () => {
                     return (
                       <Card key={achievement.id} className="relative">
                         <CardHeader className="pb-3">
-                          <div className="flex items-start justify-between">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                             <div className="flex items-center gap-3">
                               <div className="p-2 rounded-lg bg-muted">
                                 <IconComponent className={`h-6 w-6 ${getIconColor(achievement.type)}`} />

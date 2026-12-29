@@ -303,7 +303,7 @@ const ReportConcern = () => {
     <div className="min-h-screen bg-background">
       <header className="w-full border-b bg-card/50 backdrop-blur-sm">
         <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4 min-w-0">
               <Button 
                 variant="ghost" 

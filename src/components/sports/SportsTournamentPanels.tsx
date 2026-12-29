@@ -89,7 +89,7 @@ export function SportsCategoriesPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <CardTitle>Dynamic Sports Categories</CardTitle>
           <CardDescription>Configure sports, competition formats, player limits, and rules.</CardDescription>
@@ -149,8 +149,8 @@ export function SportsCategoriesPanel({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Add Sport Category</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="sm:col-span-2">
               <Label>Sport Name *</Label>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Cricket, Badminton, Athletics" className="mt-1" />
             </div>
@@ -210,7 +210,7 @@ export function SportsCategoriesPanel({
                 />
               </div>
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <Label>Rules &amp; Scoring Notes</Label>
               <Input value={form.rules} onChange={(e) => setForm({ ...form, rules: e.target.value })} placeholder="e.g. Best of 3 sets / 20 overs" className="mt-1" />
             </div>
@@ -350,7 +350,7 @@ export function SportsFixturesPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <CardTitle>Match Fixtures &amp; Live Scores</CardTitle>
           <CardDescription>Schedule matches, record scores, and track winners, qualifiers &amp; eliminations.</CardDescription>
@@ -417,8 +417,8 @@ export function SportsFixturesPanel({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Schedule Match Fixture</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="sm:col-span-2">
               <Label>Tournament / Event *</Label>
               <Select
                 value={form.event_id}
@@ -438,7 +438,7 @@ export function SportsFixturesPanel({
                 </SelectContent>
               </Select>
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <Label>Sport *</Label>
               <Select
                 value={form.sport}
@@ -479,7 +479,7 @@ export function SportsFixturesPanel({
               <Label>Start Time</Label>
               <Input type="time" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} className="mt-1" />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <Label>Venue / Ground</Label>
               <Input value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} className="mt-1" />
             </div>
@@ -496,7 +496,7 @@ export function SportsFixturesPanel({
         <DialogContent>
           <DialogHeader><DialogTitle>Update Score &amp; Result</DialogTitle></DialogHeader>
           {scoreTarget && (
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <Label>{scoreTarget.team_a} Score</Label>
                 <Input type="number" min="0" value={scoreTarget.score_a} onChange={(e) => setScoreTarget({ ...scoreTarget, score_a: Number(e.target.value) || 0 })} className="mt-1" />
@@ -505,7 +505,7 @@ export function SportsFixturesPanel({
                 <Label>{scoreTarget.team_b} Score</Label>
                 <Input type="number" min="0" value={scoreTarget.score_b} onChange={(e) => setScoreTarget({ ...scoreTarget, score_b: Number(e.target.value) || 0 })} className="mt-1" />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <Label>Sport-Specific Score Details (Overs / Sets / Goals)</Label>
                 <Input value={scoreTarget.score_details} onChange={(e) => setScoreTarget({ ...scoreTarget, score_details: e.target.value })} placeholder="e.g. 145/6 (20 ov) vs 138/8 (20 ov)" className="mt-1" />
               </div>
@@ -595,7 +595,7 @@ export function SportsStandingsAndAchievementsPanel({
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2"><Trophy className="w-4 h-4 text-[#4688BD]" /> Points Table &amp; Standings</CardTitle>
             <CardDescription>Calculated automatically from completed match results.</CardDescription>
@@ -717,7 +717,7 @@ export function SportsStandingsAndAchievementsPanel({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Record Sports Achievement</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <Label>Student ID</Label>
               <Input value={form.student_id} onChange={(e) => setForm({ ...form, student_id: e.target.value })} placeholder="e.g. STU-2026-001" className="mt-1" />

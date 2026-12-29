@@ -1,14 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth, UserRole } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import { ROLE_CONFIGS } from '@/config/roles';
 import { permissionEnforcementService } from '@/services/permissionEnforcementService';
-import { RoleSelection } from '@/components/RoleSelection';
 import { LoginForm } from '@/components/LoginForm';
 
 const Index = () => {
-  const [selectedRole, setSelectedRole] = useState<UserRole | undefined>(undefined);
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -31,21 +28,7 @@ const Index = () => {
     navigate(homePath, { replace: true });
   }, [user, navigate, location.pathname]);
 
-  const handleSelectRole = (role?: UserRole) => {
-    setSelectedRole(role);
-    setIsLoginOpen(true);
-  };
-
-  const handleBackToRoleSelection = () => {
-    setIsLoginOpen(false);
-    setSelectedRole(undefined);
-  };
-
-  if (isLoginOpen) {
-    return <LoginForm role={selectedRole} onBack={handleBackToRoleSelection} />;
-  }
-
-  return <RoleSelection onSelectRole={handleSelectRole} />;
+  return <LoginForm unified />;
 };
 
 export default Index;

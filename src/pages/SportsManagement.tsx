@@ -170,8 +170,8 @@ export default function SportsManagement() {
             <TabsTrigger value="summary">By sport</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="events"><Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Events</CardTitle><CardDescription>Tournaments, meets and practice matches.</CardDescription></div>
-            <div className="flex gap-2"><Button variant="outline" disabled={!events.length} onClick={() => exportToCSV('sports-events', ['Event', 'Sport', 'Date', 'Status', 'Participants', 'Teams'], events.map((e) => [e.name, e.sport, e.date, e.status, e.participants, e.teams]))}><Download className="w-4 h-4 mr-1" />Export</Button>
+          <TabsContent value="events"><Card><CardHeader><div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div><CardTitle>Events</CardTitle><CardDescription>Tournaments, meets and practice matches.</CardDescription></div>
+            <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!events.length} onClick={() => exportToCSV('sports-events', ['Event', 'Sport', 'Date', 'Status', 'Participants', 'Teams'], events.map((e) => [e.name, e.sport, e.date, e.status, e.participants, e.teams]))}><Download className="w-4 h-4 mr-1" />Export</Button>
               {canEdit && <Button onClick={openAddEvent}><Plus className="w-4 h-4 mr-1" />Add event</Button>}</div></div></CardHeader>
             <CardContent><Table><TableHeader><TableRow><TableHead>Event</TableHead><TableHead>Sport</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Participants</TableHead><TableHead className="text-right">Teams</TableHead><TableHead /></TableRow></TableHeader><TableBody>
               {events.length === 0 ? <TableRow><TableCell colSpan={7} className="text-center py-10 text-sm text-muted-foreground"><Trophy className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />No sports events yet.</TableCell></TableRow> : events.map((e) => {
@@ -192,8 +192,8 @@ export default function SportsManagement() {
               })}
             </TableBody></Table></CardContent></Card></TabsContent>
 
-          <TabsContent value="teams"><Card><CardHeader><div className="flex items-start justify-between"><div><CardTitle>Teams</CardTitle><CardDescription>Squads, captains and coaches.</CardDescription></div>
-            {canEdit && <Button onClick={() => { setTm(blankTm); setTmOpen(true); }}><Plus className="w-4 h-4 mr-1" />Add team</Button>}</div></CardHeader>
+          <TabsContent value="teams"><Card><CardHeader><div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div><CardTitle>Teams</CardTitle><CardDescription>Squads, captains and coaches.</CardDescription></div>
+            {canEdit && <Button className="w-fit" onClick={() => { setTm(blankTm); setTmOpen(true); }}><Plus className="w-4 h-4 mr-1" />Add team</Button>}</div></CardHeader>
             <CardContent><Table><TableHeader><TableRow><TableHead>Sport</TableHead><TableHead>Category</TableHead><TableHead>Captain</TableHead><TableHead>Coach</TableHead><TableHead className="text-right">Members</TableHead><TableHead>Achievements</TableHead><TableHead /></TableRow></TableHeader><TableBody>
               {teams.length === 0 ? <TableRow><TableCell colSpan={7} className="text-center py-10 text-sm text-muted-foreground"><Users className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />No teams yet.</TableCell></TableRow> : teams.map((t) => (
                 <TableRow key={t.id}><TableCell className="font-medium">{t.sport}</TableCell><TableCell>{t.category}</TableCell><TableCell>{t.captain}</TableCell><TableCell>{t.coach}</TableCell><TableCell className="text-right">{t.members_count}</TableCell>
@@ -237,9 +237,9 @@ export default function SportsManagement() {
       </main>
 
       <Dialog open={evOpen} onOpenChange={setEvOpen}><DialogContent><DialogHeader><DialogTitle>{ev.id ? 'Edit event' : 'Add event'}</DialogTitle></DialogHeader>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2 space-y-1"><Label>Event Name</Label><Input value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} /></div>
-          <div className="col-span-2 space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="sm:col-span-2 space-y-1"><Label>Event Name</Label><Input value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} /></div>
+          <div className="sm:col-span-2 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label>Sport Type(s)</Label>
               <span className="text-xs text-muted-foreground">Add one or more sports</span>
@@ -307,7 +307,7 @@ export default function SportsManagement() {
         </div><DialogFooter><Button variant="outline" onClick={() => setEvOpen(false)}>Cancel</Button><Button onClick={saveEv} disabled={busy}>Save</Button></DialogFooter></DialogContent></Dialog>
 
       <Dialog open={tmOpen} onOpenChange={setTmOpen}><DialogContent><DialogHeader><DialogTitle>{tm.id ? 'Edit team' : 'Add team'}</DialogTitle></DialogHeader>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1"><Label>Sport</Label><Input value={tm.sport} onChange={(e) => setTm({ ...tm, sport: e.target.value })} /></div>
           <div className="space-y-1"><Label>Category</Label><Input value={tm.category} onChange={(e) => setTm({ ...tm, category: e.target.value })} placeholder="Men / Women / Mixed" /></div>
           <div className="space-y-1"><Label>Captain</Label><Input value={tm.captain} onChange={(e) => setTm({ ...tm, captain: e.target.value })} /></div>

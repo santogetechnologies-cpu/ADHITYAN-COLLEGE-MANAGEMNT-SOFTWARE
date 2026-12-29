@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { toast } from '@/hooks/use-toast';
-import { Loader2, User, Mail, Lock, KeyRound, ShieldAlert, Sparkles, CheckCircle2, RefreshCw, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Mail, Lock, LogIn, KeyRound, ShieldCheck, CheckCircle2, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { ROLE_CONFIGS } from '@/config/roles';
 import { parentLinkingService } from '@/services/parentLinkingService';
 import { studentParentAuthService } from '@/services/studentParentAuthService';
@@ -28,7 +27,8 @@ import {
 
 interface LoginFormProps {
   role?: UserRole;
-  onBack: () => void;
+  onBack?: () => void;
+  unified?: boolean;
 }
 
 export const ROLE_LABELS: Record<string, string> = {
@@ -49,13 +49,16 @@ export const ROLE_LABELS: Record<string, string> = {
   storekeeper: 'Store Dashboard',
   transport_driver: 'Transport Driver Dashboard',
   driver: 'Transport Driver Dashboard',
+  hod: 'Head of Department (HOD) Portal',
   naac_coordinator: 'NAAC Coordinator Dashboard',
 };
 
-export function LoginForm({ role, onBack }: LoginFormProps) {
+export function LoginForm({ role, onBack, unified = false }: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetStep, setResetStep] = useState<'email' | 'otp' | 'password'>('email');
   const [resetOtp, setResetOtp] = useState('');
@@ -121,7 +124,9 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
     }
   }, []);
 
-  const currentRoleTitle = role ? (ROLE_LABELS[role] || `${role} Portal`) : 'Institutional Portal Sign In';
+  const currentRoleTitle = role
+    ? (ROLE_LABELS[role] || `${role} Portal`)
+    : 'Sign in to your campus';
 
   const getIdentifierConfig = () => {
     if (role === 'student') {
@@ -136,6 +141,12 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
         placeholder: 'e.g. PAR-2026-1001, mobile, or email',
       };
     }
+    if (!role) {
+      return {
+        label: 'Email, Student / Parent ID, or Mobile',
+        placeholder: 'e.g. name@college.edu, STU-2026-1001, or mobile',
+      };
+    }
     return {
       label: 'Email Address or Mobile',
       placeholder: 'e.g. staff@adhityan.edu.in or registered mobile',
@@ -144,9 +155,14 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (submitLockRef.current || isLoading) return;
+
     const identifier = email.trim();
-    if (!identifier) return;
+    if (!identifier || !password) return;
+
+    submitLockRef.current = true;
+    setSubmitting(true);
+    try {
 
     // 1. Role-specific input validation rules (Cross-role identifiers are strictly blocked)
     const upperId = identifier.toUpperCase();
@@ -254,6 +270,10 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
         description: "Invalid login credentials. Please check your username and password and try again.",
         variant: "destructive",
       });
+    }
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -439,50 +459,164 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-hero p-4">
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="text-center space-y-3">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-white p-1.5 shadow-md border border-slate-100 flex items-center justify-center">
-            <img 
-              src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png" 
-              alt="Adithyan College Logo" 
+    <div
+      className="relative min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-clip text-[#002855] flex flex-col justify-between bg-[#f6f4ef]"
+      style={{ fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" }}
+    >
+      {/* Exact user-provided login page background image (preserved untouched) */}
+      <img
+        src="/images/login-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none select-none fixed inset-0 w-full h-full object-cover object-center lg:object-bottom z-0"
+        loading="eager"
+        decoding="async"
+      />
+
+      {/* Top Institutional Header Bar */}
+      <header className="relative z-20 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 pt-5 sm:pt-7 flex items-center justify-between gap-4 login-fade-up">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/90 p-1 shadow-xs border border-[#002855]/10 flex items-center justify-center shrink-0">
+            <img
+              src="/lovable-uploads/8ea95178-bb37-43e2-ae4d-595e31707954.png"
+              alt="Adhityan Institute Logo"
               className="w-full h-full object-contain"
+              loading="eager"
+              decoding="async"
             />
           </div>
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-widest text-primary block"><InstitutionName /></span>
-            <CardTitle className="text-2xl font-bold mt-1">
-              {currentRoleTitle}
-            </CardTitle>
+          <div className="h-10 w-px bg-[#002855]/30 shrink-0" />
+          <div className="min-w-0">
+            <p
+              className="text-xs sm:text-[15px] font-extrabold tracking-[0.04em] uppercase text-[#002855] truncate"
+              style={{ fontFamily: "'Montserrat', sans-serif" }}
+            >
+              <InstitutionName />
+            </p>
+            <p className="text-[11px] sm:text-xs text-[#2b4260] truncate">
+              Academic &amp; Campus Management ERP
+            </p>
           </div>
-          <CardDescription>
-            Enter your authenticated credentials to access your dashboard
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
+        </div>
+
+        <div className="hidden md:flex items-center gap-5 shrink-0">
+          <span className="h-px w-24 lg:w-32 bg-[#002855]/30" />
+          <span
+            className="text-[12px] font-semibold tracking-[0.26em] text-[#002855] uppercase whitespace-nowrap"
+            style={{ fontFamily: "'Montserrat', sans-serif" }}
+          >
+            Learn &nbsp;•&nbsp; Grow &nbsp;•&nbsp; Achieve
+          </span>
+          <span className="w-3.5 h-3.5 bg-[#002855] inline-block shrink-0" />
+        </div>
+      </header>
+
+      {/* Main Asymmetric Split Composition */}
+      <main className="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 pt-6 lg:pt-2 pb-6 lg:pb-0 grid grid-cols-1 lg:grid-cols-12 items-start lg:items-center gap-8 lg:gap-6">
+        {/* Left Oversized Branding + Tagline */}
+        <section className="relative z-20 lg:col-span-7 flex flex-col justify-start lg:self-start lg:pt-6 xl:pt-8 min-w-0 login-fade-up">
+          <div className="w-full max-w-[780px]">
+            <h1
+              className="font-black uppercase text-[#002855] leading-[0.86] tracking-[-0.025em] select-none"
+              style={{
+                fontFamily: "'Montserrat', sans-serif",
+                fontSize: 'clamp(3.15rem, 8.9vw, 8.1rem)',
+              }}
+            >
+              ADHITYAN
+            </h1>
+            <div className="mt-2 sm:mt-3 flex items-center gap-5 sm:gap-7">
+              <span
+                className="text-sm sm:text-xl lg:text-[23px] font-medium tracking-[0.55em] uppercase text-[#002855] whitespace-nowrap"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
+              >
+                Institute
+              </span>
+              <span className="h-px flex-1 bg-[#002855]/35" />
+            </div>
+          </div>
+
+          <div className="flex items-stretch gap-4 pt-5 sm:pt-7 lg:pt-8">
+            <span className="w-[3.5px] rounded-full bg-[#002855] shrink-0" />
+            <p
+              className="text-xl sm:text-2xl lg:text-[29px] leading-[1.28] text-[#102642]"
+              style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+            >
+              Empowering Education.
+              <br />
+              <span className="font-normal">Building </span>
+              <span className="font-extrabold text-[#002855]">Futures.</span>
+            </p>
+          </div>
+        </section>
+
+        {/* Right Compact Sign-In Column */}
+        <section className="relative z-20 lg:col-span-5 flex flex-col justify-center items-center lg:items-end w-full lg:pr-4 xl:pr-8 lg:pb-12 login-fade-up-delay">
+          <div className="w-full max-w-[390px] space-y-5 sm:space-y-6 bg-white/85 lg:bg-transparent border border-slate-200/80 lg:border-0 rounded-2xl lg:rounded-none p-5 sm:p-6 lg:p-0 shadow-sm lg:shadow-none">
             <div className="space-y-2">
-              <Label htmlFor="email">{getIdentifierConfig().label}</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                <Input
-                  id="email"
-                  type="text"
-                  placeholder={getIdentifierConfig().placeholder}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="pl-10 text-sm"
-                  required
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                />
-              </div>
+              <div className="w-14 h-[3.5px] bg-[#002855] rounded-full" />
+              <h2
+                className="text-[34px] sm:text-[44px] font-extrabold tracking-[-0.02em] leading-[1.08]"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
+              >
+                <span className="text-[#002855]">Welcome </span>
+                <span className="text-[#2164ad]">back</span>
+              </h2>
+              <p className="text-[15px] sm:text-[17px] font-medium text-[#243b5a]">
+                {currentRoleTitle}
+              </p>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="sr-only">
+                  {getIdentifierConfig().label}
+                </Label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#002855]/80 w-[18px] h-[18px] pointer-events-none" />
+                  <Input
+                    id="email"
+                    type="text"
+                    placeholder={getIdentifierConfig().placeholder}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="pl-11 h-[48px] text-[14px] text-[#002855] placeholder:text-[#5c6f85] bg-white/55 border-[#b7c4d3] focus:border-[#002855] focus:bg-white rounded-[10px] shadow-none transition-colors"
+                    required
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    disabled={submitting || isLoading}
+                  />
+                </div>
+              </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="password" className="sr-only">Password</Label>
+              <div className="relative">
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#002855]/75 w-[18px] h-[18px] pointer-events-none" />
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="pl-11 pr-11 h-[48px] text-[14px] text-[#002855] placeholder:text-[#5c6f85] bg-white/55 border-[#b7c4d3] focus:border-[#002855] focus:bg-white rounded-[10px] shadow-none transition-colors"
+                  required
+                  disabled={submitting || isLoading}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3b5270] hover:text-[#002855] transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
+                </button>
+              </div>
+              <div className="flex justify-end pt-0.5">
                 <Dialog
                   open={isResetOpen}
                   onOpenChange={(open) => {
@@ -493,7 +627,7 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                   <DialogTrigger asChild>
                     <button
                       type="button"
-                      className="text-xs text-primary hover:underline font-medium"
+                      className="text-xs font-semibold text-[#1e60a8] hover:text-[#002855] hover:underline transition-colors"
                       onClick={() => resetForgotFlowState(email.includes('@') ? email : '')}
                     >
                       Forgot password?
@@ -668,42 +802,23 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
                   </DialogContent>
                 </Dialog>
               </div>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="pl-10 pr-10"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  title={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
             </div>
 
-            <Button 
-              type="submit" 
-              className="w-full bg-gradient-primary hover:bg-primary-dark transition-smooth"
-              disabled={isLoading}
+            <Button
+              type="submit"
+              className="w-full h-12 text-sm font-semibold bg-[#002855] hover:bg-[#001d3d] text-white rounded-xl shadow-xs transition-all"
+              disabled={submitting || isLoading}
             >
-              {isLoading ? (
+              {submitting || isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Signing in...
                 </>
               ) : (
-                'Sign In'
+                <>
+                  <LogIn className="mr-2 h-4 w-4" />
+                  Sign In
+                </>
               )}
             </Button>
           </form>
@@ -752,23 +867,65 @@ export function LoginForm({ role, onBack }: LoginFormProps) {
               </form>
             </DialogContent>
           </Dialog>
-          
-          <div className="rounded-md bg-muted/40 p-3 text-center border border-muted">
-            <p className="text-xs text-muted-foreground flex items-center justify-center gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-muted-foreground" />
-              Accounts are provisioned exclusively by Institutional Administration.
+
+          {/* Centered Shield Security Divider */}
+          <div className="pt-2 space-y-2 text-center">
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-[#002855]/15" />
+              <ShieldCheck className="w-[18px] h-[18px] text-[#002855]/85 shrink-0" />
+              <span className="h-px flex-1 bg-[#002855]/15" />
+            </div>
+            <p className="text-xs font-medium text-[#2c4360]">
+              Secure access to your institution
             </p>
           </div>
-          
-          <Button 
-            variant="ghost" 
-            className="w-full"
-            onClick={onBack}
-          >
-            ← Back to Portal Selection
-          </Button>
-        </CardContent>
-      </Card>
+
+          {!unified && onBack && (
+            <Button
+              variant="ghost"
+              className="w-full text-[#002855] hover:bg-[#002855]/5"
+              onClick={onBack}
+            >
+              ← Back to Portal Selection
+            </Button>
+          )}
+          </div>
+        </section>
+
+        {/* Subtle dot matrix accent (bottom right above blue wave, desktop) */}
+        <svg
+          aria-hidden="true"
+          className="hidden lg:block pointer-events-none absolute right-10 bottom-10 text-[#002855]/90"
+          width="66"
+          height="24"
+          viewBox="0 0 66 24"
+          fill="currentColor"
+        >
+          {[0, 14, 28, 42, 56].map((x) => (
+            <g key={x}>
+              <circle cx={x + 3} cy="5" r="2.2" />
+              <circle cx={x + 3} cy="19" r="2.2" />
+            </g>
+          ))}
+        </svg>
+      </main>
+
+      {/* Bottom Institutional Footer Strip */}
+      <footer className="relative z-20 w-full min-h-[44px] py-2 sm:py-0 sm:h-[44px] border-t border-[#002855]/10 bg-white/75 lg:bg-[#f6f4ef]/65">
+        <div className="w-full h-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-[#243b5a]">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5" aria-hidden="true">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#002855]/30" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#002855]/55" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#002855]" />
+            </span>
+            <span className="tracking-[0.16em] uppercase font-medium">
+              Adhityan College Management System
+            </span>
+          </div>
+          <p className="font-medium">© {new Date().getFullYear()} <InstitutionName />. All rights reserved.</p>
+        </div>
+      </footer>
     </div>
   );
 }

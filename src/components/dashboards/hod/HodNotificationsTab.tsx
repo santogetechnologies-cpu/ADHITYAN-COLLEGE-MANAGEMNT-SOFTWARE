@@ -36,7 +36,7 @@ export function HodNotificationsTab({ notifications, onMarkRead, onReply }: HodN
 
   return (
     <Card>
-      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+      <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <CardTitle className="text-lg font-bold flex items-center gap-2">
             <Bell className="w-5 h-5 text-teal-700" />
