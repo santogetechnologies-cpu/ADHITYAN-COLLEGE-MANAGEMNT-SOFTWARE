@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Plus, Edit, Trash2, Building, Clock, Users, BookOpen, GraduationCap, CheckCircle, Search, X, Phone, Mail } from 'lucide-react';
+import { Plus, Edit, Trash2, Building, Clock, Users, BookOpen, GraduationCap, CheckCircle, Search, X, Phone, Mail, ChevronDown, ChevronRight, ArrowRight, FlaskConical, Stethoscope, LayoutGrid, HeartPulse, Microscope, Brain, Activity, Pill, Eye, Cpu, BarChart3, Briefcase, Languages, Atom } from 'lucide-react';
 import { useInstitutionContacts } from '@/hooks/useInstitutionContacts';
 import { resolveDepartmentContact, formatTelHref, formatMailtoHref } from '@/services/institutionContactService';
 import {
@@ -57,6 +57,7 @@ export default function DepartmentManagement() {
   const [semesterSubjects, setSemesterSubjects] = useState<SemesterSubjectsMap>({});
   const [selectedYearByDept, setSelectedYearByDept] = useState<Record<string, number>>({});
   const [selectedSemByDept, setSelectedSemByDept] = useState<Record<string, string>>({});
+  const [expandedDeptId, setExpandedDeptId] = useState<string | null>(null);
   const [newSubjectByDept, setNewSubjectByDept] = useState<Record<string, string>>({});
   const [savingSubjectsDept, setSavingSubjectsDept] = useState<string | null>(null);
   const [assigningTeacherKey, setAssigningTeacherKey] = useState<string | null>(null);
@@ -389,148 +390,323 @@ export default function DepartmentManagement() {
   const totalSections = departments.reduce((sum, d) => sum + Math.max(d.sections.length, d.duration * 2), 0);
   const assignedCount = departments.reduce((sum, d) => sum + d.sections.filter(s => !!s.assignedTeacher).length, 0);
 
+  // Keep academic details hidden by default; clear selection if filtered out
+  useEffect(() => {
+    if (expandedDeptId && !filteredDepartments.some((d) => d.id === expandedDeptId)) {
+      setExpandedDeptId(null);
+    }
+  }, [filteredDepartments, expandedDeptId]);
+
+  const getProgramIcon = (name: string) => {
+    const low = name.toLowerCase();
+    if (low.includes('cardiac') || low.includes('heart') || low.includes('ecg')) return HeartPulse;
+    if (low.includes('nurs')) return Stethoscope;
+    if (low.includes('lab') || low.includes('mlt') || low.includes('patholog') || low.includes('microbio')) return Microscope;
+    if (low.includes('radiol') || low.includes('imaging') || low.includes('scan') || low.includes('mri')) return Activity;
+    if (low.includes('pharma')) return Pill;
+    if (low.includes('opto') || low.includes('eye') || low.includes('vision')) return Eye;
+    if (low.includes('neuro') || low.includes('psych')) return Brain;
+    if (low.includes('ai') || low.includes('ds') || low.includes('computer') || low.includes('tech') || low.includes('it')) return Cpu;
+    if (low.includes('stat') || low.includes('math') || low.includes('data')) return BarChart3;
+    if (low.includes('commerc') || low.includes('bba') || low.includes('mba') || low.includes('manage') || low.includes('account')) return Briefcase;
+    if (low.includes('english') || low.includes('tamil') || low.includes('lang') || low.includes('b.a')) return Languages;
+    if (low.includes('physic') || low.includes('chem') || low.includes('bio') || low.includes('science')) return Atom;
+    if (low.includes('dialysis') || low.includes('physio') || low.includes('health') || low.includes('med')) return FlaskConical;
+    return BookOpen;
+  };
+
   return (
-    <div className="space-y-6 min-w-0 max-w-full">
-      {/* Header & Add Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Department & Course Management</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage the college's 9 official vocational programs, academic sections, and clinical faculty
-          </p>
-        </div>
+    <div className="space-y-5 min-w-0 max-w-full pb-8">
+      {/* 1. Hero Banner (matches reference layout in active #5B1A03 · #EE7022 · #FFC15C · #FFF4D2 theme) */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#FFC15C]/45 bg-gradient-to-r from-white via-[#FFF4D2]/65 to-[#FFC15C]/25 px-5 py-5 sm:px-7 sm:py-6 shadow-xs">
+        {/* Subtle campus silhouette & abstract curves SVG */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 600 180"
+          preserveAspectRatio="xMaxYMid slice"
+          className="pointer-events-none absolute right-0 top-0 h-full w-full sm:w-[62%] opacity-90"
+        >
+          <path d="M120 180 C240 60, 400 140, 600 20 L600 180 Z" fill="#FFC15C" fillOpacity="0.18" />
+          <path d="M220 180 C340 90, 460 150, 600 65 L600 180 Z" fill="#EE7022" fillOpacity="0.1" />
+          <g transform="translate(305, 36)" fill="none" stroke="#5B1A03" strokeOpacity="0.16" strokeWidth="1.6" strokeLinejoin="round">
+            <path d="M30 48 L120 14 L210 48 Z" fill="#FFF4D2" fillOpacity="0.7" />
+            <rect x="44" y="48" width="152" height="10" rx="2" fill="#FFC15C" fillOpacity="0.3" />
+            <rect x="54" y="58" width="14" height="62" />
+            <rect x="86" y="58" width="14" height="62" />
+            <rect x="118" y="58" width="14" height="62" />
+            <rect x="150" y="58" width="14" height="62" />
+            <rect x="176" y="58" width="14" height="62" />
+            <rect x="34" y="120" width="172" height="12" rx="2" fill="#5B1A03" fillOpacity="0.08" />
+            <circle cx="120" cy="34" r="6" fill="#EE7022" fillOpacity="0.25" />
+          </g>
+        </svg>
 
-        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-          <DialogTrigger asChild>
-            <Button className="flex items-center gap-2">
-              <Plus className="w-4 h-4" />
-              Add Department / Course
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Add New Department</DialogTitle>
-              <DialogDescription>
-                Enter a new department name and configure its duration.
-              </DialogDescription>
-            </DialogHeader>
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] shadow-md">
+              <GraduationCap className="h-6 w-6 sm:h-7 sm:w-7" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#5B1A03] truncate">
+                Department & Course Management
+              </h1>
+              <p className="text-xs sm:text-sm text-[#5B1A03]/70 mt-0.5">
+                Manage the college's academic structure with ease
+              </p>
+            </div>
+          </div>
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
-              <div className="space-y-1">
-                <Label htmlFor="create-name">Department Name *</Label>
-                <Input
-                  id="create-name"
-                  placeholder="Enter new department name"
-                  {...createForm.register('name')}
-                />
-                {createForm.formState.errors.name && (
-                  <p className="text-xs text-destructive">{createForm.formState.errors.name.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="create-duration">Duration (Years)</Label>
-                <Select 
-                  value={createForm.watch('duration').toString()} 
-                  onValueChange={(value) => createForm.setValue('duration', parseInt(value))}
-                >
-                  <SelectTrigger id="create-duration">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2, 3, 4, 5, 6].map(year => (
-                      <SelectItem key={year} value={year.toString()}>{year} Year{year > 1 ? 's' : ''}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <Button type="submit" disabled={createMutation.isPending} className="w-full mt-2">
-                {createMutation.isPending ? 'Saving to Database...' : 'Save & Initialize Department'}
+          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="shrink-0 flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B1A03] to-[#EE7022] hover:opacity-95 text-[#FFF4D2] font-semibold px-5 h-10 shadow-sm border-0">
+                <Plus className="w-4 h-4" />
+                Add Department / Course
               </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Add New Department</DialogTitle>
+                <DialogDescription>
+                  Enter a new department name and configure its duration.
+                </DialogDescription>
+              </DialogHeader>
 
-      {/* Metrics Overview Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Registered Programs</p>
-              <p className="text-2xl font-bold">{isLoading ? '…' : departments.length}</p>
-            </div>
-            <GraduationCap className="w-8 h-8 text-primary opacity-80" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Active Semesters</p>
-              <p className="text-2xl font-bold">{isLoading ? '…' : totalSections}</p>
-            </div>
-            <BookOpen className="w-8 h-8 text-blue-600 opacity-80" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Assigned Faculty</p>
-              <p className="text-2xl font-bold">{isLoading ? '…' : assignedCount}</p>
-            </div>
-            <Users className="w-8 h-8 text-green-600 opacity-80" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Supabase Persistence</p>
-              <div className="flex items-center gap-1 mt-1 text-green-600 font-semibold text-sm">
-                <CheckCircle className="w-4 h-4" /> Real DB
-              </div>
-            </div>
-            <Building className="w-8 h-8 text-indigo-600 opacity-80" />
-          </CardContent>
-        </Card>
-      </div>
+              <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
+                <div className="space-y-1">
+                  <Label htmlFor="create-name">Department Name *</Label>
+                  <Input
+                    id="create-name"
+                    placeholder="Enter new department name"
+                    {...createForm.register('name')}
+                  />
+                  {createForm.formState.errors.name && (
+                    <p className="text-xs text-destructive">{createForm.formState.errors.name.message}</p>
+                  )}
+                </div>
 
-      {/* Search & Duration Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search programs and departments..."
-            className="pl-9 pr-8"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchTerm('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+                <div className="space-y-1">
+                  <Label htmlFor="create-duration">Duration (Years)</Label>
+                  <Select 
+                    value={createForm.watch('duration').toString()} 
+                    onValueChange={(value) => createForm.setValue('duration', parseInt(value))}
+                  >
+                    <SelectTrigger id="create-duration">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 6].map(year => (
+                        <SelectItem key={year} value={year.toString()}>{year} Year{year > 1 ? 's' : ''}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <Button type="submit" disabled={createMutation.isPending} className="w-full mt-2">
+                  {createMutation.isPending ? 'Saving to Database...' : 'Save & Initialize Department'}
+                </Button>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
-        <Select value={durationFilter} onValueChange={setDurationFilter}>
-          <SelectTrigger className="w-full sm:w-44">
-            <SelectValue placeholder="Filter by Duration" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Durations</SelectItem>
-            <SelectItem value="1">1 Year (2 Semesters)</SelectItem>
-            <SelectItem value="2">2 Years (4 Semesters)</SelectItem>
-            <SelectItem value="3">3 Years (6 Semesters)</SelectItem>
-            <SelectItem value="4">4 Years (8 Semesters)</SelectItem>
-          </SelectContent>
-        </Select>
       </div>
 
-      {/* Standardized DataState Wrapper */}
+      {/* 2. KPI Metrics Strip (4 clean cards with curved SVG corner accent) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        {[
+          {
+            label: 'Programs',
+            value: isLoading ? '…' : departments.length,
+            icon: BookOpen,
+            iconBg: 'bg-[#FFF4D2] text-[#5B1A03]',
+            waveColor: '#FFC15C',
+          },
+          {
+            label: 'Semesters',
+            value: isLoading ? '…' : totalSections,
+            icon: GraduationCap,
+            iconBg: 'bg-[#EE7022]/15 text-[#EE7022]',
+            waveColor: '#EE7022',
+          },
+          {
+            label: 'Faculty',
+            value: isLoading ? '…' : assignedCount,
+            icon: Users,
+            iconBg: 'bg-[#5B1A03]/10 text-[#5B1A03]',
+            waveColor: '#5B1A03',
+          },
+          {
+            label: 'Academic Structure',
+            value: 'Active',
+            icon: CheckCircle,
+            iconBg: 'bg-[#EE7022] text-white',
+            waveColor: '#FFC15C',
+          },
+        ].map((metric) => {
+          const Icon = metric.icon;
+          return (
+            <Card
+              key={metric.label}
+              className="group relative overflow-hidden rounded-2xl border border-[#FFC15C]/35 bg-white shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-md"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 180 90"
+                className="pointer-events-none absolute -bottom-2 -right-2 h-20 w-36 opacity-25"
+              >
+                <path d="M20 90 C60 40, 120 75, 180 15 L180 90 Z" fill={metric.waveColor} />
+              </svg>
+              <CardContent className="relative z-10 flex items-center gap-3.5 p-4 sm:p-5">
+                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 ${metric.iconBg}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#5B1A03] leading-tight">
+                    {metric.value}
+                  </p>
+                  <p className="text-xs font-medium text-[#5B1A03]/65 truncate mt-0.5">
+                    {metric.label}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* 3. Programs Selector Panel (with search + duration filter + 3-col cards) */}
+      <Card className="rounded-2xl border border-[#FFC15C]/35 bg-white/95 backdrop-blur-xs shadow-2xs overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 py-4 border-b border-[#FFF4D2]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5B1A03] text-[#FFF4D2]">
+              <LayoutGrid className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[#5B1A03] leading-tight">Programs</h2>
+              <p className="text-xs text-[#5B1A03]/65 mt-0.5">
+                Select a program to manage its academic details
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+            <div className="relative flex-1 sm:w-60">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#5B1A03]/50" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search programs..."
+                className="h-9 pl-9 pr-8 rounded-xl border-[#FFC15C]/50 bg-[#fffaf2] text-sm focus-visible:ring-[#EE7022]"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5B1A03]/50 hover:text-[#5B1A03]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <Select value={durationFilter} onValueChange={setDurationFilter}>
+              <SelectTrigger className="h-9 w-full sm:w-40 rounded-xl border-[#FFC15C]/50 bg-[#fffaf2] text-xs font-medium">
+                <SelectValue placeholder="All Durations" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Durations</SelectItem>
+                <SelectItem value="1">1 Year (2 Semesters)</SelectItem>
+                <SelectItem value="2">2 Years (4 Semesters)</SelectItem>
+                <SelectItem value="3">3 Years (6 Semesters)</SelectItem>
+                <SelectItem value="4">4 Years (8 Semesters)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {!isLoading && filteredDepartments.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-5 bg-slate-50/40">
+            {filteredDepartments.map((dept) => {
+              const Icon = getProgramIcon(dept.name);
+              const isExpanded = expandedDeptId === dept.id;
+              const durationYears = Math.max(dept.duration || 1, 1);
+              return (
+                <button
+                  key={dept.id}
+                  type="button"
+                  onClick={() => {
+                    const nextId = isExpanded ? null : dept.id;
+                    setExpandedDeptId(nextId);
+                    if (nextId) {
+                      window.setTimeout(() => {
+                        const el = document.getElementById(`dept-panel-${dept.id}`);
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }, 50);
+                    }
+                  }}
+                  className={`group flex flex-col justify-between rounded-xl border bg-white p-5 text-left transition-all duration-200 ease-out ${
+                    isExpanded
+                      ? 'border-[#EE7022] shadow-[0_8px_24px_-10px_rgba(238,112,34,0.28)] ring-1 ring-[#EE7022]/25'
+                      : 'border-slate-200/85 hover:border-[#EE7022]/55 hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-12px_rgba(91,26,3,0.16)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 group-hover:scale-105 ${
+                          isExpanded
+                            ? 'bg-[#5B1A03] border-[#5B1A03] text-[#FFF4D2]'
+                            : 'bg-[#FFF4D2]/55 border-[#FFC15C]/45 text-[#EE7022] group-hover:bg-[#FFF4D2]'
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[14.5px] font-bold text-[#5B1A03] leading-snug truncate">
+                          {dept.name}
+                        </p>
+                        {dept.code && (
+                          <span className="inline-block mt-0.5 font-mono text-[10.5px] text-slate-500 uppercase tracking-wide">
+                            {dept.code}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 shrink-0">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Active
+                    </span>
+                  </div>
+
+                  <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <Clock className="h-3.5 w-3.5 text-[#EE7022]/80 shrink-0" />
+                      <span>
+                        {durationYears} Year{durationYears > 1 ? 's' : ''}
+                      </span>
+                      <span className="text-slate-300">•</span>
+                      <span>{durationYears * 2} Semesters</span>
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-semibold transition-all duration-200 ${
+                        isExpanded
+                          ? 'text-[#EE7022]'
+                          : 'text-[#5B1A03]/65 group-hover:text-[#EE7022]'
+                      }`}
+                    >
+                      <span>{isExpanded ? 'Hide' : 'View'}</span>
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {/* 4. Progressive Disclosure Accordion List */}
       <DataState
         isLoading={isLoading}
         isError={isError}
@@ -544,361 +720,341 @@ export default function DepartmentManagement() {
           onClick: () => setIsCreateOpen(true),
         }}
       >
-        <div className="space-y-6">
-          {filteredDepartments.map((department) => {
+        <div className="space-y-3.5">
+          {filteredDepartments
+            .filter((department) => department.id === expandedDeptId)
+            .map((department) => {
+            const ProgramIcon = getProgramIcon(department.name);
             const durationYears = Math.max(department.duration || 1, 1);
             const selectedYear = getSelectedYear(department.id, durationYears);
             const semestersForSelectedYear = getSemestersForYear(selectedYear);
             const selectedSemester = getSelectedSemester(department.id, durationYears);
-            const activeSection = department.sections.find(
-              (s) => s.name.trim().toLowerCase() === selectedSemester.toLowerCase()
-            );
-            const yearGridCols =
-              durationYears === 1
-                ? 'grid-cols-1'
-                : durationYears === 2
-                  ? 'grid-cols-1 md:grid-cols-2'
-                  : durationYears === 3
-                    ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
-                    : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4';
+            const isExpanded = expandedDeptId === department.id;
 
             return (
-              <Card key={department.id} className="shadow-sm overflow-hidden">
-                <CardHeader className="pb-4 border-b bg-muted/20">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center space-x-3">
-                      <Building className="w-6 h-6 text-primary shrink-0" />
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CardTitle className="text-lg">{department.name}</CardTitle>
-                          {department.code && (
-                            <Badge variant="outline" className="font-mono text-[10px]">
-                              {department.code}
-                            </Badge>
-                          )}
-                        </div>
-                        <CardDescription className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
-                          <span className="flex items-center space-x-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>{durationYears} Year{durationYears > 1 ? 's' : ''}</span>
-                          </span>
-                          <span className="flex items-center space-x-1">
-                            <BookOpen className="w-3.5 h-3.5" />
-                            <span>{durationYears * 2} Semesters</span>
-                          </span>
-                        </CardDescription>
+              <Card
+                id={`dept-panel-${department.id}`}
+                key={department.id}
+                className={`rounded-2xl border bg-white shadow-2xs overflow-hidden transition-all duration-200 ${
+                  isExpanded ? 'border-[#EE7022]/55 shadow-sm' : 'border-[#FFC15C]/35 hover:border-[#EE7022]/45'
+                }`}
+              >
+                {/* Accordion Header */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setExpandedDeptId(isExpanded ? null : department.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setExpandedDeptId(isExpanded ? null : department.id);
+                    }
+                  }}
+                  className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-5 py-4 cursor-pointer transition-colors ${
+                    isExpanded ? 'bg-[#FFF4D2]/40 border-b border-[#FFC15C]/30' : 'hover:bg-[#FFF4D2]/20'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${isExpanded ? 'bg-[#5B1A03] text-[#FFF4D2]' : 'bg-[#FFF4D2] text-[#EE7022]'}`}>
+                      <ProgramIcon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold text-[#5B1A03] truncate">{department.name}</h3>
+                        {department.code && (
+                          <Badge variant="outline" className="font-mono text-[10px] border-[#FFC15C]/60 text-[#5B1A03]">
+                            {department.code}
+                          </Badge>
+                        )}
                       </div>
-                    </div>
-                    <div className="flex space-x-2 shrink-0">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          editForm.reset({
-                            id: department.id,
-                            name: department.name,
-                            duration: department.duration,
-                            code: department.code || '',
-                          });
-                          setIsEditOpen(true);
-                        }}
-                        title="Edit Department"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setDepartmentToDelete({ id: department.id, name: department.name })}
-                        title="Delete Department"
-                      >
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="p-4 sm:p-5 space-y-5">
-                  {(() => {
-                    const deptContact = resolveDepartmentContact(instContacts, department.name);
-                    if (!deptContact) return null;
-                    const telHref = formatTelHref(deptContact.mobile);
-                    const mailHref = formatMailtoHref(deptContact.email);
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
-                        <span className="font-semibold text-foreground">
-                          {deptContact.officeName || `${department.name} Office`}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-4">
-                          {deptContact.mobile && telHref && (
-                            <a href={telHref} className="inline-flex items-center gap-1 text-primary hover:underline font-medium">
-                              <Phone className="h-3.5 w-3.5" />
-                              {deptContact.mobile}
-                            </a>
-                          )}
-                          {deptContact.email && mailHref && (
-                            <a href={mailHref} className="inline-flex items-center gap-1 text-primary hover:underline font-medium">
-                              <Mail className="h-3.5 w-3.5" />
-                              {deptContact.email}
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  {/* Year & Semester Assignment Toolbar */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-lg bg-muted/40 border">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium text-muted-foreground">1. Select Year</Label>
-                      <Select
-                        value={String(selectedYear)}
-                        onValueChange={(val) => {
-                          const yr = Number(val);
-                          setSelectedYearByDept((prev) => ({ ...prev, [department.id]: yr }));
-                          setSelectedSemByDept((prev) => ({ ...prev, [department.id]: `Semester ${2 * yr - 1}` }));
-                        }}
-                      >
-                        <SelectTrigger className="h-8 text-xs bg-background">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Array.from({ length: durationYears }, (_, idx) => idx + 1).map((yr) => (
-                            <SelectItem key={yr} value={String(yr)}>
-                              Year {yr}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium text-muted-foreground">2. Select Semester</Label>
-                      <Select
-                        value={selectedSemester}
-                        onValueChange={(val) =>
-                          setSelectedSemByDept((prev) => ({ ...prev, [department.id]: val }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs bg-background">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {semestersForSelectedYear.map((sem) => (
-                            <SelectItem key={sem} value={sem}>
-                              {sem}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor={`toolbar-teacher-${department.id}`} className="text-[11px] font-medium text-muted-foreground">
-                        3. Class Teacher ({selectedSemester})
-                      </Label>
-                      <Select
-                        disabled={assigningTeacherKey === `${department.id}:${selectedSemester}`}
-                        value={(() => {
-                          const sec = department.sections.find(
-                            (s) => s.name.trim().toLowerCase() === selectedSemester.toLowerCase()
-                          );
-                          return (
-                            sec?.assignedTeacherId ||
-                            activeTeachers.find((t) => t.name === sec?.assignedTeacher)?.id ||
-                            ''
-                          );
-                        })()}
-                        onValueChange={(teacherId) =>
-                          assignCourseClassTeacher(department, selectedSemester, teacherId)
-                        }
-                      >
-                        <SelectTrigger id={`toolbar-teacher-${department.id}`} className="h-8 text-xs bg-background">
-                          <SelectValue placeholder={`Assign ${selectedSemester} Class Teacher...`} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__unassign__">Unassigned</SelectItem>
-                          {activeTeachers.map((teacher) => (
-                            <SelectItem key={teacher.id} value={teacher.id}>
-                              {formatEmployeeLabel(resolveEmployeeId(teacher), teacher.name)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium text-muted-foreground">
-                        4. Add Subject ({selectedSemester})
-                      </Label>
-                      <div className="flex gap-1.5">
-                        <Input
-                          value={newSubjectByDept[department.id] || ''}
-                          onChange={(e) =>
-                            setNewSubjectByDept((prev) => ({ ...prev, [department.id]: e.target.value }))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleAddSubject(department.id, durationYears);
-                            }
-                          }}
-                          placeholder={`Subject for ${selectedSemester}...`}
-                          className="h-8 text-xs bg-background"
-                        />
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={
-                            savingSubjectsDept === department.id ||
-                            !(newSubjectByDept[department.id] || '').trim()
-                          }
-                          onClick={() => handleAddSubject(department.id, durationYears)}
-                          className="h-8 text-xs px-2.5 shrink-0"
-                        >
-                          <Plus className="w-3.5 h-3.5 mr-1" />
-                          Add
-                        </Button>
-                      </div>
+                      <p className="text-xs text-[#5B1A03]/65 mt-0.5">
+                        {isExpanded
+                          ? 'Academic structure for this program'
+                          : `${durationYears} Year${durationYears > 1 ? 's' : ''} | ${durationYears * 2} Semesters`}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Separate Year Columns (2 Semesters per Year) */}
-                  <div className={`grid ${yearGridCols} gap-4`}>
-                    {Array.from({ length: durationYears }, (_, idx) => idx + 1).map((yr) => {
-                      const yearSemesters = getSemestersForYear(yr);
+                  <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <Badge className="bg-[#FFF4D2] text-[#5B1A03] border border-[#FFC15C]/70 text-[11px] font-bold hover:bg-[#FFF4D2]">
+                      {durationYears * 2} Semesters
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg text-[#5B1A03]/70 hover:bg-[#FFF4D2] hover:text-[#5B1A03]"
+                      onClick={() => {
+                        editForm.reset({
+                          id: department.id,
+                          name: department.name,
+                          duration: department.duration,
+                          code: department.code || '',
+                        });
+                        setIsEditOpen(true);
+                      }}
+                      title="Edit Department"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg text-destructive/80 hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setDepartmentToDelete({ id: department.id, name: department.name })}
+                      title="Delete Department"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label={isExpanded ? 'Collapse program' : 'Expand program'}
+                      onClick={() => setExpandedDeptId(isExpanded ? null : department.id)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#5B1A03]/70 hover:bg-[#FFF4D2]"
+                    >
+                      {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Expanded Progressive Disclosure Panel */}
+                {isExpanded && (
+                  <CardContent className="p-4 sm:p-5 space-y-4">
+                    {(() => {
+                      const deptContact = resolveDepartmentContact(instContacts, department.name);
+                      if (!deptContact) return null;
+                      const telHref = formatTelHref(deptContact.mobile);
+                      const mailHref = formatMailtoHref(deptContact.email);
                       return (
-                        <div key={yr} className="border rounded-lg bg-card flex flex-col overflow-hidden">
-                          <div className="px-3.5 py-2 bg-muted/50 border-b flex items-center justify-between">
-                            <span className="font-semibold text-xs uppercase tracking-wider text-foreground">
-                              Year {yr}
-                            </span>
-                            <span className="text-[11px] text-muted-foreground">2 Semesters</span>
-                          </div>
-                          <div className="p-3 space-y-3 flex-1">
-                            {yearSemesters.map((semLabel) => {
-                              const sec = department.sections.find(
-                                (s) => s.name.trim().toLowerCase() === semLabel.toLowerCase()
-                              );
-                              const semClassTeacherName = sec?.assignedTeacher;
-                              const semSubjs = semesterSubjects[department.id]?.[semLabel] || [];
-                              const isSelected = selectedSemester === semLabel;
-                              const matchedTeacher = sec?.assignedTeacherId
-                                ? activeTeachers.find((t) => t.id === sec.assignedTeacherId)
-                                : semClassTeacherName
-                                ? activeTeachers.find((t) => t.name === semClassTeacherName)
-                                : undefined;
-                              const semTeacherValue = matchedTeacher?.id || sec?.assignedTeacherId || '';
-                              const semSelectId = `sem-teacher-${department.id}-${semLabel.replace(/\s+/g, '-').toLowerCase()}`;
-
-                              return (
-                                <div
-                                  key={semLabel}
-                                  onClick={() => {
-                                    setSelectedYearByDept((prev) => ({ ...prev, [department.id]: yr }));
-                                    setSelectedSemByDept((prev) => ({ ...prev, [department.id]: semLabel }));
-                                  }}
-                                  className={`rounded-md border p-2.5 space-y-2 text-xs cursor-pointer transition-colors ${
-                                    isSelected
-                                      ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                                      : 'bg-background hover:bg-muted/30'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-xs">{semLabel}</span>
-                                    {(() => {
-                                      const semCount = department.semesterCounts?.[semLabel] ?? sec?.currentStudents ?? 0;
-                                      return (
-                                        <Badge variant="secondary" className="text-[10px]">
-                                          {semCount} {semCount === 1 ? 'Student' : 'Students'}
-                                        </Badge>
-                                      );
-                                    })()}
-                                  </div>
-
-                                  <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                                    <div className="text-[11px]">
-                                      {semClassTeacherName ? (
-                                        <Badge
-                                          variant="outline"
-                                          className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 max-w-full truncate"
-                                        >
-                                          Class Teacher:{' '}
-                                          {matchedTeacher
-                                            ? formatEmployeeLabel(resolveEmployeeId(matchedTeacher), matchedTeacher.name)
-                                            : semClassTeacherName}
-                                        </Badge>
-                                      ) : (
-                                        <span className="text-muted-foreground italic">No Class Teacher assigned</span>
-                                      )}
-                                    </div>
-                                    <Select
-                                      disabled={assigningTeacherKey === `${department.id}:${semLabel}`}
-                                      value={semTeacherValue}
-                                      onValueChange={(teacherId) =>
-                                        assignCourseClassTeacher(department, semLabel, teacherId)
-                                      }
-                                    >
-                                      <SelectTrigger
-                                        id={semSelectId}
-                                        aria-label={`Assign Class Teacher for ${department.name} ${semLabel}`}
-                                        className="h-7 text-[11px] bg-background"
-                                      >
-                                        <SelectValue placeholder={`Assign ${semLabel} Class Teacher...`} />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="__unassign__">Unassigned</SelectItem>
-                                        {activeTeachers.map((teacher) => (
-                                          <SelectItem key={teacher.id} value={teacher.id}>
-                                            {formatEmployeeLabel(resolveEmployeeId(teacher), teacher.name)}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  </div>
-
-                                  <div className="pt-1 border-t">
-                                    <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
-                                      Subjects ({semSubjs.length})
-                                    </div>
-                                    {semSubjs.length === 0 ? (
-                                      <span className="text-[11px] text-muted-foreground italic">
-                                        No subjects assigned
-                                      </span>
-                                    ) : (
-                                      <div className="flex flex-wrap gap-1">
-                                        {semSubjs.map((subj) => (
-                                          <Badge
-                                            key={subj}
-                                            variant="secondary"
-                                            className="text-[11px] gap-1 py-0.5 px-2"
-                                          >
-                                            <span>{subj}</span>
-                                            <button
-                                              type="button"
-                                              disabled={savingSubjectsDept === department.id}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                void handleRemoveSubject(department.id, semLabel, subj);
-                                              }}
-                                              className="text-muted-foreground hover:text-destructive"
-                                              title={`Remove ${subj} from ${semLabel}`}
-                                            >
-                                              <X className="w-3 h-3" />
-                                            </button>
-                                          </Badge>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FFC15C]/40 bg-[#FFF4D2]/35 px-3.5 py-2 text-xs">
+                          <span className="font-semibold text-[#5B1A03]">
+                            {deptContact.officeName || `${department.name} Office`}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-4">
+                            {deptContact.mobile && telHref && (
+                              <a href={telHref} className="inline-flex items-center gap-1 text-[#EE7022] hover:underline font-medium">
+                                <Phone className="h-3.5 w-3.5" />
+                                {deptContact.mobile}
+                              </a>
+                            )}
+                            {deptContact.email && mailHref && (
+                              <a href={mailHref} className="inline-flex items-center gap-1 text-[#EE7022] hover:underline font-medium">
+                                <Mail className="h-3.5 w-3.5" />
+                                {deptContact.email}
+                              </a>
+                            )}
                           </div>
                         </div>
                       );
-                    })}
-                  </div>
-                </CardContent>
+                    })()}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                      {/* Left 8 cols: Year Tabs + Semester Cards */}
+                      <div className="lg:col-span-8 space-y-3.5">
+                        {/* Year Pill Switcher */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {Array.from({ length: durationYears }, (_, idx) => idx + 1).map((yr) => {
+                            const active = selectedYear === yr;
+                            return (
+                              <button
+                                key={yr}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedYearByDept((prev) => ({ ...prev, [department.id]: yr }));
+                                  setSelectedSemByDept((prev) => ({ ...prev, [department.id]: `Semester ${2 * yr - 1}` }));
+                                }}
+                                className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold transition-all ${
+                                  active
+                                    ? 'bg-gradient-to-r from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] shadow-xs'
+                                    : 'bg-[#FFF4D2]/60 text-[#5B1A03] border border-[#FFC15C]/50 hover:bg-[#FFF4D2]'
+                                }`}
+                              >
+                                <span>Year {yr}</span>
+                                <span className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-white text-[#5B1A03]'}`}>
+                                  2
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Semester Cards for Selected Year */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {semestersForSelectedYear.map((semLabel) => {
+                            const sec = department.sections.find(
+                              (s) => s.name.trim().toLowerCase() === semLabel.toLowerCase()
+                            );
+                            const semClassTeacherName = sec?.assignedTeacher;
+                            const semSubjs = semesterSubjects[department.id]?.[semLabel] || [];
+                            const isSelected = selectedSemester === semLabel;
+                            const semCount = department.semesterCounts?.[semLabel] ?? sec?.currentStudents ?? 0;
+                            const matchedTeacher = sec?.assignedTeacherId
+                              ? activeTeachers.find((t) => t.id === sec.assignedTeacherId)
+                              : semClassTeacherName
+                              ? activeTeachers.find((t) => t.name === semClassTeacherName)
+                              : undefined;
+                            const semTeacherValue = matchedTeacher?.id || sec?.assignedTeacherId || '';
+                            const semSelectId = `sem-teacher-${department.id}-${semLabel.replace(/\s+/g, '-').toLowerCase()}`;
+
+                            return (
+                              <div
+                                key={semLabel}
+                                onClick={() =>
+                                  setSelectedSemByDept((prev) => ({ ...prev, [department.id]: semLabel }))
+                                }
+                                className={`rounded-xl border p-3.5 space-y-2.5 text-xs cursor-pointer transition-all ${
+                                  isSelected
+                                    ? 'border-[#EE7022] bg-[#FFF4D2]/40 ring-1 ring-[#EE7022]/25 shadow-xs'
+                                    : 'border-[#FFC15C]/35 bg-[#fffaf2] hover:border-[#EE7022]/50'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <p className="text-sm font-bold text-[#5B1A03]">{semLabel}</p>
+                                    <p className="text-[11px] text-[#5B1A03]/65 mt-0.5">
+                                      {semSubjs.length} {semSubjs.length === 1 ? 'Subject' : 'Subjects'} · {semCount} {semCount === 1 ? 'Student' : 'Students'}
+                                    </p>
+                                  </div>
+                                  <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${isSelected ? 'bg-[#EE7022] text-white' : 'bg-white text-[#5B1A03] border border-[#FFC15C]/50'}`}>
+                                    <ArrowRight className="h-3.5 w-3.5" />
+                                  </span>
+                                </div>
+
+                                <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                                  <div className="text-[11px]">
+                                    {semClassTeacherName ? (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 max-w-full truncate"
+                                      >
+                                        Class Teacher:{' '}
+                                        {matchedTeacher
+                                          ? formatEmployeeLabel(resolveEmployeeId(matchedTeacher), matchedTeacher.name)
+                                          : semClassTeacherName}
+                                      </Badge>
+                                    ) : (
+                                      <span className="text-[#5B1A03]/55 italic">No Class Teacher assigned</span>
+                                    )}
+                                  </div>
+                                  <Select
+                                    disabled={assigningTeacherKey === `${department.id}:${semLabel}`}
+                                    value={semTeacherValue}
+                                    onValueChange={(teacherId) =>
+                                      assignCourseClassTeacher(department, semLabel, teacherId)
+                                    }
+                                  >
+                                    <SelectTrigger
+                                      id={semSelectId}
+                                      aria-label={`Assign Class Teacher for ${department.name} ${semLabel}`}
+                                      className="h-8 text-[11px] bg-white border-[#FFC15C]/50"
+                                    >
+                                      <SelectValue placeholder={`Assign ${semLabel} Class Teacher...`} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="__unassign__">Unassigned</SelectItem>
+                                      {activeTeachers.map((teacher) => (
+                                        <SelectItem key={teacher.id} value={teacher.id}>
+                                          {formatEmployeeLabel(resolveEmployeeId(teacher), teacher.name)}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+
+                                <div className="pt-2 border-t border-[#FFC15C]/30">
+                                  <div className="text-[10px] font-bold text-[#5B1A03]/60 uppercase tracking-wider mb-1.5">
+                                    Subjects ({semSubjs.length})
+                                  </div>
+                                  {semSubjs.length === 0 ? (
+                                    <span className="text-[11px] text-[#5B1A03]/50 italic">
+                                      No subjects assigned
+                                    </span>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {semSubjs.map((subj) => (
+                                        <Badge
+                                          key={subj}
+                                          variant="secondary"
+                                          className="text-[11px] gap-1 py-0.5 px-2 bg-white border border-[#FFC15C]/50 text-[#5B1A03]"
+                                        >
+                                          <span>{subj}</span>
+                                          <button
+                                            type="button"
+                                            disabled={savingSubjectsDept === department.id}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              void handleRemoveSubject(department.id, semLabel, subj);
+                                            }}
+                                            className="text-[#5B1A03]/50 hover:text-destructive"
+                                            title={`Remove ${subj} from ${semLabel}`}
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Right 4 cols: Decorative Academic Quick-Add Subject Card */}
+                      <div className="lg:col-span-4 relative overflow-hidden rounded-xl border border-[#FFC15C]/45 bg-gradient-to-br from-[#FFF4D2]/75 via-[#fffaf2] to-[#FFC15C]/25 p-4 flex flex-col justify-between gap-3">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 180 120"
+                          className="pointer-events-none absolute -right-4 -top-2 h-28 w-40 opacity-30"
+                        >
+                          <path d="M20 80 L90 48 L160 80 L90 112 Z" fill="#5B1A03" fillOpacity="0.18" />
+                          <path d="M20 62 L90 30 L160 62 L90 94 Z" fill="#EE7022" fillOpacity="0.22" />
+                          <path d="M20 44 L90 12 L160 44 L90 76 Z" fill="#FFC15C" fillOpacity="0.45" />
+                        </svg>
+
+                        <div className="relative z-10 space-y-1">
+                          <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/90 text-[#EE7022] shadow-2xs border border-[#FFC15C]/40">
+                            <BookOpen className="h-4 w-4" />
+                          </div>
+                          <h4 className="text-sm font-bold text-[#5B1A03]">Quick Add Subject</h4>
+                          <p className="text-[11px] text-[#5B1A03]/70">
+                            Assign a new subject directly to <span className="font-semibold text-[#5B1A03]">{selectedSemester}</span>
+                          </p>
+                        </div>
+
+                        <div className="relative z-10 space-y-2">
+                          <Input
+                            value={newSubjectByDept[department.id] || ''}
+                            onChange={(e) =>
+                              setNewSubjectByDept((prev) => ({ ...prev, [department.id]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleAddSubject(department.id, durationYears);
+                              }
+                            }}
+                            placeholder={`Subject for ${selectedSemester}...`}
+                            className="h-9 text-xs bg-white border-[#FFC15C]/60 rounded-xl"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={
+                              savingSubjectsDept === department.id ||
+                              !(newSubjectByDept[department.id] || '').trim()
+                            }
+                            onClick={() => handleAddSubject(department.id, durationYears)}
+                            className="w-full h-9 rounded-xl text-xs font-bold bg-[#5B1A03] hover:bg-[#EE7022] text-[#FFF4D2]"
+                          >
+                            <Plus className="w-3.5 h-3.5 mr-1.5" />
+                            Add Subject
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                )}
               </Card>
             );
           })}

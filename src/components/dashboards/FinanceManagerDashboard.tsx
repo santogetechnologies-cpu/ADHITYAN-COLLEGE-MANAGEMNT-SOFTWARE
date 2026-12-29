@@ -809,18 +809,27 @@ export default function FinanceManagerDashboard() {
         <div className="space-y-6">
           {/* Financial Statistics */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {financialStats.map((stat) => {
+            {financialStats.map((stat, idx) => {
               const Icon = stat.icon;
+              const hoverStyles = [
+                'hover:-translate-y-1.5 hover:border-[#5B1A03]/45 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.28)]',
+                'hover:-translate-y-1.5 hover:scale-[1.01] hover:border-[#EE7022]/65 hover:shadow-[0_14px_28px_-10px_rgba(238,112,34,0.3)]',
+                'hover:-translate-y-1.5 hover:border-[#FFC15C]/90 hover:shadow-[0_14px_28px_-10px_rgba(255,193,92,0.38),inset_0_2px_0_#FFC15C]',
+                'hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.24),inset_0_2px_0_#EE7022]',
+              ][idx % 4];
               return (
-                <Card key={stat.title} className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
+                <Card
+                  key={stat.title}
+                  className={`group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out cursor-default ${hoverStyles}`}
+                >
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-xs font-bold text-slate-600">
+                    <CardTitle className="text-xs font-bold text-slate-600 transition-colors group-hover:text-[#5B1A03]">
                       {stat.title}
                     </CardTitle>
-                    <Icon className="h-4 w-4 text-muted-foreground" />
+                    <Icon className="h-4 w-4 text-muted-foreground transition-all duration-300 group-hover:scale-125 group-hover:text-[#EE7022]" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-black text-slate-900">
+                    <div className="text-2xl font-black text-slate-900 transition-transform duration-300 group-hover:translate-x-0.5">
                       {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : stat.value}
                     </div>
                     <p className={`text-xs flex items-center gap-1 mt-1 font-semibold ${stat.positive ? 'text-emerald-600' : 'text-amber-600'
@@ -836,10 +845,10 @@ export default function FinanceManagerDashboard() {
 
           <div className="grid gap-6 md:grid-cols-2">
             {/* Fee Collection Progress */}
-            <Card className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
+            <Card className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_18px_34px_-14px_rgba(238,112,34,0.28)]">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
-                  <CreditCard className="h-4 w-4 text-[#1D61E7]" />
+                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 transition-colors group-hover:text-[#5B1A03]">
+                  <CreditCard className="h-4 w-4 text-[#EE7022] transition-transform duration-300 group-hover:scale-110" />
                   Fee Collection Recovery
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -859,15 +868,15 @@ export default function FinanceManagerDashboard() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-3 pt-2">
-                  <div className="text-center p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                  <div className="text-center p-3 bg-emerald-50 rounded-xl border border-emerald-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm hover:border-emerald-400">
                     <div className="text-lg font-black text-emerald-700">{paidStudentsCount}</div>
                     <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Paid Accounts</div>
                   </div>
-                  <div className="text-center p-3 bg-amber-50 rounded-xl border border-amber-200">
+                  <div className="text-center p-3 bg-amber-50 rounded-xl border border-amber-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm hover:border-amber-400">
                     <div className="text-lg font-black text-amber-700">{pendingStudentsCount}</div>
                     <div className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">Pending Dues</div>
                   </div>
-                  <div className="text-center p-3 bg-rose-50 rounded-xl border border-rose-200">
+                  <div className="text-center p-3 bg-rose-50 rounded-xl border border-rose-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm hover:border-rose-400">
                     <div className="text-lg font-black text-rose-700">{overdueStudentsCount}</div>
                     <div className="text-[10px] font-bold text-rose-800 uppercase tracking-wider">Overdue Dues</div>
                   </div>
@@ -876,10 +885,10 @@ export default function FinanceManagerDashboard() {
             </Card>
 
             {/* Income vs Expenses Cash Flow */}
-            <Card className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
+            <Card className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#FFC15C]/85 hover:shadow-[0_18px_34px_-14px_rgba(255,193,92,0.38),inset_0_2px_0_#FFC15C]">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900">
-                  <Globe className="h-4 w-4 text-emerald-600" />
+                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 transition-colors group-hover:text-[#5B1A03]">
+                  <Globe className="h-4 w-4 text-emerald-600 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
                   Operating Cash Flow & Reserves
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -888,11 +897,11 @@ export default function FinanceManagerDashboard() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm hover:border-emerald-400">
                     <span className="text-[10px] uppercase font-bold text-emerald-700">Total Realized Revenue</span>
                     <div className="text-xl font-black text-emerald-800 mt-0.5">₹{totalRevenue.toLocaleString('en-IN')}</div>
                   </div>
-                  <div className="p-3 bg-rose-50 rounded-xl border border-rose-200">
+                  <div className="p-3 bg-rose-50 rounded-xl border border-rose-200 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm hover:border-rose-400">
                     <span className="text-[10px] uppercase font-bold text-rose-700">Total Expenses & Vouchers</span>
                     <div className="text-xl font-black text-rose-800 mt-0.5">₹{totalExpenses.toLocaleString('en-IN')}</div>
                   </div>

@@ -94,6 +94,7 @@ export function formatRecipientNoun(roleId: string, count: number, isCustomSelec
 export default function MessageParents({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   const { toast, dismiss } = useToast();
+  const isAdminPage = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
 
   const [recipientRole, setRecipientRole] = useState<string>('parent');
   const [parents, setParents] = useState<ParentContact[]>([]);
@@ -375,10 +376,10 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className={`grid w-full ${isAdminPage ? 'grid-cols-2' : 'grid-cols-3'}`}>
             <TabsTrigger value="compose">Compose Message</TabsTrigger>
             <TabsTrigger value="history">Message History ({recentMessages.length})</TabsTrigger>
-            <TabsTrigger value="templates">Templates</TabsTrigger>
+            {!isAdminPage && <TabsTrigger value="templates">Templates</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="compose" className="space-y-6">
@@ -641,6 +642,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
             </Card>
           </TabsContent>
 
+          {!isAdminPage && (
           <TabsContent value="templates" className="space-y-4">
             <Card>
               <CardHeader>
@@ -710,6 +712,7 @@ export default function MessageParents({ embedded = false }: { embedded?: boolea
               </CardContent>
             </Card>
           </TabsContent>
+          )}
         </Tabs>
       </main>
     </Navigation>

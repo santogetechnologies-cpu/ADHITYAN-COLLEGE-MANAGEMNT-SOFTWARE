@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { alumniConfigService, type AlumniConfig, DEFAULT_ALUMNI_CONFIG } from '@/services/alumniConfigService';
+import { alumniService } from '@/services/alumniService';
+import { useToast } from '@/hooks/use-toast';
+import type { AlumniEvent } from '@/types/database.types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,14 +41,20 @@ interface EventCreationDialogProps {
   children: React.ReactNode;
   isEdit?: boolean;
   eventId?: string;
+  initialEvent?: AlumniEvent | null;
+  onSaved?: () => void;
 }
 
 export const EventCreationDialog = ({ 
   children, 
   isEdit = false,
-  eventId 
+  eventId,
+  initialEvent = null,
+  onSaved,
 }: EventCreationDialogProps) => {
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [eventDate, setEventDate] = useState<Date>();
   const [registrationDeadline, setRegistrationDeadline] = useState<Date>();
   const [activeTab, setActiveTab] = useState('basic');
@@ -144,8 +153,21 @@ export const EventCreationDialog = ({
   useEffect(() => {
     if (open) {
       alumniConfigService.getConfig().then(setAlumniConfig);
+      if (isEdit && initialEvent) {
+        setEventData((prev) => ({
+          ...prev,
+          title: initialEvent.title || '',
+          description: initialEvent.description || '',
+          venue: initialEvent.location || '',
+          maxAttendees: initialEvent.attendees_count ? String(initialEvent.attendees_count) : '',
+        }));
+        if (initialEvent.event_date) {
+          const parsed = new Date(initialEvent.event_date);
+          if (!Number.isNaN(parsed.getTime())) setEventDate(parsed);
+        }
+      }
     }
-  }, [open]);
+  }, [open, isEdit, initialEvent]);
 
   const categories = alumniConfig.eventCategories.map((c) => ({
     value: c.toLowerCase().replace(/\s+/g, '-'),
@@ -239,14 +261,86 @@ export const EventCreationDialog = ({
     }
   };
 
+  const persistEvent = async (status: 'Planning' | 'Upcoming' | 'Ongoing' | 'Completed') => {
+    const title = eventData.title.trim();
+    if (!title) {
+      toast({ title: 'Event title is required', variant: 'destructive' });
+      setActiveTab('basic');
+      return;
+    }
+    const formattedDate = eventDate
+      ? format(eventDate, 'yyyy-MM-dd')
+      : initialEvent?.event_date || '';
+    if (!formattedDate) {
+      toast({ title: 'Please select an event date in the Schedule tab', variant: 'destructive' });
+      setActiveTab('schedule');
+      return;
+    }
+    const locationParts = [eventData.venue, eventData.city, eventData.state]
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const location =
+      locationParts.join(', ') ||
+      (eventData.isVirtual ? (eventData.meetingLink.trim() || 'Online / Virtual') : 'Main Campus');
+
+    setSaving(true);
+    try {
+      const targetId = eventId || initialEvent?.id;
+      if (isEdit && targetId) {
+        await alumniService.updateEvent(targetId, {
+          title,
+          description: eventData.description.trim() || null,
+          event_date: formattedDate,
+          location,
+          status: initialEvent?.status && status === 'Upcoming' ? initialEvent.status : status,
+        });
+        toast({ title: 'Event updated successfully' });
+      } else {
+        await alumniService.createEvent({
+          title,
+          description: eventData.description.trim() || null,
+          event_date: formattedDate,
+          location,
+          attendees_count: 0,
+          status,
+        });
+        toast({
+          title: status === 'Planning' ? 'Event draft saved' : 'Event published successfully',
+        });
+        setEventData((prev) => ({
+          ...prev,
+          title: '',
+          description: '',
+          venue: '',
+          address: '',
+          city: '',
+          state: '',
+          meetingLink: '',
+          maxAttendees: '',
+          registrationFee: '',
+        }));
+        setEventDate(undefined);
+        setRegistrationDeadline(undefined);
+      }
+      setOpen(false);
+      onSaved?.();
+    } catch (err: any) {
+      toast({
+        title: isEdit ? 'Failed to update event' : 'Failed to save event',
+        description: err?.message || 'Could not save event to Supabase.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSave = () => {
-    console.log('Saving event:', eventData);
-    setOpen(false);
+    void persistEvent('Planning');
   };
 
   const handlePublish = () => {
-    console.log('Publishing event:', eventData);
-    setOpen(false);
+    void persistEvent('Upcoming');
   };
 
   return (
@@ -1168,16 +1262,16 @@ export const EventCreationDialog = ({
           </div>
           
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setOpen(false)}>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button variant="outline" onClick={handleSave}>
+            <Button variant="outline" onClick={handleSave} disabled={saving}>
               <Save className="h-4 w-4 mr-2" />
-              Save Draft
+              {saving ? 'Saving...' : 'Save Draft'}
             </Button>
-            <Button onClick={handlePublish}>
+            <Button onClick={handlePublish} disabled={saving}>
               <Send className="h-4 w-4 mr-2" />
-              {isEdit ? 'Update Event' : 'Publish Event'}
+              {saving ? 'Saving...' : isEdit ? 'Update Event' : 'Publish Event'}
             </Button>
           </div>
         </div>

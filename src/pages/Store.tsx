@@ -33,7 +33,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CartDialog } from '@/components/store/CartDialog';
 import { useToast } from '@/hooks/use-toast';
 import { StoreProductImageUpload, uploadStoreProductImage } from '@/components/store/StoreProductImageUpload';
@@ -78,6 +78,8 @@ const STORE_CATEGORIES = [
 
 const Store = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isAdminPage = location.pathname.startsWith('/admin');
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -389,33 +391,39 @@ const Store = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className={isAdminPage ? 'space-y-5 min-w-0 max-w-full' : 'min-h-screen bg-background'}>
       {/* Top Banner / Navigation */}
-      <div className="border-b bg-card shadow-sm sticky top-0 z-30">
-        <div className="container mx-auto px-4 py-3 sm:py-4">
+      <div
+        className={
+          isAdminPage
+            ? 'rounded-2xl border border-[#FFC15C]/40 bg-white/95 backdrop-blur-xs shadow-2xs px-5 py-4'
+            : 'border-b bg-card shadow-sm sticky top-0 z-30'
+        }
+      >
+        <div className={isAdminPage ? 'w-full' : 'container mx-auto px-4 py-3 sm:py-4'}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               <Button 
                 variant="outline" 
                 size="sm"
                 onClick={handleBack}
-                className="h-9 shrink-0"
+                className="h-9 rounded-xl shrink-0"
               >
                 <ArrowLeft className="h-4 w-4 mr-1.5" />
                 Dashboard
               </Button>
               <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate leading-tight">
                   <InstitutionName /> Store
                 </h1>
-                <p className="text-xs sm:text-sm text-muted-foreground">
+                <p className="text-xs sm:text-sm text-muted-foreground truncate mt-0.5">
                   Paramedical uniforms, clinical equipment, diagnostic kits, textbooks &amp; records
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center flex-wrap gap-2 self-end sm:self-auto shrink-0">
-              {isStoreAdmin && (
+            <div className="flex items-center flex-wrap gap-2 sm:self-center shrink-0">
+              {isStoreAdmin && !isAdminPage && (
                 <>
                   <Button 
                     variant="outline" 
@@ -437,7 +445,7 @@ const Store = () => {
                 </>
               )}
               <Button 
-                className="relative h-9" 
+                className="relative h-9 rounded-xl px-4" 
                 onClick={() => setCartOpen(true)}
               >
                 <ShoppingCart className="h-4 w-4 mr-1.5" />
@@ -453,33 +461,47 @@ const Store = () => {
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-6">
-        <Tabs value={activeTab} onValueChange={(val: any) => setActiveTab(val)} className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
-            <TabsList className="grid w-full sm:w-[320px] grid-cols-2">
-              <TabsTrigger value="catalog" className="flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4" />
-                Product Catalog ({products.length})
+      <div className={isAdminPage ? 'w-full' : 'container mx-auto px-4 py-6'}>
+        <Tabs value={activeTab} onValueChange={(val: any) => setActiveTab(val)} className="space-y-5">
+          <div
+            className={
+              isAdminPage
+                ? 'flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-[#FFC15C]/35 bg-white/95 p-3 shadow-2xs'
+                : 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4'
+            }
+          >
+            <TabsList
+              className={
+                isAdminPage && isStoreAdmin
+                  ? 'inline-flex h-10 w-full md:w-auto items-center justify-center rounded-xl bg-[#FFF4D2]/70 p-1'
+                  : 'grid w-full sm:w-[320px] grid-cols-2'
+              }
+            >
+              <TabsTrigger value="catalog" className="flex items-center gap-2 whitespace-nowrap px-4 rounded-lg">
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <span>Product Catalog ({products.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="orders" className="flex items-center gap-2">
-                <Package className="w-4 h-4" />
-                {isStoreAdmin ? 'Campus Orders' : 'My Orders'}
-              </TabsTrigger>
+              {!(isAdminPage && isStoreAdmin) && (
+                <TabsTrigger value="orders" className="flex items-center gap-2">
+                  <Package className="w-4 h-4" />
+                  {isStoreAdmin ? 'Campus Orders' : 'My Orders'}
+                </TabsTrigger>
+              )}
             </TabsList>
 
             {activeTab === 'catalog' && (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:w-64">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+                <div className="relative flex-1 md:w-72">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
                   <Input 
                     placeholder="Search equipment, uniforms, books..." 
-                    className="pl-9 h-9"
+                    className="pl-9 h-10 rounded-xl"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
                 <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                  <SelectTrigger className="w-full sm:w-[200px] h-9">
+                  <SelectTrigger className="w-full sm:w-[190px] h-10 rounded-xl shrink-0">
                     <SelectValue placeholder="Category" />
                   </SelectTrigger>
                   <SelectContent>

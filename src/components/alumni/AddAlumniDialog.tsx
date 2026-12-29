@@ -14,7 +14,7 @@ import { CalendarIcon, Upload, Loader2, X, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { db } from '@/services/supabase/database';
+import { alumniService } from '@/services/alumniService';
 import { AlumniProfile } from '@/types/database.types';
 
 const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
@@ -136,7 +136,7 @@ export function AddAlumniDialog({ children, onAlumniAdded }: AddAlumniDialogProp
         status: 'Active'
       };
 
-      const created = await db.createAlumniProfile(payload);
+      const created = await alumniService.createAlumniProfile(payload);
 
       if (created?.id && avatarFile) {
         try {

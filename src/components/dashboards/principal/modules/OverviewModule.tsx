@@ -77,8 +77,7 @@ export function OverviewModule({
       <div className="w-full">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xs sm:text-sm font-extrabold text-[#002855] uppercase tracking-[0.14em] flex items-center gap-2">
-            <span className="h-4 w-1 rounded-full bg-gradient-to-b from-[#002855] to-sky-500 inline-block" />
-            Institutional Vital Metrics
+            Institutional Overview
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">

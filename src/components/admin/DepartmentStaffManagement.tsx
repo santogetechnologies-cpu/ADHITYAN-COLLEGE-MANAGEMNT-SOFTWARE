@@ -205,6 +205,9 @@ export default function DepartmentStaffManagement() {
   const [removingStaff, setRemovingStaff] = useState<StaffMember | null>(null);
   const [removeSaving, setRemoveSaving] = useState(false);
 
+  // Per-card subject expansion ("View All" toggle)
+  const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -739,76 +742,135 @@ export default function DepartmentStaffManagement() {
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50 text-xs">
-                      <TableHead>Staff Member</TableHead>
-                      <TableHead>Designation &amp; ID</TableHead>
-                      <TableHead>Assigned Subject(s)</TableHead>
-                      <TableHead>Contact Details</TableHead>
-                      <TableHead>Status</TableHead>
-                      {isAdmin && <TableHead className="text-right">Actions</TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {deptStaff.map((member) => (
-                      <TableRow key={member.id} className="text-xs align-top">
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {deptStaff.map((member) => {
+                  const isExpanded = Boolean(expandedSubjects[member.id]);
+                  const MAX_VISIBLE_SUBJECTS = 3;
+                  const totalSubjects = member.subjectAllocations.length;
+                  const visibleSubjects = isExpanded
+                    ? member.subjectAllocations
+                    : member.subjectAllocations.slice(0, MAX_VISIBLE_SUBJECTS);
+                  const hiddenCount = Math.max(0, totalSubjects - MAX_VISIBLE_SUBJECTS);
+
+                  return (
+                    <div
+                      key={member.id}
+                      className="group relative flex flex-col h-full overflow-hidden rounded-2xl border border-[#FFC15C]/40 bg-white shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.22)]"
+                    >
+                      {/* Top Accent Bar */}
+                      <div className="h-1 w-full bg-gradient-to-r from-[#5B1A03] via-[#EE7022] to-[#FFC15C]" />
+
+                      <div className="flex flex-col flex-1 p-5 gap-4">
+                        {/* Profile Header: Avatar, Name, Designation, ID & Status */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             {member.avatarUrl ? (
                               <img
                                 src={member.avatarUrl}
                                 alt={member.name}
-                                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                                className="w-14 h-14 rounded-2xl object-cover border-2 border-[#FFF4D2] shadow-xs shrink-0"
                               />
                             ) : (
-                              <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">
+                              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] flex items-center justify-center text-base font-bold shadow-xs shrink-0">
                                 {getInitials(member.name)}
                               </div>
                             )}
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
-                                <span>{member.name}</span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h3 className="text-sm font-bold text-[#5B1A03] truncate">
+                                  {member.name}
+                                </h3>
                                 {member.role === 'hod' && (
-                                  <Badge className="bg-teal-600 text-white text-[9px] px-1.5 py-0 h-4">
+                                  <Badge className="bg-[#5B1A03] text-[#FFF4D2] border-0 text-[9px] font-bold px-1.5 py-0 h-4 hover:bg-[#5B1A03]">
                                     HOD
                                   </Badge>
                                 )}
+                              </div>
+                              <p className="text-xs font-medium text-[#5B1A03]/75 truncate mt-0.5">
+                                {member.designation}
                               </p>
-                              {member.qualification && (
-                                <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                                  <GraduationCap className="w-3 h-3 text-slate-400" />
-                                  {member.qualification}
-                                </p>
-                              )}
-                              {member.employmentType && (
-                                <p className="text-[10px] text-slate-400 mt-0.5">
-                                  {member.employmentType}
-                                  {member.dateOfJoining ? ` • Joined ${member.dateOfJoining}` : ''}
-                                </p>
-                              )}
+                              <span className="inline-flex items-center mt-1 rounded-md bg-[#FFF4D2]/70 border border-[#FFC15C]/50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#5B1A03]">
+                                ID: {member.employeeCode}
+                              </span>
                             </div>
                           </div>
-                        </TableCell>
 
-                        <TableCell>
-                          <p className="font-medium text-slate-800">{member.designation}</p>
-                          <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            {member.employeeCode}
+                          <Badge
+                            variant="outline"
+                            className={
+                              member.status === 'active'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold capitalize shrink-0'
+                                : 'bg-slate-100 text-slate-600 border-slate-200 text-[10px] font-semibold capitalize shrink-0'
+                            }
+                          >
+                            {member.status}
+                          </Badge>
+                        </div>
+
+                        {/* Qualification & Employment Meta */}
+                        {(member.qualification || member.employmentType) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5B1A03]/70">
+                            {member.qualification && (
+                              <span className="inline-flex items-center gap-1">
+                                <GraduationCap className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                                <span className="truncate">{member.qualification}</span>
+                              </span>
+                            )}
+                            {member.employmentType && (
+                              <span className="text-[10.5px] text-[#5B1A03]/55">
+                                {member.employmentType}
+                                {member.dateOfJoining ? ` • Joined ${member.dateOfJoining}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Contact Details */}
+                        <div className="rounded-xl bg-[#fffaf2] border border-[#FFC15C]/35 px-3 py-2.5 space-y-1.5 text-[11.5px]">
+                          <p className="flex items-center gap-2 text-[#5B1A03] truncate">
+                            <Mail className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                            <span className="truncate">{member.email}</span>
                           </p>
-                        </TableCell>
+                          <p className="flex items-center gap-2 text-[#5B1A03]/80 truncate">
+                            <Phone className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                            <span className="truncate">{member.phone}</span>
+                          </p>
+                        </div>
 
-                        <TableCell className="min-w-[190px]">
-                          {member.subjectAllocations.length === 0 ? (
-                            <span className="text-slate-400 italic">No subjects assigned</span>
+                        {/* Assigned Subjects (Compact + View All Toggle) */}
+                        <div className="space-y-2 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5B1A03]/60 inline-flex items-center gap-1">
+                              <BookOpen className="w-3 h-3 text-[#EE7022]" />
+                              Subjects ({totalSubjects})
+                            </span>
+                            {hiddenCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedSubjects((prev) => ({
+                                    ...prev,
+                                    [member.id]: !prev[member.id],
+                                  }))
+                                }
+                                className="text-[11px] font-semibold text-[#EE7022] hover:text-[#5B1A03] transition-colors"
+                              >
+                                {isExpanded ? 'Show Less' : `View All (+${hiddenCount})`}
+                              </button>
+                            )}
+                          </div>
+
+                          {totalSubjects === 0 ? (
+                            <p className="text-[11px] text-[#5B1A03]/45 italic">
+                              No subjects assigned yet
+                            </p>
                           ) : (
-                            <div className="flex flex-wrap gap-1">
-                              {member.subjectAllocations.map((a, idx) => (
+                            <div className="flex flex-wrap gap-1.5">
+                              {visibleSubjects.map((a, idx) => (
                                 <Badge
                                   key={`${a.subject}-${a.className}-${idx}`}
                                   variant="secondary"
-                                  className="bg-teal-50 text-teal-800 border border-teal-200/70 text-[10px]"
+                                  className="bg-[#FFF4D2]/75 text-[#5B1A03] border border-[#FFC15C]/55 text-[10.5px] font-medium hover:bg-[#FFF4D2]"
                                   title={a.className || undefined}
                                 >
                                   {a.subject}
@@ -816,68 +878,44 @@ export default function DepartmentStaffManagement() {
                               ))}
                             </div>
                           )}
+
                           {member.classes.length > 0 && (
-                            <p className="text-[10px] text-slate-500 mt-1">
-                              {member.classes.slice(0, 2).join(', ')}
+                            <p className="text-[10.5px] text-[#5B1A03]/55 truncate">
+                              Classes: {member.classes.slice(0, 2).join(', ')}
                               {member.classes.length > 2 ? ` +${member.classes.length - 2}` : ''}
                             </p>
                           )}
-                        </TableCell>
+                        </div>
 
-                        <TableCell>
-                          <p className="flex items-center gap-1 text-slate-700 text-[11px]">
-                            <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                            {member.email}
-                          </p>
-                          <p className="flex items-center gap-1 text-slate-500 text-[11px] mt-0.5">
-                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                            {member.phone}
-                          </p>
-                        </TableCell>
-
-                        <TableCell>
-                          <Badge
-                            variant="outline"
-                            className={
-                              member.status === 'active'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] capitalize'
-                                : 'bg-slate-100 text-slate-600 text-[10px] capitalize'
-                            }
-                          >
-                            {member.status}
-                          </Badge>
-                        </TableCell>
-
+                        {/* Card Actions Footer */}
                         {isAdmin && (
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-1">
+                          <div className="mt-auto pt-3 border-t border-[#FFF4D2] flex items-center justify-between gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="flex-1 h-8 rounded-xl text-xs font-semibold border-[#FFC15C]/60 text-[#5B1A03] hover:bg-[#FFF4D2] hover:text-[#5B1A03]"
+                              onClick={() => openEditDialog(member)}
+                            >
+                              <Pencil className="w-3.5 h-3.5 mr-1.5 text-[#EE7022]" />
+                              Edit Profile
+                            </Button>
+                            {member.role === 'teacher' && (
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => openEditDialog(member)}
+                                className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                onClick={() => setRemovingStaff(member)}
+                                title="Remove from this department"
                               >
-                                <Pencil className="w-3.5 h-3.5 mr-1" />
-                                Edit
+                                <UserMinus className="w-3.5 h-3.5" />
                               </Button>
-                              {member.role === 'teacher' && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                                  onClick={() => setRemovingStaff(member)}
-                                  title="Remove from this department"
-                                >
-                                  <UserMinus className="w-3.5 h-3.5" />
-                                </Button>
-                              )}
-                            </div>
-                          </TableCell>
+                            )}
+                          </div>
                         )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </CardContent>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Award, Trophy, Star, Medal, Target, Loader2, GraduationCap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -68,6 +68,8 @@ interface GoalItem {
 
 const ViewAchievements = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isAdminPage = location.pathname.startsWith('/admin');
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
@@ -277,9 +279,11 @@ const ViewAchievements = () => {
           </div>
         ) : (
           <Tabs defaultValue="achievements" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className={`grid w-full ${isAdminPage ? 'grid-cols-1 sm:w-64' : 'grid-cols-2'}`}>
               <TabsTrigger value="achievements">Achievements ({achievements.length})</TabsTrigger>
-              <TabsTrigger value="goals">Learning Goals ({goals.length})</TabsTrigger>
+              {!isAdminPage && (
+                <TabsTrigger value="goals">Learning Goals ({goals.length})</TabsTrigger>
+              )}
             </TabsList>
 
             <TabsContent value="achievements" className="space-y-4">
@@ -337,6 +341,7 @@ const ViewAchievements = () => {
               )}
             </TabsContent>
 
+            {!isAdminPage && (
             <TabsContent value="goals" className="space-y-4">
               {goals.length === 0 ? (
                 <Card className="text-center py-12">
@@ -385,6 +390,7 @@ const ViewAchievements = () => {
                 </div>
               )}
             </TabsContent>
+            )}
           </Tabs>
         )}
       </main>

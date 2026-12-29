@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Navigation } from '@/components/Navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -68,16 +68,16 @@ export default function AuditLogViewer() {
               : data.items.length === 0 ? <EmptyState title="No entries match" description="Widen the dates or clear the search." size="sm" />
               : <div className="overflow-x-auto"><Table>
                 <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Who</TableHead><TableHead>Action</TableHead><TableHead>Record</TableHead><TableHead /></TableRow></TableHeader>
-                <TableBody>{data.items.map(r => (<>
-                  <TableRow key={r.id}>
+                <TableBody>{data.items.map(r => (<Fragment key={r.id}>
+                  <TableRow>
                     <TableCell className="whitespace-nowrap text-xs">{new Date(r.created_at).toLocaleString()}</TableCell>
                     <TableCell><div className="text-sm">{r.user_email}</div><div className="text-xs text-slate-500">{r.user_role}</div></TableCell>
                     <TableCell className="font-medium text-sm">{r.action}</TableCell>
                     <TableCell className="text-xs text-slate-500">{r.entity_type}{r.entity_id ? ` · ${r.entity_id.slice(0, 8)}` : ''}</TableCell>
                     <TableCell><Button variant="ghost" size="sm" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide' : 'Details'}</Button></TableCell>
                   </TableRow>
-                  {open === r.id && <TableRow key={r.id + 'd'}><TableCell colSpan={5}><pre className="text-xs bg-slate-50 rounded p-3 overflow-x-auto">{JSON.stringify({ before: r.old_values, after: r.new_values, record: r.entity_id }, null, 2)}</pre></TableCell></TableRow>}
-                </>))}</TableBody></Table></div>}
+                  {open === r.id && <TableRow><TableCell colSpan={5}><pre className="text-xs bg-slate-50 rounded p-3 overflow-x-auto">{JSON.stringify({ before: r.old_values, after: r.new_values, record: r.entity_id }, null, 2)}</pre></TableCell></TableRow>}
+                </Fragment>))}</TableBody></Table></div>}
             {data.total > PAGE && <div className="flex items-center justify-between pt-4 text-sm">
               <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => load(page - 1)}>Previous</Button>
               <span>Page {page + 1} of {pages}</span>

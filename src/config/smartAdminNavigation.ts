@@ -270,18 +270,6 @@ export const ALL_SMART_MODULES: SmartNavModule[] = [
     keywords: ['admissions', 'application', 'intake', 'candidate', 'enrollment']
   },
   {
-    id: 'store-inventory',
-    title: 'Central Store & Inventory',
-    shortTitle: 'Store & Inventory',
-    url: '/admin/store',
-    icon: Package,
-    description: 'Lab reagents, medical consumables, scrubs, uniforms and campus assets',
-    category: 'operations',
-    department: 'modules',
-    roles: ['admin', 'store_manager', 'storekeeper'],
-    keywords: ['store', 'inventory', 'reagents', 'consumables', 'scrubs', 'uniforms', 'stock']
-  },
-  {
     id: 'storekeeper-desk',
     title: 'Storekeeper Requisitions',
     shortTitle: 'Storekeeper Desk',
@@ -460,18 +448,6 @@ export const ALL_SMART_MODULES: SmartNavModule[] = [
     department: 'modules',
     roles: ['admin','principal'],
     keywords: ['discontinue','withdraw','transfer','dropout','tc','reinstate']
-  },
-  {
-    id: 'student-leave',
-    title: 'Student Leave Requests',
-    shortTitle: 'Student Leave',
-    url: '/student-leave',
-    icon: Calendar,
-    description: 'Approve or reject student leave',
-    category: 'governance',
-    department: 'modules',
-    roles: ['admin','principal','hod','teacher'],
-    keywords: ['leave','absence','permission']
   },
   {
     id: 'announcements',

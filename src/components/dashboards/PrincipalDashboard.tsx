@@ -799,38 +799,42 @@ export default function PrincipalDashboard() {
       >
         {/* Top Executive Header Bar */}
         <header
-          className={`sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 py-3 flex flex-wrap items-center justify-between gap-3 ${
-            insideAdminShell ? 'px-0' : 'px-3 sm:px-5 lg:px-6'
-          }`}
+          className={
+            insideAdminShell
+              ? 'w-full rounded-2xl border border-[#FFC15C]/40 bg-white/95 backdrop-blur-xs shadow-2xs px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4'
+              : 'sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 py-3 px-3 sm:px-5 lg:px-6 flex flex-wrap items-center justify-between gap-3'
+          }
         >
-          <div className="flex items-center space-x-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              aria-label="Open Navigation"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+          <div className="flex items-center gap-3 min-w-0">
+            {!insideAdminShell && (
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="lg:hidden p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                aria-label="Open Navigation"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
 
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className="text-base font-bold text-slate-900 truncate">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-lg font-bold text-[#5B1A03] truncate leading-tight">
                   <InstitutionName />
                 </span>
-                <Badge variant="outline" className="hidden sm:inline-flex text-xs font-semibold border-blue-200 text-blue-700 bg-blue-50">
-                  Principal & Dean
+                <Badge variant="outline" className="inline-flex text-[11px] font-semibold border-[#FFC15C]/70 text-[#5B1A03] bg-[#FFF4D2]/70 rounded-full px-2.5 py-0.5">
+                  Principal &amp; Dean
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground hidden sm:block truncate">
+              <p className="text-xs text-[#5B1A03]/65 truncate">
                 Executive Governance • Academic Sanctions • Regulatory Compliance
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center space-x-1.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+          <div className="flex flex-wrap items-center gap-2.5 lg:justify-end shrink-0">
+            <div className="inline-flex h-9 items-center gap-1.5 text-xs font-medium text-[#5B1A03]/80 bg-[#fffaf2] border border-[#FFC15C]/50 px-3 rounded-xl whitespace-nowrap">
+              <Calendar className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
               <span>{currentDateFormatted}</span>
             </div>
 
@@ -839,16 +843,16 @@ export default function PrincipalDashboard() {
               size="sm"
               onClick={handleManualRefresh}
               disabled={refreshing || loading}
-              className="h-8 text-xs font-medium"
+              className="h-9 rounded-xl px-3.5 text-xs font-semibold border-[#FFC15C]/60 text-[#5B1A03] hover:bg-[#FFF4D2] whitespace-nowrap"
             >
-              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Sync Data</span>
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 text-[#EE7022] ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Sync Data</span>
             </Button>
 
             <Button
               size="sm"
               onClick={() => setBroadcastModalOpen(true)}
-              className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs"
+              className="h-9 rounded-xl px-4 text-xs font-semibold bg-gradient-to-r from-[#5B1A03] to-[#EE7022] hover:opacity-95 text-[#FFF4D2] shadow-xs whitespace-nowrap border-0"
             >
               <Megaphone className="w-3.5 h-3.5 mr-1.5" />
               <span className="hidden sm:inline">Dispatch Circular</span>
@@ -860,7 +864,7 @@ export default function PrincipalDashboard() {
                 variant="outline"
                 size="sm"
                 onClick={handleLogout}
-                className="h-8 text-xs font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
+                className="h-9 rounded-xl text-xs font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300"
                 aria-label="Logout"
                 title="Sign out of Principal Portal"
               >
@@ -874,7 +878,7 @@ export default function PrincipalDashboard() {
         {/* Content Area */}
         <main
           className={`flex-1 w-full min-w-0 ${
-            insideAdminShell ? 'py-4 px-0' : 'p-3 sm:p-5 lg:p-6'
+            insideAdminShell ? 'pt-5 pb-4 px-0' : 'p-3 sm:p-5 lg:p-6'
           }`}
         >
           {loading ? (

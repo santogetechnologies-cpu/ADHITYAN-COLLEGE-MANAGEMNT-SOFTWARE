@@ -32,6 +32,38 @@ export const alumniService = {
     const { error } = await sb.from('alumni_mentorships').update({ status }).eq('id', id);
     if (error) throw new Error(error.message);
   },
+  async createAlumniProfile(profile: Record<string, any>): Promise<any> {
+    const { data, error } = await sb.from('alumni_profiles').insert(profile).select().single();
+    if (error) throw new Error(error.message);
+    return data;
+  },
+  async createEvent(event: {
+    title: string;
+    description?: string | null;
+    event_date: string;
+    location: string;
+    attendees_count?: number;
+    status: 'Upcoming' | 'Ongoing' | 'Completed' | 'Planning';
+  }): Promise<any> {
+    const { data, error } = await sb
+      .from('alumni_events')
+      .insert({
+        title: event.title,
+        description: event.description || null,
+        event_date: event.event_date,
+        location: event.location,
+        attendees_count: event.attendees_count ?? 0,
+        status: event.status,
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data;
+  },
+  async updateEvent(id: string, patch: Record<string, any>): Promise<void> {
+    const { error } = await sb.from('alumni_events').update(patch).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
   async setEventStatus(id: string, status: string): Promise<void> {
     const { error } = await sb.from('alumni_events').update({ status }).eq('id', id);
     if (error) throw new Error(error.message);
@@ -48,8 +80,16 @@ export const alumniService = {
     const { error } = await sb.from('alumni_profiles').delete().eq('id', id);
     if (error) throw new Error(error.message);
   },
+  async updateDonation(id: string, patch: Record<string, any>): Promise<void> {
+    const { error } = await sb.from('alumni_donations').update(patch).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
   async deleteDonation(id: string): Promise<void> {
     const { error } = await sb.from('alumni_donations').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+  async updateMentorship(id: string, patch: Record<string, any>): Promise<void> {
+    const { error } = await sb.from('alumni_mentorships').update(patch).eq('id', id);
     if (error) throw new Error(error.message);
   },
   async deleteMentorship(id: string): Promise<void> {

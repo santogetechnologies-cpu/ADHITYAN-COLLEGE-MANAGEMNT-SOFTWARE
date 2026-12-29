@@ -319,6 +319,47 @@ All colors MUST be HSL for consistency.
       padding: 0.5rem 0.625rem;
     }
   }
+
+  /* Examination Desk scoped polish (inherits #5B1A03 · #EE7022 · #FFC15C · #FFF4D2 palette) */
+  .exam-desk-root .bg-card {
+    border-radius: 1rem;
+    border-color: rgba(255, 193, 92, 0.38);
+    box-shadow: 0 4px 18px -6px rgba(91, 26, 3, 0.08);
+    transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease;
+  }
+
+  .exam-desk-root .bg-card:hover {
+    border-color: rgba(238, 112, 34, 0.48);
+    box-shadow: 0 12px 28px -12px rgba(91, 26, 3, 0.16);
+  }
+
+  .exam-desk-root table thead tr {
+    background-color: rgba(255, 244, 210, 0.55);
+  }
+
+  .exam-desk-root table th {
+    color: #5B1A03;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .exam-desk-root table tbody tr:hover {
+    background-color: rgba(255, 244, 210, 0.28);
+  }
+
+  .exam-desk-root input:not([type="checkbox"]):not([type="radio"]),
+  .exam-desk-root textarea {
+    border-radius: 0.75rem;
+    border-color: rgba(255, 193, 92, 0.55);
+  }
+
+  .exam-desk-root input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  .exam-desk-root textarea:focus-visible {
+    border-color: #EE7022;
+    box-shadow: 0 0 0 2px rgba(238, 112, 34, 0.18);
+  }
 }
 
 /* Hide scrollbar & scroll buttons on portal sidebars while keeping smooth wheel/touch scrolling */

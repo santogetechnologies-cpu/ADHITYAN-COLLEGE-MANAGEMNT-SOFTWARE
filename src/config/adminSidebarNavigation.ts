@@ -128,15 +128,6 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
         icon: UserPlus,
         description: 'Enrollment progression, branch transfers, discontinuations and re-admissions',
         roles: ['admin', 'principal']
-      },
-      {
-        id: 'student-leave',
-        title: 'Student Leave Requests',
-        shortTitle: 'Leave Requests',
-        url: '/admin/student-leave',
-        icon: Calendar,
-        description: 'Medical and personal absence approvals with faculty workflow',
-        roles: ['admin', 'principal', 'hod', 'teacher']
       }
     ]
   },
@@ -228,15 +219,6 @@ export const ADMIN_SIDEBAR_CATEGORIES: AdminSidebarCategory[] = [
     description: 'Inventory management, store requisitions and transit fleet',
     icon: Package,
     items: [
-      {
-        id: 'store-inventory',
-        title: 'Central Store & Inventory',
-        shortTitle: 'Store & Inventory',
-        url: '/admin/store',
-        icon: Package,
-        description: 'Lab consumables, reagents, purchase orders and stock inward logs',
-        roles: ['admin', 'store_manager', 'storekeeper', 'principal']
-      },
       {
         id: 'campus-store-catalog',
         title: 'Campus Store Catalog',

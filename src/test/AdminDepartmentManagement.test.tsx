@@ -71,7 +71,7 @@ describe('Admin Department Management & Duplicate Prevention', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Biomedical Science')).toBeInTheDocument();
+      expect(screen.getAllByText('Biomedical Science').length).toBeGreaterThanOrEqual(1);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Add Department \/ Course/i }));
@@ -201,7 +201,7 @@ describe('Admin Department Management & Duplicate Prevention', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('B.VOC Cardiac Care Technology')).toBeInTheDocument();
+      expect(screen.getAllByText('B.VOC Cardiac Care Technology').length).toBeGreaterThanOrEqual(1);
     });
 
     expect(screen.getByLabelText(/Assign Class Teacher for B\.VOC Cardiac Care Technology Semester 1/i)).toBeInTheDocument();
@@ -266,8 +266,8 @@ describe('Admin Department Management & Duplicate Prevention', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('2 Students')).toBeInTheDocument();
-    expect(screen.getByText('1 Student')).toBeInTheDocument();
+    expect((await screen.findAllByText(/2 Students/i)).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/1 Student/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/\/\s*(50|60)\s*Students/i)).toBeNull();
   });
 
@@ -307,21 +307,21 @@ describe('Admin Department Management & Duplicate Prevention', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('B.A English')).toBeInTheDocument();
-    expect(screen.getByText('B.tech AI&DS')).toBeInTheDocument();
-    expect(screen.getByText('B.Sc Nursing')).toBeInTheDocument();
+    expect((await screen.findAllByText('B.A English')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('B.tech AI&DS').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('B.Sc Nursing').length).toBeGreaterThanOrEqual(1);
 
-    const searchInput = screen.getByPlaceholderText('Search programs and departments...');
+    const searchInput = screen.getByPlaceholderText('Search programs...');
 
     // 1. Exact search shows ONLY B.A English
     fireEvent.change(searchInput, { target: { value: 'B.A English' } });
-    expect(screen.getByText('B.A English')).toBeInTheDocument();
+    expect(screen.getAllByText('B.A English').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('B.tech AI&DS')).toBeNull();
     expect(screen.queryByText('B.Sc Nursing')).toBeNull();
 
     // 2. Partial case-insensitive search ("english")
     fireEvent.change(searchInput, { target: { value: 'english' } });
-    expect(screen.getByText('B.A English')).toBeInTheDocument();
+    expect(screen.getAllByText('B.A English').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('B.tech AI&DS')).toBeNull();
 
     // 3. No matches shows clean empty message
@@ -332,8 +332,8 @@ describe('Admin Department Management & Duplicate Prevention', () => {
 
     // 4. Clearing search restores all departments
     fireEvent.click(screen.getByRole('button', { name: /Clear search/i }));
-    expect(screen.getByText('B.A English')).toBeInTheDocument();
-    expect(screen.getByText('B.tech AI&DS')).toBeInTheDocument();
-    expect(screen.getByText('B.Sc Nursing')).toBeInTheDocument();
+    expect(screen.getAllByText('B.A English').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('B.tech AI&DS').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('B.Sc Nursing').length).toBeGreaterThanOrEqual(1);
   });
 });

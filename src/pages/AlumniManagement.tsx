@@ -128,6 +128,7 @@ export default function AlumniManagement() {
         last_name: editingAlumni.last_name?.trim() || '',
         email: editingAlumni.email.trim(),
         phone: editingAlumni.phone || null,
+        roll_number: editingAlumni.roll_number || null,
         department: editingAlumni.department,
         graduation_year: editingAlumni.graduation_year,
         current_position: editingAlumni.current_position || null,
@@ -362,7 +363,7 @@ export default function AlumniManagement() {
                 <CardContent>
                   <div className="flex justify-between items-center mb-4">
                     <div className="flex items-center space-x-2">
-                      <EventCreationDialog>
+                      <EventCreationDialog onSaved={loadAlumniData}>
                         <Button>
                           <Plus className="w-4 h-4 mr-2" />
                           Create Event
@@ -396,10 +397,16 @@ export default function AlumniManagement() {
                                 <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
                                 <SelectContent>{['Planning', 'Upcoming', 'Ongoing', 'Completed'].map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
                               </Select>
+                              <EventCreationDialog isEdit eventId={ev.id} initialEvent={ev} onSaved={loadAlumniData}>
+                                <Button size="icon" variant="ghost" className="h-8 w-8" title="Edit event">
+                                  <Pencil className="w-4 h-4" />
+                                </Button>
+                              </EventCreationDialog>
                               <Button
                                 size="icon"
                                 variant="ghost"
                                 className="h-8 w-8 text-destructive"
+                                title="Delete event"
                                 onClick={async () => {
                                   try {
                                     await alumniService.deleteEvent(ev.id);
@@ -455,6 +462,18 @@ export default function AlumniManagement() {
               <div>
                 <Label>Phone</Label>
                 <Input type="tel" value={editingAlumni.phone || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, phone: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Register Number</Label>
+                <Input value={editingAlumni.roll_number || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, roll_number: e.target.value })} className="mt-1" />
+              </div>
+              <div>
+                <Label>Graduation Year</Label>
+                <Input value={editingAlumni.graduation_year || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, graduation_year: e.target.value })} className="mt-1" />
+              </div>
+              <div className="col-span-2">
+                <Label>Department</Label>
+                <Input value={editingAlumni.department || ''} onChange={(e) => setEditingAlumni({ ...editingAlumni, department: e.target.value })} className="mt-1" />
               </div>
               <div>
                 <Label>Position</Label>

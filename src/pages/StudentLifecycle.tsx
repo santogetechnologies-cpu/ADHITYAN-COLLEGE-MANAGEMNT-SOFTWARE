@@ -47,6 +47,7 @@ export default function StudentLifecycle() {
   const [promotionBatches, setPromotionBatches] = useState<PromotionBatch[]>([]);
   const [lifecycleEvents, setLifecycleEvents] = useState<LifecycleEvent[]>([]);
   const [historySearch, setHistorySearch] = useState('');
+  const [activeHistoryView, setActiveHistoryView] = useState<'batches' | 'events' | null>(null);
   const [undoBatch, setUndoBatch] = useState<PromotionBatch | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
 
@@ -299,6 +300,32 @@ export default function StudentLifecycle() {
           </TabsContent>
 
           <TabsContent value="history" className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant={activeHistoryView === 'batches' ? 'default' : 'outline'}
+                className="rounded-xl text-xs font-semibold gap-2"
+                onClick={() =>
+                  setActiveHistoryView((prev) => (prev === 'batches' ? null : 'batches'))
+                }
+              >
+                <GraduationCap className="w-4 h-4" />
+                Promotion &amp; Graduation Batches ({promotionBatches.length})
+              </Button>
+              <Button
+                type="button"
+                variant={activeHistoryView === 'events' ? 'default' : 'outline'}
+                className="rounded-xl text-xs font-semibold gap-2"
+                onClick={() =>
+                  setActiveHistoryView((prev) => (prev === 'events' ? null : 'events'))
+                }
+              >
+                <UserX className="w-4 h-4" />
+                Discontinuation &amp; Lifecycle Events ({filteredEvents.length})
+              </Button>
+            </div>
+
+            {activeHistoryView === 'batches' && (
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Promotion &amp; Graduation Batches</CardTitle>
@@ -331,7 +358,9 @@ export default function StudentLifecycle() {
                 )}
               </CardContent>
             </Card>
+            )}
 
+            {activeHistoryView === 'events' && (
             <Card>
               <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -379,6 +408,7 @@ export default function StudentLifecycle() {
                 )}
               </CardContent>
             </Card>
+            )}
           </TabsContent>
         </Tabs>
       </main>

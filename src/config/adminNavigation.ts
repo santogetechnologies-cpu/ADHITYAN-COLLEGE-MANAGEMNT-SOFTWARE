@@ -115,13 +115,6 @@ export const ADMIN_HUBS: AdminNavHub[] = [
         roles: ['admin', 'principal'],
       },
       {
-        title: 'Student Leave Requests',
-        icon: Calendar,
-        url: '/student-leave',
-        description: 'Approve or reject student leave',
-        roles: ['admin', 'principal', 'hod', 'teacher'],
-      },
-      {
         title: 'Announcements',
         icon: FileText,
         url: '/announcements',

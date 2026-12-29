@@ -223,7 +223,7 @@ export function AdminExecutiveNavbar() {
                   <span>Super Admin Control Center</span>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => navigate('/admin/reports')} className="cursor-pointer rounded-lg py-2 text-xs focus:bg-slate-100">
+              <DropdownMenuItem onClick={() => navigate('/admin/audit-log')} className="cursor-pointer rounded-lg py-2 text-xs focus:bg-slate-100">
                 <FileText className="mr-2 h-4 w-4 text-slate-500" />
                 <span>Audit &amp; Compliance Logs</span>
               </DropdownMenuItem>
