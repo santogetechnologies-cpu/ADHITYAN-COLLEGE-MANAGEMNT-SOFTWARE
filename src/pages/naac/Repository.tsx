@@ -47,7 +47,6 @@ export default function Repository() {
   const { naacData, extendedConfig, validationIssues, reload, saveDocumentMeta, canUpload } = useNAAC();
   const { user } = useAuth();
   const { toast } = useToast();
-  const [showUploadForm, setShowUploadForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCriterion, setFilterCriterion] = useState('all');
   const [filterType, setFilterType] = useState('all');
@@ -132,7 +131,6 @@ export default function Repository() {
         academicYear: extendedConfig.settings.academicYears[0] || naacData.academicYear,
         tags: '',
       });
-      setShowUploadForm(false);
       await reload();
     } catch (e: any) {
       toast({ title: 'Upload failed', description: e.message, variant: 'destructive' });
@@ -210,12 +208,6 @@ export default function Repository() {
             <p className="text-sm sm:text-base text-muted-foreground">Document Management &amp; Evidence Storage</p>
           </div>
         </div>
-        {canUpload && (
-          <Button onClick={() => setShowUploadForm(true)} className="self-start sm:self-auto shrink-0">
-            <Upload className="w-4 h-4 mr-2" />
-            Upload Document
-          </Button>
-        )}
       </div>
 
       {duplicateAlerts.length > 0 && (
@@ -255,8 +247,8 @@ export default function Repository() {
         ))}
       </div>
 
-      {/* Upload Form Modal */}
-      {showUploadForm && (
+      {/* Upload Form (Always Visible) */}
+      {canUpload && (
         <Card>
           <CardHeader>
             <CardTitle>Upload New Document</CardTitle>
@@ -403,9 +395,6 @@ export default function Repository() {
             </div>
 
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowUploadForm(false)}>
-                Cancel
-              </Button>
               <Button 
                 onClick={() => document.getElementById('file')?.click()}
                 disabled={!uploadForm.title || !uploadForm.metricCode || !uploadForm.evidenceType}

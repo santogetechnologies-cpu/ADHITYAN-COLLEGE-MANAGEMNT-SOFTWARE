@@ -133,7 +133,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
       {collapsed ? (
         <div className="mx-auto mb-2 h-px w-7 bg-white/10" />
       ) : (
-        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-200/45">{label}</p>
+        <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FFC15C]/80">{label}</p>
       )}
       <div className="space-y-0.5">{items.map(renderNavButton)}</div>
     </div>
@@ -141,7 +141,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 hidden h-screen flex-col overflow-hidden select-none bg-[linear-gradient(180deg,#0B2340_0%,#0A1F39_52%,#081A30_100%)] text-slate-100 transition-[width] duration-300 ease-out lg:flex ${
+      className={`fixed inset-y-0 left-0 z-30 hidden h-screen flex-col overflow-hidden select-none bg-[linear-gradient(180deg,#431202_0%,#5B1A03_56%,#993510_100%)] text-[#FFF4D2] transition-[width] duration-300 ease-out lg:flex ${
         collapsed ? 'w-[84px]' : 'w-[264px]'
       }`}
     >
@@ -160,7 +160,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 className="h-full w-full object-contain"
               />
             </span>
-            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B2340]" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#FFC15C] ring-2 ring-[#431202]" />
           </span>
           {!collapsed && (
             <span className="min-w-0">
@@ -168,12 +168,12 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 <span className="truncate text-[13.5px] font-semibold tracking-tight text-white">
                   {collegeName?.trim() ? collegeName.trim() : <InstitutionName />}
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-400/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sky-200">
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#EE7022]/30 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FFC15C]">
                   <Sparkles className="h-2.5 w-2.5" />
                   ERP
                 </span>
               </span>
-              <span className="mt-0.5 block truncate text-[10.5px] font-semibold uppercase tracking-[0.13em] text-sky-200/65">
+              <span className="mt-0.5 block truncate text-[10.5px] font-semibold uppercase tracking-[0.13em] text-[#FFC15C]/80">
                 Student Academic Portal
               </span>
             </span>
@@ -233,7 +233,7 @@ export const CampusProDesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <span
               aria-hidden="true"
               className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full ${
-                currentView === 'settings' ? 'bg-sky-400' : 'opacity-0'
+                currentView === 'settings' ? 'bg-[#FFC15C]' : 'opacity-0'
               }`}
             />
           )}

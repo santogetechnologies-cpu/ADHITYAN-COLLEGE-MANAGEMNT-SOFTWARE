@@ -89,208 +89,45 @@ interface PortalTheme {
 }
 
 function getPortalTheme(role?: string, subtitle = ''): PortalTheme {
-  // Strictly uses the unified palette: #5B1A03 · #EE7022 · #FFC15C · #FFF4D2
-  // while preserving each portal's unique SVG pattern & watermark.
+  // Exact unified Admin theme across ALL portals:
+  // linear-gradient(180deg, #431202 0%, #5B1A03 56%, #993510 100%) + #FFC15C / #EE7022 / #FFF4D2
+  // while preserving each portal's unique SVG pattern & watermark glyph.
   const key = `${role || ''} ${subtitle}`.toLowerCase();
 
+  let id = 'command';
+  let pattern: PortalTheme['pattern'] = 'hex';
+  let glyph: PortalTheme['glyph'] = 'command';
+
   if (key.includes('principal')) {
-    return {
-      id: 'principal',
-      gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 58%, #8f2d0b 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#431202]',
-      sectionText: 'text-[#FFC15C]/80',
-      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
-      pattern: 'rings',
-      patternColor: '#FFC15C',
-      glyph: 'award',
-    };
+    id = 'principal'; pattern = 'rings'; glyph = 'award';
+  } else if (key.includes('hod') || key.includes('department')) {
+    id = 'hod'; pattern = 'dots'; glyph = 'building';
+  } else if (key.includes('parent')) {
+    id = 'parent'; pattern = 'waves'; glyph = 'users';
+  } else if (key.includes('student')) {
+    id = 'student'; pattern = 'dots'; glyph = 'book';
+  } else if (key.includes('librar')) {
+    id = 'library'; pattern = 'chevrons'; glyph = 'stack';
+  } else if (key.includes('finance') || key.includes('accountant')) {
+    id = 'finance'; pattern = 'grid'; glyph = 'chart';
+  } else if (key.includes('hr')) {
+    id = 'hr'; pattern = 'rings'; glyph = 'users';
+  } else if (key.includes('teacher') || key.includes('faculty')) {
+    id = 'teacher'; pattern = 'diagonal'; glyph = 'book';
+  } else if (key.includes('store') || key.includes('inventory')) {
+    id = 'store'; pattern = 'hex'; glyph = 'box';
+  } else if (key.includes('transport') || key.includes('driver')) {
+    id = 'transport'; pattern = 'waves'; glyph = 'route';
+  } else if (key.includes('hostel') || key.includes('warden')) {
+    id = 'hostel'; pattern = 'grid'; glyph = 'building';
+  } else if (key.includes('placement')) {
+    id = 'placement'; pattern = 'dots'; glyph = 'briefcase';
+  } else if (key.includes('naac')) {
+    id = 'naac'; pattern = 'rings'; glyph = 'award';
   }
-  if (key.includes('hod') || key.includes('department')) {
-    return {
-      id: 'hod',
-      gradient: 'linear-gradient(180deg, #5B1A03 0%, #7c2709 55%, #b84b14 100%)',
-      accentBar: 'bg-[#EE7022] shadow-[0_0_12px_rgba(238,112,34,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
-      accentRing: 'ring-[#5B1A03]',
-      sectionText: 'text-[#FFF4D2]/80',
-      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
-      pattern: 'dots',
-      patternColor: '#FFC15C',
-      glyph: 'building',
-    };
-  }
-  if (key.includes('parent')) {
-    return {
-      id: 'parent',
-      gradient: 'linear-gradient(180deg, #5B1A03 0%, #8c310f 58%, #c9581a 100%)',
-      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.85)]',
-      accentText: 'text-[#FFF4D2]',
-      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#5B1A03]',
-      sectionText: 'text-[#FFC15C]/80',
-      badgeActive: 'bg-[#FFF4D2] text-[#5B1A03]',
-      pattern: 'waves',
-      patternColor: '#FFC15C',
-      glyph: 'users',
-    };
-  }
-  if (key.includes('student')) {
-    return {
-      id: 'student',
-      gradient: 'linear-gradient(180deg, #631e05 0%, #a13a10 55%, #EE7022 100%)',
-      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#FFF4D2]/20 text-[#FFF4D2]',
-      accentRing: 'ring-[#631e05]',
-      sectionText: 'text-[#FFF4D2]/75',
-      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
-      pattern: 'dots',
-      patternColor: '#FFF4D2',
-      glyph: 'book',
-    };
-  }
-  if (key.includes('librar')) {
-    return {
-      id: 'library',
-      gradient: 'linear-gradient(180deg, #4b1502 0%, #5B1A03 55%, #a13e12 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
-      accentRing: 'ring-[#4b1502]',
-      sectionText: 'text-[#FFC15C]/80',
-      badgeActive: 'bg-[#EE7022] text-white',
-      pattern: 'chevrons',
-      patternColor: '#FFC15C',
-      glyph: 'stack',
-    };
-  }
-  if (key.includes('finance') || key.includes('accountant')) {
-    return {
-      id: 'finance',
-      gradient: 'linear-gradient(180deg, #3e1102 0%, #5B1A03 58%, #8c2e0a 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#3e1102]',
-      sectionText: 'text-[#FFC15C]/85',
-      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
-      pattern: 'grid',
-      patternColor: '#FFC15C',
-      glyph: 'chart',
-    };
-  }
-  if (key.includes('hr')) {
-    return {
-      id: 'hr',
-      gradient: 'linear-gradient(180deg, #5B1A03 0%, #862c0b 58%, #c9561a 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.85)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#EE7022]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#5B1A03]',
-      sectionText: 'text-[#FFF4D2]/75',
-      badgeActive: 'bg-[#EE7022] text-white',
-      pattern: 'rings',
-      patternColor: '#FFF4D2',
-      glyph: 'users',
-    };
-  }
-  if (key.includes('teacher') || key.includes('faculty')) {
-    return {
-      id: 'teacher',
-      gradient: 'linear-gradient(180deg, #5B1A03 0%, #9b3510 55%, #d65f1c 100%)',
-      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#5B1A03]',
-      sectionText: 'text-[#FFF4D2]/80',
-      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
-      pattern: 'diagonal',
-      patternColor: '#FFC15C',
-      glyph: 'book',
-    };
-  }
-  if (key.includes('store') || key.includes('inventory')) {
-    return {
-      id: 'store',
-      gradient: 'linear-gradient(180deg, #4b1502 0%, #6f2307 58%, #b34813 100%)',
-      accentBar: 'bg-[#EE7022] shadow-[0_0_12px_rgba(238,112,34,0.85)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#EE7022]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#4b1502]',
-      sectionText: 'text-[#FFC15C]/80',
-      badgeActive: 'bg-[#FFC15C] text-[#5B1A03]',
-      pattern: 'hex',
-      patternColor: '#FFC15C',
-      glyph: 'box',
-    };
-  }
-  if (key.includes('transport') || key.includes('driver')) {
-    return {
-      id: 'transport',
-      gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 55%, #c75518 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
-      accentRing: 'ring-[#431202]',
-      sectionText: 'text-[#FFC15C]/80',
-      badgeActive: 'bg-[#EE7022] text-white',
-      pattern: 'waves',
-      patternColor: '#FFC15C',
-      glyph: 'route',
-    };
-  }
-  if (key.includes('hostel') || key.includes('warden')) {
-    return {
-      id: 'hostel',
-      gradient: 'linear-gradient(180deg, #5B1A03 0%, #7d2809 58%, #b94c14 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.85)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#EE7022]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#5B1A03]',
-      sectionText: 'text-[#FFF4D2]/75',
-      badgeActive: 'bg-[#EE7022] text-white',
-      pattern: 'grid',
-      patternColor: '#FFC15C',
-      glyph: 'building',
-    };
-  }
-  if (key.includes('placement')) {
-    return {
-      id: 'placement',
-      gradient: 'linear-gradient(180deg, #5B1A03 0%, #993510 58%, #d9611d 100%)',
-      accentBar: 'bg-[#FFF4D2] shadow-[0_0_12px_rgba(255,244,210,0.85)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#5B1A03]',
-      sectionText: 'text-[#FFC15C]/80',
-      badgeActive: 'bg-[#FFF4D2] text-[#5B1A03]',
-      pattern: 'dots',
-      patternColor: '#FFC15C',
-      glyph: 'briefcase',
-    };
-  }
-  if (key.includes('naac')) {
-    return {
-      id: 'naac',
-      gradient: 'linear-gradient(180deg, #3f1102 0%, #5B1A03 52%, #b84a14 100%)',
-      accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
-      accentText: 'text-[#FFC15C]',
-      accentBg: 'bg-[#FFC15C]/25 text-[#FFF4D2]',
-      accentRing: 'ring-[#3f1102]',
-      sectionText: 'text-[#FFC15C]/85',
-      badgeActive: 'bg-[#EE7022] text-white',
-      pattern: 'rings',
-      patternColor: '#FFC15C',
-      glyph: 'award',
-    };
-  }
-  // Admin / Default — #5B1A03 · #EE7022 · #FFC15C · #FFF4D2
+
   return {
-    id: 'command',
+    id,
     gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 56%, #993510 100%)',
     accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
     accentText: 'text-[#FFC15C]',
@@ -298,9 +135,9 @@ function getPortalTheme(role?: string, subtitle = ''): PortalTheme {
     accentRing: 'ring-[#431202]',
     sectionText: 'text-[#FFC15C]/80',
     badgeActive: 'bg-[#EE7022] text-white',
-    pattern: 'hex',
+    pattern,
     patternColor: '#FFC15C',
-    glyph: 'command',
+    glyph,
   };
 }
 

@@ -212,7 +212,7 @@ export default function HODDashboard() {
   const sidebarContent = (
     <div
       className="relative flex flex-col h-full overflow-hidden text-white"
-      style={{ background: 'linear-gradient(180deg, #5B1A03 0%, #7c2709 55%, #b84b14 100%)' }}
+      style={{ background: 'linear-gradient(180deg, #431202 0%, #5B1A03 56%, #993510 100%)' }}
     >
       {/* Subtle Department Dot Pattern & #FFC15C Watermark SVG */}
       <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.1]">
