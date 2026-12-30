@@ -109,7 +109,7 @@ export default function StoreManagerDashboard() {
 
   // Forms
   const [newPO, setNewPO] = useState({ item_name: '', quantity: '' as string | number, supplier: '', category: 'General' });
-  const [newItem, setNewItem] = useState({ name: '', category: 'Stationery', current_stock: '' as string | number, minimum_stock: '' as string | number, unit: 'Units' });
+  const [newItem, setNewItem] = useState({ name: '', category: 'Stationery', current_stock: '' as string | number, minimum_stock: '' as string | number, unit: '' });
   const [distributionForm, setDistributionForm] = useState({ category: 'Books', item_name: '', student_name: '', quantity: '' as string | number, barcode: '' });
   const [returnForm, setReturnForm] = useState({ item_name: '', student_name: '', quantity: '' as string | number, reason: 'End of Term' });
   const [scannedBarcode, setScannedBarcode] = useState('');
@@ -180,6 +180,10 @@ export default function StoreManagerDashboard() {
       toast({ title: 'Validation Error', description: 'Item name is required.', variant: 'destructive' });
       return;
     }
+    if (!newItem.unit.trim()) {
+      toast({ title: 'Validation Error', description: 'Unit is required.', variant: 'destructive' });
+      return;
+    }
     const cur = Number(newItem.current_stock);
     const min = Number(newItem.minimum_stock);
     if (newItem.current_stock === '' || newItem.minimum_stock === '' || !Number.isFinite(cur) || !Number.isFinite(min) || cur < 0 || min < 1) {
@@ -193,7 +197,7 @@ export default function StoreManagerDashboard() {
       if (created) {
         toast({ title: 'Item Added', description: `${created.name} added to inventory.` });
         setAddItemDialogOpen(false);
-        setNewItem({ name: '', category: 'Stationery', current_stock: 50, minimum_stock: 20, unit: 'Units' });
+        setNewItem({ name: '', category: 'Stationery', current_stock: '' as string | number, minimum_stock: '' as string | number, unit: '' });
         await loadStoreData();
       }
     } catch (err: any) {
@@ -1079,7 +1083,7 @@ export default function StoreManagerDashboard() {
                   </SelectContent>
                 </Select>
               </div>
-              <div><Label>Unit *</Label><Input required value={newItem.unit} onChange={e => setNewItem({ ...newItem, unit: e.target.value })} /></div>
+              <div><Label>Unit *</Label><Input required placeholder="e.g., Units, Boxes, Packs" value={newItem.unit} onChange={e => setNewItem({ ...newItem, unit: e.target.value })} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Initial Stock</Label><Input type="number" min="0" required placeholder="0" value={newItem.current_stock} onChange={e => setNewItem({ ...newItem, current_stock: e.target.value })} /></div>
