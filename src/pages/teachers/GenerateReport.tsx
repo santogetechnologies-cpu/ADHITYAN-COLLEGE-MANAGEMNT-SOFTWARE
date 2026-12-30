@@ -392,7 +392,7 @@ export default function GenerateReport() {
 
   return (
     <Navigation className="min-h-screen bg-background">
-      <main className="container max-w-6xl mx-auto p-6 space-y-6">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <div className="flex items-center space-x-2 mb-6">
           <FileText className="w-6 h-6 text-primary" />
           <h1 className="text-2xl font-bold">Generate Reports</h1>
