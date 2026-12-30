@@ -245,18 +245,7 @@ export function StudentPlacementTab() {
           ))}
         </TabsContent>
 
-        <TabsContent value="training" className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-4 h-4 text-primary" /> Training &amp; Skill Development</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {trainings.length === 0 ? <p className="text-muted-foreground">No training sessions scheduled.</p> : trainings.map(t => (
-                <div key={t.id} className="border rounded-lg p-2.5">
-                  <div className="flex justify-between"><span className="font-semibold">{t.title}</span><Badge variant="outline">{t.category}</Badge></div>
-                  <div className="text-muted-foreground">{t.date} {t.time} • {t.venue} • {t.trainer}</div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+        <TabsContent value="training" className="mt-4 grid grid-cols-1 gap-4">
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Megaphone className="w-4 h-4 text-primary" /> Placement Announcements</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-xs">

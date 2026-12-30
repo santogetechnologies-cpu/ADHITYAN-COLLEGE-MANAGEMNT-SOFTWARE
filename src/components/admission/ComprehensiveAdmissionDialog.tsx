@@ -230,13 +230,15 @@ export function ComprehensiveAdmissionDialog({
     eligibilityVerified: true,
   });
 
-  // 4. Configured Fee Payment State (exact Admin-configured amount, no manual reference)
+  // 4. Configured Fee Payment State (exact Admin-configured amount; Application compulsory, Admission optional)
   const [feeData, setFeeData] = useState<{
     feePlan: AdmissionFeePlan;
+    includeAdmissionFee: boolean;
     paymentMethod: 'UPI' | 'Card' | 'Bank_Transfer' | 'Cash' | 'Cheque';
     remarks: string;
   }>({
     feePlan: 'application_only',
+    includeAdmissionFee: false,
     paymentMethod: 'UPI',
     remarks: '',
   });
@@ -356,8 +358,14 @@ export function ComprehensiveAdmissionDialog({
     }
   }, [coursesList, academicData.courseName]);
   const payableBreakdown = useMemo(
-    () => calculateAdmissionPayable(matchedFeeRule, selectedCourseObj?.tuitionFee ?? 0, feeData.feePlan),
-    [matchedFeeRule, selectedCourseObj?.tuitionFee, feeData.feePlan]
+    () =>
+      calculateAdmissionPayable(
+        matchedFeeRule,
+        0,
+        feeData.feePlan,
+        feeData.includeAdmissionFee
+      ),
+    [matchedFeeRule, feeData.feePlan, feeData.includeAdmissionFee]
   );
 
   useEffect(() => {
@@ -1091,8 +1099,8 @@ export function ComprehensiveAdmissionDialog({
                       {coursesList.map(course => {
                         const rule = resolveCourseFeeRule(admConfig.feeRules, course.name, academicData.academicYear);
                         const displayFee = rule
-                          ? rule.tuitionFee + rule.admissionFee + rule.labFee
-                          : course.tuitionFee;
+                          ? rule.tuitionFee
+                          : 0;
                         return (
                           <SelectItem key={course.id} value={course.name} className="py-2">
                             <div className="flex flex-col">
@@ -1372,74 +1380,140 @@ export function ComprehensiveAdmissionDialog({
 
               {/* TAB 5: CONFIGURED FEE PAYMENT & VERIFIED CONFIRMATION */}
               <TabsContent value="fee" className="space-y-4 pt-3">
-                <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/60 dark:bg-indigo-950/30 dark:border-indigo-900 space-y-2 text-xs">
+                <div className="p-4 rounded-xl border border-[#7EB5E4]/50 bg-[#E6F0FA]/40 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
-                      <ShieldCheck className="h-4 w-4 text-indigo-600" />
+                    <span className="font-bold text-[#0B2340] flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-[#1E56A0]" />
                       {matchedFeeRule
-                        ? `Admin Fee Schedule: ${matchedFeeRule.courseName} (${matchedFeeRule.academicYear})`
-                        : `Standard Course Fee: ${selectedCourseObj?.name || academicData.courseName || 'Selected Course'}`}
+                        ? `Admin Fee Configuration: ${matchedFeeRule.courseName} (${matchedFeeRule.academicYear})`
+                        : `Fee Configuration: Not Configured for ${selectedCourseObj?.name || academicData.courseName || 'Selected Course'}`}
                     </span>
                     <div className="flex items-center gap-1.5">
+                      {!matchedFeeRule && (
+                        <Badge variant="outline" className="text-[10px] border-amber-300 bg-amber-50 text-amber-800">
+                          Not Configured
+                        </Badge>
+                      )}
                       {matchedFeeRule?.allowInstallments && <Badge variant="secondary" className="text-[10px]">Installments Allowed</Badge>}
                       {matchedFeeRule?.scholarshipEligible && <Badge variant="secondary" className="text-[10px]">Scholarship Eligible</Badge>}
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-                    <div><span className="text-muted-foreground block text-[10px]">Application Fee</span><strong className="font-mono">₹{payableBreakdown.applicationFee.toLocaleString('en-IN')}</strong></div>
-                    <div><span className="text-muted-foreground block text-[10px]">Admission Fee</span><strong className="font-mono">₹{payableBreakdown.admissionFee.toLocaleString('en-IN')}</strong></div>
-                    <div><span className="text-muted-foreground block text-[10px]">Semester Fee</span><strong className="font-mono">₹{payableBreakdown.tuitionFee.toLocaleString('en-IN')}</strong></div>
-                    <div><span className="text-muted-foreground block text-[10px]">Lab Fee</span><strong className="font-mono">₹{payableBreakdown.labFee.toLocaleString('en-IN')}</strong></div>
-                    <div>
-                      <span className="text-muted-foreground block text-[10px]">Semester Total</span>
-                      <strong className="font-mono text-indigo-700 dark:text-indigo-300">
-                        ₹{payableBreakdown.fullTotal.toLocaleString('en-IN')} / Semester
-                      </strong>
+
+                  {/* All 4 Fee Components Clearly Separated */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {/* 1. Application Fee — COMPULSORY */}
+                    <div className="p-3 rounded-xl border-2 border-[#1E56A0]/40 bg-white flex items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={true}
+                          readOnly
+                          disabled
+                          aria-label="Application Fee (Compulsory)"
+                          className="mt-0.5 h-4 w-4 accent-[#0B2340]"
+                        />
+                        <div>
+                          <div className="font-bold text-[#0B2340]">Application Fee</div>
+                          <div className="text-[11px] text-muted-foreground">Compulsory during admission</div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono font-bold text-sm text-[#0B2340]">
+                          {matchedFeeRule ? `₹${payableBreakdown.applicationFee.toLocaleString('en-IN')}` : '₹0'}
+                        </div>
+                        <Badge className="text-[10px] bg-[#0B2340] text-white mt-0.5">Compulsory</Badge>
+                      </div>
+                    </div>
+
+                    {/* 2. Admission Fee — OPTIONAL */}
+                    <label
+                      className={`p-3 rounded-xl border-2 transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                        feeData.includeAdmissionFee && matchedFeeRule
+                          ? 'border-emerald-500 bg-emerald-50/40'
+                          : 'border-slate-200 bg-white hover:border-[#7EB5E4]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={feeData.includeAdmissionFee}
+                          disabled={!matchedFeeRule || payableBreakdown.admissionFee <= 0}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setFeeData((prev) => ({
+                              ...prev,
+                              includeAdmissionFee: checked,
+                              feePlan: checked ? 'application_and_admission' : 'application_only',
+                            }));
+                          }}
+                          className="mt-0.5 h-4 w-4 accent-emerald-600"
+                        />
+                        <div>
+                          <div className="font-bold text-[#0B2340]">Admission Fee</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {feeData.includeAdmissionFee ? 'Collecting now with admission' : 'Optional — can be paid later'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono font-bold text-sm text-[#0B2340]">
+                          {matchedFeeRule ? `₹${payableBreakdown.admissionFee.toLocaleString('en-IN')}` : '₹0'}
+                        </div>
+                        <Badge variant="outline" className={`text-[10px] mt-0.5 ${feeData.includeAdmissionFee ? 'border-emerald-300 text-emerald-700 bg-emerald-50' : 'text-slate-600'}`}>
+                          {feeData.includeAdmissionFee ? 'Selected' : 'Optional'}
+                        </Badge>
+                      </div>
+                    </label>
+
+                    {/* 3. Semester Fee — NOT collected at admission */}
+                    <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/80 flex items-center justify-between gap-3 opacity-90">
+                      <div>
+                        <div className="font-bold text-slate-700">Semester Fee</div>
+                        <div className="text-[11px] text-muted-foreground">Not collected during admission</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono font-bold text-sm text-slate-700">
+                          {matchedFeeRule ? `₹${payableBreakdown.tuitionFee.toLocaleString('en-IN')}` : 'Not Configured'}
+                        </div>
+                        <Badge variant="outline" className="text-[10px] text-slate-600 mt-0.5">Pay After Admission</Badge>
+                      </div>
+                    </div>
+
+                    {/* 4. Lab Fee — NOT collected at admission */}
+                    <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/80 flex items-center justify-between gap-3 opacity-90">
+                      <div>
+                        <div className="font-bold text-slate-700">Lab Fee</div>
+                        <div className="text-[11px] text-muted-foreground">Not collected during admission</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono font-bold text-sm text-slate-700">
+                          {matchedFeeRule ? `₹${payableBreakdown.labFee.toLocaleString('en-IN')}` : 'Not Configured'}
+                        </div>
+                        <Badge variant="outline" className="text-[10px] text-slate-600 mt-0.5">Pay After Admission</Badge>
+                      </div>
                     </div>
                   </div>
                 </div>
 
                 <div className="p-4 bg-muted/40 border rounded-xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <Receipt className="h-4 w-4 text-emerald-600" />
-                        Verified Admission Fee Payment
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Only exact Admin-configured fees are collected. Admission is confirmed after verified payment.
-                      </p>
-                    </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      <Receipt className="h-4 w-4 text-emerald-600" />
+                      Counter Deposit Summary
+                    </h4>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Only Application Fee (compulsory) and Admission Fee (optional) are collected at the counter. Semester &amp; Lab fees remain pending for the student/parent portal.
+                    </p>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                    {payableBreakdown.applicationFee > 0 && (
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-semibold">Fee Schedule Option</Label>
-                        <Select
-                          value={feeData.feePlan}
-                          onValueChange={(val) => setFeeData({ ...feeData, feePlan: val as AdmissionFeePlan })}
-                        >
-                          <SelectTrigger className="text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="application_only">
-                              Application Fee (₹{payableBreakdown.applicationFee.toLocaleString('en-IN')})
-                            </SelectItem>
-                            <SelectItem value="full_program">
-                              Full Admission &amp; Semester Fee (₹{payableBreakdown.fullTotal.toLocaleString('en-IN')})
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Auto-Calculated Total Payable</Label>
-                      <div className="h-9 px-3 rounded-md border bg-slate-100 dark:bg-slate-900 flex items-center justify-between font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                      <Label className="text-xs font-semibold">Auto-Calculated Counter Payable</Label>
+                      <div className="h-9 px-3 rounded-md border bg-white flex items-center justify-between font-mono text-sm font-bold text-emerald-700">
                         <span>₹{payableBreakdown.selectedPayable.toLocaleString('en-IN')}</span>
-                        <Badge variant="outline" className="text-[10px] font-sans">Locked</Badge>
+                        <Badge variant="outline" className="text-[10px] font-sans">
+                          {feeData.includeAdmissionFee ? 'Application + Admission' : 'Application Only'}
+                        </Badge>
                       </div>
                     </div>
 

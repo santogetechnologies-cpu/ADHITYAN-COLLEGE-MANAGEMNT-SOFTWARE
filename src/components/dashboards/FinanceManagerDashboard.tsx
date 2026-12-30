@@ -1568,19 +1568,19 @@ export default function FinanceManagerDashboard() {
 
       {/* Issue Fee Invoice Dialog */}
       <Dialog open={addFeeInvoiceOpen} onOpenChange={setAddFeeInvoiceOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2">
-              <Plus className="w-5 h-5 text-purple-600" />
+        <DialogContent className="max-w-lg p-6">
+          <DialogHeader className="pb-2 border-b">
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-[#0B2340]">
+              <Plus className="w-5 h-5 text-[#1E56A0]" />
               Issue Student Fee Invoice
             </DialogTitle>
             <DialogDescription className="text-xs">
               Generate academic fee demand for a specific enrolled student
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateFeeInvoice} className="space-y-3.5 text-xs">
-            <div>
-              <Label className="text-xs font-bold">Select Enrolled Student *</Label>
+          <form onSubmit={handleCreateFeeInvoice} className="space-y-4 pt-2 text-xs">
+            <div className="space-y-1.5">
+              <Label className="block text-xs font-semibold text-slate-800">Select Enrolled Student *</Label>
               <StudentSearchSelect
                 value={newInvoice.student_id}
                 onSelect={(st: any) => {
@@ -1601,39 +1601,40 @@ export default function FinanceManagerDashboard() {
                 placeholder="Search by Student ID or Name..."
               />
               {newInvoice.student_name && (
-                <div className="mt-1.5 text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border">
-                  <span className="font-semibold text-slate-900">{newInvoice.student_name}</span>
+                <div className="mt-1.5 text-xs text-slate-600 bg-[#F7F4EE] px-3 py-2 rounded-lg border border-[#7EB5E4]/40">
+                  <span className="font-semibold text-[#0B2340]">{newInvoice.student_name}</span>
                   {newInvoice.class_name ? ` • ${newInvoice.class_name}` : ''}
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs font-bold">Total Due (INR) *</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="block text-xs font-semibold text-slate-800">Total Due (INR) *</Label>
                 <Input
                   type="number"
                   min="1"
                   value={newInvoice.total_due}
                   onChange={(e) => setNewInvoice({ ...newInvoice, total_due: e.target.value })}
-                  className="h-8 text-xs mt-1"
+                  placeholder="Enter amount"
+                  className="h-9 text-xs"
                   required
                 />
               </div>
-              <div>
-                <Label className="text-xs font-bold">Due Date</Label>
+              <div className="space-y-1.5">
+                <Label className="block text-xs font-semibold text-slate-800">Due Date</Label>
                 <Input
                   type="date"
                   value={newInvoice.due_date}
                   onChange={(e) => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
-                  className="h-8 text-xs mt-1"
+                  className="h-9 text-xs"
                   required
                 />
               </div>
             </div>
-            <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setAddFeeInvoiceOpen(false)} className="h-8 text-xs">Cancel</Button>
-              <Button type="submit" size="sm" disabled={submitting || !newInvoice.student_name} className="h-8 text-xs font-bold bg-[#1D61E7] text-white">
-                {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+            <DialogFooter className="pt-3 border-t gap-2 sm:justify-end">
+              <Button type="button" variant="outline" size="sm" onClick={() => setAddFeeInvoiceOpen(false)} className="h-9 text-xs px-4">Cancel</Button>
+              <Button type="submit" size="sm" disabled={submitting || !newInvoice.student_name} className="h-9 text-xs font-semibold px-4 bg-[#0B2340] hover:bg-[#1E56A0] text-white">
+                {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
                 Generate Invoice
               </Button>
             </DialogFooter>

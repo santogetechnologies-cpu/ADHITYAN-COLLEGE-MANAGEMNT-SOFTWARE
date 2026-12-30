@@ -437,7 +437,7 @@ export function AssignmentsHomework() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12">
+    <div className="space-y-6 w-full pb-12">
       {/* 1. Header Bar */}
       <Card className="bg-white border-slate-200/80 rounded-2xl shadow-2xs">
         <CardHeader className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

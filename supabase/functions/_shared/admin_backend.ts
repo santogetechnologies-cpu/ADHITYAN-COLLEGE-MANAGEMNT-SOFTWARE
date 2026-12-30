@@ -2233,7 +2233,77 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           }
         } catch (linkErr) { }
 
-        // 5. Do NOT auto-insert a hardcoded default fee; only fees explicitly assigned by Admin/Finance appear.
+        // 5. Sync exact Admin-configured fee components (Application, Admission, Semester, Lab)
+        //    from admission_config.feeRules + already-paid admission_fees deposits — no hardcoding, no duplicates.
+        try {
+          const { data: admCfgRow } = await supabaseAdmin
+            .from('app_settings')
+            .select('value')
+            .eq('key', 'admission_config')
+            .maybeSingle();
+          const feeRules: any[] = Array.isArray((admCfgRow as any)?.value?.feeRules)
+            ? (admCfgRow as any).value.feeRules
+            : [];
+          const normCourse = String(cleanDepartment || cleanClass || '').replace(/\s*\(\s*semester\s*\d+\s*\)\s*/gi, '').trim().toLowerCase();
+          const matchedRule = feeRules.find(
+            (r) => String(r?.courseName || '').trim().toLowerCase() === normCourse
+          );
+          if (matchedRule) {
+            let paidDepositTotal = 0;
+            if (admission_id) {
+              const { data: depRows } = await supabaseAdmin
+                .from('admission_fees')
+                .select('amount, payment_status')
+                .eq('application_id', admission_id);
+              paidDepositTotal = (depRows || [])
+                .filter((d: any) => String(d.payment_status || '').toLowerCase() === 'paid')
+                .reduce((sum: number, d: any) => sum + Number(d.amount || 0), 0);
+            }
+
+            const { data: existingRows } = await supabaseAdmin
+              .from('student_fees')
+              .select('description')
+              .eq('student_id', newStudentUserId);
+            const existingDescs = new Set(
+              (existingRows || []).map((r: any) => String(r.description || '').trim().toLowerCase())
+            );
+
+            let remainingDeposit = paidDepositTotal;
+            const dueDate = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+            const components = [
+              { description: 'Application Fee', term_label: 'Admission', amount: Math.max(0, Number(matchedRule.applicationFee) || 0), applyDeposit: true },
+              { description: 'Admission Fee', term_label: 'Admission', amount: Math.max(0, Number(matchedRule.admissionFee) || 0), applyDeposit: true },
+              { description: 'Semester Fee', term_label: 'Semester 1', amount: Math.max(0, Number(matchedRule.tuitionFee) || 0), applyDeposit: false },
+              { description: 'Lab Fee', term_label: 'Semester 1', amount: Math.max(0, Number(matchedRule.labFee) || 0), applyDeposit: false },
+            ];
+
+            const rowsToInsert: any[] = [];
+            for (const comp of components) {
+              if (comp.amount <= 0) continue;
+              if (existingDescs.has(comp.description.toLowerCase())) continue;
+              const paid = comp.applyDeposit ? Math.min(comp.amount, remainingDeposit) : 0;
+              if (comp.applyDeposit) remainingDeposit = Math.max(0, remainingDeposit - paid);
+              const due = Math.max(0, comp.amount - paid);
+              rowsToInsert.push({
+                student_id: newStudentUserId,
+                student_name: cleanName,
+                class_name: cleanClass,
+                term_label: comp.term_label,
+                description: comp.description,
+                original_amount: comp.amount,
+                waived_amount: 0,
+                paid_amount: paid,
+                total_due: due,
+                due_date: dueDate,
+                status: due <= 0 ? 'paid' : paid > 0 ? 'partial' : 'pending',
+                created_at: new Date().toISOString(),
+              });
+            }
+            if (rowsToInsert.length > 0) {
+              await supabaseAdmin.from('student_fees').insert(rowsToInsert);
+            }
+          }
+        } catch (fe) { }
 
         // 6. Update admission metadata to flag as provisioned and resolve parent details
         let parentNameCandidate = body.parent_name || '';

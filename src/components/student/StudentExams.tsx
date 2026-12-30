@@ -228,7 +228,7 @@ export function StudentExams() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12">
+    <div className="space-y-6 w-full pb-12">
       <StudentExamRegistrationCard />
       <StudentRevaluationCard />
       {/* 1. Header Banner */}

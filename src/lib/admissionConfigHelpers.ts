@@ -104,7 +104,7 @@ export function buildPrefixedStudentId(
   return `${cleanPrefix}-${yearPart}-${suffix}`;
 }
 
-export type AdmissionFeePlan = 'application_only' | 'full_program';
+export type AdmissionFeePlan = 'application_only' | 'application_and_admission' | 'full_program';
 
 export interface AdmissionPayableBreakdown {
   applicationFee: number;
@@ -112,28 +112,32 @@ export interface AdmissionPayableBreakdown {
   tuitionFee: number;
   labFee: number;
   fullTotal: number;
+  admissionCounterTotal: number;
   selectedPayable: number;
   hasConfiguredRule: boolean;
 }
 
 /**
- * Automatically calculates exact Admin-configured fees.
- * Never permits user-entered custom or additional amounts.
+ * Automatically calculates exact Admin-configured fees strictly from
+ * Admin → Admission Setup → Fee Configuration (admission_config.feeRules).
+ * Never uses fallback/hardcoded amounts. Semester Fee and Lab Fee are NOT
+ * collected during admission counter deposit.
  */
 export function calculateAdmissionPayable(
   feeRule: CourseFeeRule | null,
-  fallbackTuition: number,
-  plan: AdmissionFeePlan
+  _fallbackTuition: number,
+  plan: AdmissionFeePlan,
+  includeAdmissionFee?: boolean
 ): AdmissionPayableBreakdown {
   if (!feeRule) {
-    const safeTuition = Math.max(0, Number(fallbackTuition) || 0);
     return {
       applicationFee: 0,
       admissionFee: 0,
-      tuitionFee: safeTuition,
+      tuitionFee: 0,
       labFee: 0,
-      fullTotal: safeTuition,
-      selectedPayable: safeTuition,
+      fullTotal: 0,
+      admissionCounterTotal: 0,
+      selectedPayable: 0,
       hasConfiguredRule: false,
     };
   }
@@ -142,8 +146,12 @@ export function calculateAdmissionPayable(
   const tuitionFee = Math.max(0, Number(feeRule.tuitionFee) || 0);
   const labFee = Math.max(0, Number(feeRule.labFee) || 0);
   const fullTotal = applicationFee + admissionFee + tuitionFee + labFee;
-  const selectedPayable =
-    plan === 'application_only' && applicationFee > 0 ? applicationFee : fullTotal;
+  const admissionCounterTotal = applicationFee + admissionFee;
+  const payAdmissionNow =
+    typeof includeAdmissionFee === 'boolean'
+      ? includeAdmissionFee
+      : plan === 'application_and_admission';
+  const selectedPayable = applicationFee + (payAdmissionNow ? admissionFee : 0);
 
   return {
     applicationFee,
@@ -151,6 +159,7 @@ export function calculateAdmissionPayable(
     tuitionFee,
     labFee,
     fullTotal,
+    admissionCounterTotal,
     selectedPayable,
     hasConfiguredRule: true,
   };
