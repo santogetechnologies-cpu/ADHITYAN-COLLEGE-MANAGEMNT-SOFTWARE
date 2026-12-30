@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,7 +52,16 @@ export default function HostelWardenDashboard() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState('outpasses');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validHostelTabs = ['outpasses', 'rooms', 'hostellers', 'attendance', 'mess', 'maintenance', 'analytics'];
+  const urlTab = searchParams.get('tab');
+  const activeTab = urlTab && validHostelTabs.includes(urlTab) ? urlTab : 'outpasses';
+  const setActiveTab = (nextTab: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'outpasses') next.delete('tab');
+    else next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
 
   // Issue Out-Pass Modal
   const [passModalOpen, setPassModalOpen] = useState(false);

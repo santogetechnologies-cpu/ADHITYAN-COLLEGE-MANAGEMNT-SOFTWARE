@@ -178,7 +178,10 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     home: '/dashboard/hr_manager',
     allowedRoutes: ['/data-centre', '/dashboard', '/dashboard/hr_manager'],
     navItems: [
-      { label: 'HR Workspace', path: '/dashboard/hr_manager' },
+      { label: 'Monthly Payroll & Disbursement', path: '/dashboard/hr_manager?tab=payroll' },
+      { label: 'Staff Attendance & Reports', path: '/dashboard/hr_manager?tab=attendance' },
+      { label: 'Leave & Deduction Rules', path: '/dashboard/hr_manager?tab=leaves' },
+      { label: 'Staff Bank & Salary Setup', path: '/dashboard/hr_manager?tab=directory' },
     ],
   },
   coe: {
@@ -215,7 +218,13 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     home: '/dashboard/hostel_warden',
     allowedRoutes: ['/dashboard', '/dashboard/hostel_warden'],
     navItems: [
-      { label: 'Warden Desk', path: '/dashboard/hostel_warden' },
+      { label: 'Out-Pass & Gate', path: '/dashboard/hostel_warden?tab=outpasses' },
+      { label: 'Rooms & Allotments', path: '/dashboard/hostel_warden?tab=rooms' },
+      { label: 'Hostellers', path: '/dashboard/hostel_warden?tab=hostellers' },
+      { label: 'Daily Attendance', path: '/dashboard/hostel_warden?tab=attendance' },
+      { label: 'Mess & Dining', path: '/dashboard/hostel_warden?tab=mess' },
+      { label: 'Complaints', path: '/dashboard/hostel_warden?tab=maintenance' },
+      { label: 'Fees & Analytics', path: '/dashboard/hostel_warden?tab=analytics' },
     ],
   },
   placement_officer: {

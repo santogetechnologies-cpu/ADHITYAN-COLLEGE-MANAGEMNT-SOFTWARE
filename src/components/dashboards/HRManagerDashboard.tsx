@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { Button } from '@/components/ui/button';
@@ -47,7 +48,17 @@ const NON_ACADEMIC_STAFF_DEPARTMENTS = [
 export default function HRManagerDashboard() {
   const { user, logout } = useAuth();
   const { collegeCourses, refresh: refreshCourses } = useCollegeCourses();
-  const [activeTab, setActiveTab] = useState<'directory' | 'payroll' | 'leaves' | 'attendance'>('payroll');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validHrTabs = ['payroll', 'attendance', 'leaves', 'directory'] as const;
+  type HrTab = typeof validHrTabs[number];
+  const urlTab = searchParams.get('tab');
+  const activeTab: HrTab = urlTab && (validHrTabs as readonly string[]).includes(urlTab) ? (urlTab as HrTab) : 'payroll';
+  const setActiveTab = (nextTab: HrTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'payroll') next.delete('tab');
+    else next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
   const [staffRecords, setStaffRecords] = useState<StaffServiceRecord[]>([]);
   const [bankVerifications, setBankVerifications] = useState<Record<string, StaffBankVerification>>({});
   const [availableStaffProfiles, setAvailableStaffProfiles] = useState<
