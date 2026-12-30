@@ -33,7 +33,15 @@ export function AdminSidebarProvider({ children }: { children: React.ReactNode }
   };
 
   const toggleSidebar = () => {
-    setCollapsed(!collapsed);
+    setCollapsedState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('adhityan_admin_sidebar_collapsed', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   // Auto-close mobile drawer on larger screens

@@ -3,10 +3,11 @@ import { UserRole } from '@/context/AuthContext';
 import { handleSupabaseError } from './api/errors';
 import { parentLinkingService } from './parentLinkingService';
 import { apiUrl } from '@/lib/apiBase';
-import { getFreshAccessToken, forceRefreshAccessToken } from '@/lib/sessionToken';
+import { getFreshAccessToken, forceRefreshAccessToken, waitForAuthReady } from '@/lib/sessionToken';
 import { extractSemesterNumber } from '@/lib/promotionHelpers';
 
 async function getValidAccessToken(): Promise<string | null> {
+  await waitForAuthReady();
   return (await getFreshAccessToken()) || (await forceRefreshAccessToken());
 }
 
@@ -450,26 +451,12 @@ export const adminUserService = {
    */
   async listUnprovisionedApprovedStudents(): Promise<any[]> {
     try {
-      const token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
-      if (token) {
-        const res = await fetch(apiUrl('/api/admin/users'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: 'list_unprovisioned_approved_students' }),
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.unprovisioned) {
-            return json.unprovisioned;
-          }
-        }
-        if (res.status === 401 || res.status === 403) {
-          return [];
-        }
-      } else {
+      const result = await postAdminApi({ action: 'list_unprovisioned_approved_students' });
+      if (!result) return [];
+      if (result.response.ok && result.json?.success && result.json?.unprovisioned) {
+        return result.json.unprovisioned;
+      }
+      if (result.response.status === 401 || result.response.status === 403) {
         return [];
       }
 
@@ -598,26 +585,12 @@ export const adminUserService = {
    */
   async listStudentsForParentLinking(): Promise<any[]> {
     try {
-      const token = (await getFreshAccessToken()) || (await forceRefreshAccessToken());
-      if (token) {
-        const res = await fetch(apiUrl('/api/admin/users'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: 'list_students_for_parent_linking' }),
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.students) {
-            return json.students;
-          }
-        }
-        if (res.status === 401 || res.status === 403) {
-          return [];
-        }
-      } else {
+      const result = await postAdminApi({ action: 'list_students_for_parent_linking' });
+      if (!result) return [];
+      if (result.response.ok && result.json?.success && result.json?.students) {
+        return result.json.students;
+      }
+      if (result.response.status === 401 || result.response.status === 403) {
         return [];
       }
 

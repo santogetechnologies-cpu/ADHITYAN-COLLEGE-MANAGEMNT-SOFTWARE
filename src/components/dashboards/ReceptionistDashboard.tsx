@@ -58,7 +58,6 @@ const ALL_ROLES_LIST = [
   { id: 'hod', label: 'Heads of Department (HOD)' },
   { id: 'admin', label: 'Admins' },
   { id: 'principal', label: 'Principal & Deans' },
-  { id: 'coe', label: 'Controller of Examinations (COE)' },
   { id: 'finance_manager', label: 'Finance Managers' },
   { id: 'accountant', label: 'Accountants' },
   { id: 'hr_manager', label: 'HR Managers' },
@@ -150,7 +149,8 @@ export default function ReceptionistDashboard() {
     priority: 'medium' as any
   });
   const [targetRole, setTargetRole] = useState<string>('student');
-  const [selectedIndividualUserIds, setSelectedIndividualUserIds] = useState<string[]>([]);
+  const [lookupDocuments, setLookupDocuments] = useState<any[]>([]);
+  const [lookupLoading, setLookupLoading] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -456,8 +456,8 @@ export default function ReceptionistDashboard() {
       toast({ title: 'Validation Error', description: 'Please provide a notice title.', variant: 'destructive' });
       return;
     }
-    if (!targetRole && selectedIndividualUserIds.length === 0) {
-      toast({ title: 'Validation Error', description: 'Please select a recipient role or individual recipient.', variant: 'destructive' });
+    if (!targetRole) {
+      toast({ title: 'Validation Error', description: 'Please select a recipient role.', variant: 'destructive' });
       return;
     }
     setSubmitting(true);
@@ -483,7 +483,7 @@ export default function ReceptionistDashboard() {
       });
 
       // 2. Query target recipients strictly for the selected role
-      const recipientIds = new Set<string>(selectedIndividualUserIds);
+      const recipientIds = new Set<string>();
       if (targetRole) {
         const { data: roleUsers } = await supabase
           .from('profiles')
@@ -521,7 +521,6 @@ export default function ReceptionistDashboard() {
           priority: 'medium'
         });
         setTargetRole('student');
-        setSelectedIndividualUserIds([]);
         loadReceptionData();
       } else {
         toast({
@@ -1540,53 +1539,6 @@ export default function ReceptionistDashboard() {
               </p>
             </div>
 
-            {/* Target Individual User Selection (Optional) */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Specific Individual Staff Recipients (Optional)</Label>
-              <Select
-                onValueChange={(userId: string) => {
-                  if (userId && !selectedIndividualUserIds.includes(userId)) {
-                    setSelectedIndividualUserIds([...selectedIndividualUserIds, userId]);
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Add specific individual staff to notice..." />
-                </SelectTrigger>
-                <SelectContent className="max-h-[180px]">
-                  {staffUsers.map((u) => {
-                    const empId = (u as any).employeeId || u.staff_id || (u as any).login_id || `EMP-${String(u.id).slice(0, 6).toUpperCase()}`;
-                    return (
-                      <SelectItem key={u.id} value={u.id}>
-                        {empId} — {u.name} ({u.role.replace('_', ' ').toUpperCase()}{u.department ? ` • ${u.department}` : ''})
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-
-              {/* Selected Individual Pills */}
-              {selectedIndividualUserIds.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {selectedIndividualUserIds.map((uid) => {
-                    const u = staffUsers.find(su => su.id === uid);
-                    return (
-                      <Badge key={uid} variant="secondary" className="gap-1 pr-1 text-xs">
-                        {u?.name || uid}
-                        <button
-                          type="button"
-                          className="hover:text-destructive ml-1"
-                          onClick={() => setSelectedIndividualUserIds(selectedIndividualUserIds.filter(id => id !== uid))}
-                        >
-                          ×
-                        </button>
-                      </Badge>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label>Notice Category</Label>
@@ -1639,7 +1591,9 @@ export default function ReceptionistDashboard() {
       <ComprehensiveStudentSearchDialog
         open={searchDialogOpen}
         onOpenChange={setSearchDialogOpen}
-        onSelectStudent={(s) => {
+        onSelectStudent={async (s) => {
+          setSearchDialogOpen(false);
+          setLookupDocuments([]);
           setLookupStudent({
             id: s.id,
             name: s.name,
@@ -1652,26 +1606,70 @@ export default function ReceptionistDashboard() {
             status: s.status,
             parent_name: s.guardians[0]?.name,
             parent_phone: s.guardians[0]?.phone,
+            guardians: s.guardians,
           });
-          setSearchDialogOpen(false);
+          setLookupLoading(true);
+          try {
+            let admRow: any = null;
+            if (s.admission_number) {
+              const { data } = await supabase
+                .from('admission_applications')
+                .select('*')
+                .eq('application_number', s.admission_number)
+                .maybeSingle();
+              if (data) admRow = data;
+            }
+            if (!admRow && s.id) {
+              const { data } = await supabase
+                .from('admission_applications')
+                .select('*')
+                .or(`id.eq.${s.id},student_record_id.eq.${s.id}`)
+                .maybeSingle();
+              if (data) admRow = data;
+            }
+            if (admRow) {
+              setLookupStudent((prev: any) => ({
+                ...(prev || {}),
+                ...admRow,
+                name: admRow.applicant_name || prev?.name || 'Student',
+                student_id: prev?.student_id || admRow.application_number,
+                guardians: prev?.guardians || s.guardians,
+              }));
+            }
+            const docKey = admRow?.id || s.id;
+            const studentName = admRow?.applicant_name || s.name;
+            const { data: docs } = await supabase
+              .from('admission_document_verifications')
+              .select('*')
+              .or(`student_id.eq.${docKey},student_name.ilike.${studentName}`)
+              .neq('document_type', 'APPLICATION_METADATA')
+              .order('created_at', { ascending: false });
+            if (Array.isArray(docs)) {
+              setLookupDocuments(docs);
+            }
+          } catch (err) {
+            console.warn('Could not load complete admission record:', err);
+          } finally {
+            setLookupLoading(false);
+          }
         }}
       />
 
-      {/* Selected Student Profile View (No Search) */}
-      <Dialog open={!!lookupStudent} onOpenChange={(o) => { if (!o) setLookupStudent(null); }}>
-        <DialogContent className="max-w-lg">
+      {/* Selected Student Profile View — Complete Admission Details & Documents */}
+      <Dialog open={!!lookupStudent} onOpenChange={(o) => { if (!o) { setLookupStudent(null); setLookupDocuments([]); } }}>
+        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[#304B8E]">
-              <UserCheck className="w-5 h-5 text-[#4688BD]" />
-              Student Profile Details
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-[#0B2340]">
+              <UserCheck className="w-5 h-5 text-[#1E56A0]" />
+              Complete Student &amp; Admission Record
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Complete record for the selected admitted / enrolled student
+              All submitted admission details, personal information, guardian records, and uploaded documents
             </DialogDescription>
           </DialogHeader>
           {lookupStudent && (
             <div className="space-y-4 text-xs py-1">
-              <div className="p-3.5 rounded-xl bg-slate-50 border flex items-center justify-between">
+              <div className="p-3.5 rounded-xl bg-slate-50 border flex items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-bold text-slate-900">
                     {lookupStudent.name || lookupStudent.applicant_name || 'Student'}
@@ -1680,12 +1678,15 @@ export default function ReceptionistDashboard() {
                     ID: {lookupStudent.application_number || lookupStudent.student_id || lookupStudent.roll_number || '—'}
                   </div>
                 </div>
-                <Badge variant="outline" className="text-[10px]">
-                  {lookupStudent.status || 'Admitted'}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  {lookupLoading && <Loader2 className="w-4 h-4 animate-spin text-[#1E56A0]" />}
+                  <Badge variant="outline" className="text-[10px]">
+                    {lookupStudent.status || 'Admitted'}
+                  </Badge>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-xl border">
                 <div>
                   <span className="text-muted-foreground block">Course / Department</span>
                   <strong className="text-slate-900">{lookupStudent.class_applied || lookupStudent.class_name || lookupStudent.department || '—'}</strong>
@@ -1693,6 +1694,10 @@ export default function ReceptionistDashboard() {
                 <div>
                   <span className="text-muted-foreground block">Academic Year / Batch</span>
                   <strong className="text-slate-900">{lookupStudent.academic_year || lookupStudent.admission_batch || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Quota / Route</span>
+                  <strong className="text-slate-900">{lookupStudent.quota || lookupStudent.admission_type || '—'}</strong>
                 </div>
                 <div>
                   <span className="text-muted-foreground block">Email</span>
@@ -1707,19 +1712,31 @@ export default function ReceptionistDashboard() {
                   <strong className="text-slate-900">{lookupStudent.date_of_birth || '—'}</strong>
                 </div>
                 <div>
+                  <span className="text-muted-foreground block">Gender / Blood Group</span>
+                  <strong className="text-slate-900">
+                    {[lookupStudent.gender, lookupStudent.blood_group].filter(Boolean).join(' • ') || '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Previous Marks / School</span>
+                  <strong className="text-slate-900">
+                    {[lookupStudent.previous_school, lookupStudent.percentage ? `${lookupStudent.percentage}%` : ''].filter(Boolean).join(' — ') || '—'}
+                  </strong>
+                </div>
+                <div>
                   <span className="text-muted-foreground block">Submission Date</span>
                   <strong className="text-slate-900">{lookupStudent.submission_date || (lookupStudent.created_at ? String(lookupStudent.created_at).slice(0, 10) : '—')}</strong>
                 </div>
                 {lookupStudent.address && (
-                  <div className="col-span-2">
+                  <div className="col-span-2 sm:col-span-3">
                     <span className="text-muted-foreground block">Address</span>
                     <strong className="text-slate-900">{lookupStudent.address}</strong>
                   </div>
                 )}
               </div>
 
-              {(lookupStudent.parent_name || lookupStudent.parent_phone) && (
-                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border bg-slate-50/50">
+              {(lookupStudent.parent_name || lookupStudent.parent_phone || lookupStudent.parent_email) && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl border bg-slate-50/50">
                   <div>
                     <span className="text-muted-foreground block">Parent / Guardian</span>
                     <strong className="text-slate-900">{lookupStudent.parent_name || '—'}</strong>
@@ -1728,12 +1745,67 @@ export default function ReceptionistDashboard() {
                     <span className="text-muted-foreground block">Parent Phone</span>
                     <strong className="font-mono text-slate-900">{lookupStudent.parent_phone || '—'}</strong>
                   </div>
+                  <div>
+                    <span className="text-muted-foreground block">Parent Email</span>
+                    <strong className="text-slate-900 break-all">{lookupStudent.parent_email || '—'}</strong>
+                  </div>
                 </div>
               )}
+
+              {lookupStudent.extra && typeof lookupStudent.extra === 'object' && Object.keys(lookupStudent.extra).length > 0 && (
+                <div className="p-3.5 rounded-xl border space-y-2">
+                  <div className="text-xs font-bold text-[#0B2340]">Additional Submitted Details</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {Object.entries(lookupStudent.extra)
+                      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '' && typeof v !== 'object')
+                      .map(([k, v]) => (
+                        <div key={k}>
+                          <span className="text-muted-foreground block capitalize">{k.replace(/_/g, ' ')}</span>
+                          <strong className="text-slate-900 break-words">{String(v)}</strong>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="p-3.5 rounded-xl border space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#0B2340]">Submitted Documents ({lookupDocuments.length})</span>
+                  {lookupLoading && <span className="text-[11px] text-muted-foreground">Loading documents...</span>}
+                </div>
+                {lookupDocuments.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground italic">No documents uploaded for this admission yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {lookupDocuments.map((doc) => (
+                      <div key={doc.id} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">{doc.document_type || 'Document'}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            Status: {doc.verification_status || doc.status || 'Pending'}
+                            {doc.remarks ? ` • ${doc.remarks}` : ''}
+                          </div>
+                        </div>
+                        {doc.document_url && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs shrink-0"
+                            onClick={() => window.open(doc.document_url, '_blank', 'noopener,noreferrer')}
+                          >
+                            View Document
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <DialogFooter>
-            <Button size="sm" onClick={() => setLookupStudent(null)}>Close</Button>
+            <Button size="sm" onClick={() => { setLookupStudent(null); setLookupDocuments([]); }}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

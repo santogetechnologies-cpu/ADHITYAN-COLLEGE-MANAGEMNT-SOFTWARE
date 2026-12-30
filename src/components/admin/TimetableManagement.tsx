@@ -553,8 +553,12 @@ export default function TimetableManagement() {
 
   const handleOpenClassroomsDialog = async () => {
     if (!isAdmin) return;
-    const configured = await classroomConfigService.getConfiguredClassrooms(true);
+    const [configured, activeNames] = await Promise.all([
+      classroomConfigService.getConfiguredClassrooms(true),
+      classroomConfigService.getClassroomNames(true),
+    ]);
     setEditableClassrooms(configured);
+    setClassrooms(activeNames);
     setNewClassroomName('');
     setNewClassroomRoomNumber('');
     setEditingClassroomId(null);
@@ -1815,6 +1819,29 @@ export default function TimetableManagement() {
             </DialogHeader>
 
             <div className="space-y-4 py-2">
+              {classrooms.length > 0 && (
+                <div className="space-y-1">
+                  <Label htmlFor="existing-hall-select" className="text-xs font-medium">
+                    Select Existing Hall
+                  </Label>
+                  <Select
+                    value={classrooms.includes(newClassroomName) ? newClassroomName : ''}
+                    onValueChange={(val) => setNewClassroomName(val)}
+                  >
+                    <SelectTrigger id="existing-hall-select" className="text-xs h-9">
+                      <SelectValue placeholder="Choose an existing hall from database..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {classrooms.map((hall) => (
+                        <SelectItem key={hall} value={hall} className="text-xs">
+                          {hall}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                 <div className="sm:col-span-6 space-y-1">
                   <Label htmlFor="new-classroom-name" className="text-xs font-medium">

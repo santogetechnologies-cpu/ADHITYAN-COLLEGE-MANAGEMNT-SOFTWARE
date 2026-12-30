@@ -29,7 +29,7 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
 
   const [institutionSettings, setInstitutionSettings] = useState({
-    name: naacData.institutionName || 'Adithyan College of Allied Health Sciences',
+    name: naacData.institutionName || '',
     academicYear: naacData.academicYear || '2026-2027',
     address: 'Adithyan College Campus, Coimbatore, Tamil Nadu, India',
     website: 'https://adithyancollege.edu.in',

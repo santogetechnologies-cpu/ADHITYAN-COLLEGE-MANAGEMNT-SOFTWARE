@@ -18,6 +18,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { setInstitutionName as cacheInstitutionName } from '@/lib/institution';
+import { useAuth } from '@/context/AuthContext';
 import { AccountSettingsPanel } from '@/components/shared/AccountSettingsPanel';
 import { StorageImageOptimizer } from '@/components/admin/StorageImageOptimizer';
 import { User, CalendarDays, Phone, Plus, Trash2 } from 'lucide-react';
@@ -35,6 +36,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function AdminSettings() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -172,6 +175,10 @@ export default function AdminSettings() {
   };
 
   const handleSave = async () => {
+    if (!isAdmin) {
+      toast({ title: 'Read-Only Access', description: 'Only an Admin can edit and save the institution name and settings.', variant: 'destructive' });
+      return;
+    }
     if (!institutionName.trim() || !institutionCode.trim()) {
       toast({ title: 'Name and code are required', description: 'Enter the institution name and a short code (letters and digits) before saving.', variant: 'destructive' });
       return;
@@ -243,7 +250,7 @@ export default function AdminSettings() {
         <Button 
           className="bg-primary hover:bg-primary/90 flex items-center gap-2"
           onClick={handleSave}
-          disabled={isSaving}
+          disabled={isSaving || !isAdmin}
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           {isSaving ? 'Saving to Database...' : 'Save Changes'}
@@ -285,8 +292,13 @@ export default function AdminSettings() {
                   <Input 
                     id="inst-name" 
                     value={institutionName} 
-                    onChange={(e) => setInstitutionName(e.target.value)} 
+                    onChange={(e) => setInstitutionName(e.target.value)}
+                    disabled={!isAdmin}
+                    readOnly={!isAdmin}
                   />
+                  {!isAdmin && (
+                    <p className="text-[11px] text-muted-foreground">Read-only: only Admin can edit and save the institution name.</p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="inst-code">Accreditation / College Code</Label>
@@ -757,16 +769,6 @@ export default function AdminSettings() {
                   checked={maintenanceMode} 
                   onCheckedChange={setMaintenanceMode} 
                 />
-              </div>
-
-              <div className="p-4 border rounded-lg bg-muted/40 space-y-2">
-                <div className="flex items-center gap-2 font-medium text-sm text-foreground">
-                  <CheckCircle2 className="w-4 h-4 text-green-600" />
-                  Role-Based Access Control (RBAC) Enforced
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Granular PostgreSQL Row Level Security (RLS) is currently active across all tables in project ogbbyqxulhegwvrtinib.
-                </p>
               </div>
             </CardContent>
           </Card>

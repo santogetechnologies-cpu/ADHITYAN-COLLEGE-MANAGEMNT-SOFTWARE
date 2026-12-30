@@ -130,8 +130,6 @@ class SuperAdminService {
         const v = Number((data as any).version || 0);
         this.published = { ...this.applySnapshot(base, (data as any).value), activeReleaseVersion: `v1.${v}.0` };
         this.publishedVersion = v;
-        const savedInstName = this.published?.globalSettings?.institutionName;
-        if (savedInstName) setInstitutionName(savedInstName);
         try {
           if (typeof sessionStorage !== 'undefined') {
             sessionStorage.setItem(
@@ -202,7 +200,6 @@ class SuperAdminService {
         enable_realtime: g.enableRealtime,
         updated_at: new Date().toISOString()
       }).eq('id', targetId);
-      if (g.institutionName) setInstitutionName(g.institutionName);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('institutional_settings_updated'));
       }

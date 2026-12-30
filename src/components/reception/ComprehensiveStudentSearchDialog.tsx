@@ -125,18 +125,59 @@ export function ComprehensiveStudentSearchDialog({
       const matchesQuery = (...fields: Array<string | null | undefined>) =>
         fields.some((f) => String(f || '').trim().toLowerCase().includes(qLower));
 
+      const dedupeGuardians = (guardians: StudentSearchResult['guardians']) => {
+        const result: StudentSearchResult['guardians'] = [];
+        for (const g of guardians) {
+          const gId = String(g.parent_id || '').trim().toLowerCase();
+          const gLogin = String(g.parent_login_id || '').trim().toLowerCase();
+          const gEmail = String(g.email || '').trim().toLowerCase();
+          const gPhone = String(g.phone || '').replace(/\D/g, '');
+          const gName = String(g.name || '').trim().toLowerCase();
+
+          const matchIdx = result.findIndex((eg) => {
+            const eId = String(eg.parent_id || '').trim().toLowerCase();
+            const eLogin = String(eg.parent_login_id || '').trim().toLowerCase();
+            const eEmail = String(eg.email || '').trim().toLowerCase();
+            const ePhone = String(eg.phone || '').replace(/\D/g, '');
+            const eName = String(eg.name || '').trim().toLowerCase();
+
+            if (gId && eId && gId === eId) return true;
+            if (gLogin && eLogin && gLogin === eLogin) return true;
+            if (gEmail && eEmail && gEmail === eEmail) return true;
+            if (gPhone && ePhone && gPhone === ePhone && (!gName || !eName || gName === eName)) return true;
+            if (gName && eName && gName === eName && (g.verified || eg.verified)) return true;
+            return false;
+          });
+
+          if (matchIdx === -1) {
+            result.push({ ...g });
+          } else {
+            const existing = result[matchIdx];
+            result[matchIdx] = {
+              ...existing,
+              parent_id: existing.parent_id || g.parent_id,
+              parent_login_id: existing.parent_login_id || g.parent_login_id,
+              name: existing.name && existing.name !== 'Guardian' ? existing.name : g.name,
+              relationship: existing.relationship || g.relationship,
+              phone: existing.phone || g.phone,
+              email: existing.email || g.email,
+              verified: existing.verified || g.verified,
+            };
+          }
+        }
+        return result;
+      };
+
       const upsertResult = (key: string, incoming: StudentSearchResult) => {
         const existing = matchedByKey.get(key);
         if (!existing) {
-          matchedByKey.set(key, incoming);
+          matchedByKey.set(key, {
+            ...incoming,
+            guardians: dedupeGuardians(incoming.guardians),
+          });
           return;
         }
-        const mergedGuardians = [...existing.guardians];
-        for (const g of incoming.guardians) {
-          if (!mergedGuardians.some((eg) => eg.parent_id === g.parent_id && eg.name === g.name)) {
-            mergedGuardians.push(g);
-          }
-        }
+        const mergedGuardians = dedupeGuardians([...existing.guardians, ...incoming.guardians]);
         matchedByKey.set(key, {
           ...existing,
           name: existing.name !== 'Student' ? existing.name : incoming.name,
@@ -482,8 +523,8 @@ export function ComprehensiveStudentSearchDialog({
                           </p>
                         ) : (
                           <div className="space-y-1 pl-5">
-                            {student.guardians.map((g) => (
-                              <div key={g.parent_id} className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1">
+                            {student.guardians.map((g, gIdx) => (
+                              <div key={`${g.parent_id || g.email || g.name}-${gIdx}`} className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1">
                                 <div>
                                   <span className="font-medium text-foreground">{g.name}</span>{' '}
                                   <span className="text-muted-foreground">({g.relationship})</span>
