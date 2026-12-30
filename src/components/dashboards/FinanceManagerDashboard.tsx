@@ -812,10 +812,10 @@ export default function FinanceManagerDashboard() {
             {financialStats.map((stat, idx) => {
               const Icon = stat.icon;
               const hoverStyles = [
-                'hover:-translate-y-1.5 hover:border-[#5B1A03]/45 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.28)]',
-                'hover:-translate-y-1.5 hover:scale-[1.01] hover:border-[#EE7022]/65 hover:shadow-[0_14px_28px_-10px_rgba(238,112,34,0.3)]',
-                'hover:-translate-y-1.5 hover:border-[#FFC15C]/90 hover:shadow-[0_14px_28px_-10px_rgba(255,193,92,0.38),inset_0_2px_0_#FFC15C]',
-                'hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.24),inset_0_2px_0_#EE7022]',
+                'hover:-translate-y-1.5 hover:border-[#0B2340]/45 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.28)]',
+                'hover:-translate-y-1.5 hover:scale-[1.01] hover:border-[#1E56A0]/65 hover:shadow-[0_14px_28px_-10px_rgba(30, 86, 160,0.3)]',
+                'hover:-translate-y-1.5 hover:border-[#7EB5E4]/90 hover:shadow-[0_14px_28px_-10px_rgba(126, 181, 228,0.38),inset_0_2px_0_#7EB5E4]',
+                'hover:-translate-y-1.5 hover:border-[#1E56A0]/60 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.24),inset_0_2px_0_#1E56A0]',
               ][idx % 4];
               return (
                 <Card
@@ -823,10 +823,10 @@ export default function FinanceManagerDashboard() {
                   className={`group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out cursor-default ${hoverStyles}`}
                 >
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-xs font-bold text-slate-600 transition-colors group-hover:text-[#5B1A03]">
+                    <CardTitle className="text-xs font-bold text-slate-600 transition-colors group-hover:text-[#0B2340]">
                       {stat.title}
                     </CardTitle>
-                    <Icon className="h-4 w-4 text-muted-foreground transition-all duration-300 group-hover:scale-125 group-hover:text-[#EE7022]" />
+                    <Icon className="h-4 w-4 text-muted-foreground transition-all duration-300 group-hover:scale-125 group-hover:text-[#1E56A0]" />
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-black text-slate-900 transition-transform duration-300 group-hover:translate-x-0.5">
@@ -845,10 +845,10 @@ export default function FinanceManagerDashboard() {
 
           <div className="grid gap-6 md:grid-cols-2">
             {/* Fee Collection Progress */}
-            <Card className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_18px_34px_-14px_rgba(238,112,34,0.28)]">
+            <Card className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#1E56A0]/55 hover:shadow-[0_18px_34px_-14px_rgba(30, 86, 160,0.28)]">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 transition-colors group-hover:text-[#5B1A03]">
-                  <CreditCard className="h-4 w-4 text-[#EE7022] transition-transform duration-300 group-hover:scale-110" />
+                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 transition-colors group-hover:text-[#0B2340]">
+                  <CreditCard className="h-4 w-4 text-[#1E56A0] transition-transform duration-300 group-hover:scale-110" />
                   Fee Collection Recovery
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -885,9 +885,9 @@ export default function FinanceManagerDashboard() {
             </Card>
 
             {/* Income vs Expenses Cash Flow */}
-            <Card className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#FFC15C]/85 hover:shadow-[0_18px_34px_-14px_rgba(255,193,92,0.38),inset_0_2px_0_#FFC15C]">
+            <Card className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#7EB5E4]/85 hover:shadow-[0_18px_34px_-14px_rgba(126, 181, 228,0.38),inset_0_2px_0_#7EB5E4]">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 transition-colors group-hover:text-[#5B1A03]">
+                <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 transition-colors group-hover:text-[#0B2340]">
                   <Globe className="h-4 w-4 text-emerald-600 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
                   Operating Cash Flow & Reserves
                 </CardTitle>

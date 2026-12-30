@@ -70,7 +70,7 @@ export function RollbackVersionDialog({
       <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col p-6">
         <DialogHeader className="pb-3 border-b border-slate-100">
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-lg bg-[#FFF4D2] text-[#5B1A03] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[#E6F0FA] text-[#0B2340] flex items-center justify-center">
               <History className="w-4 h-4" />
             </div>
             <div>
@@ -100,13 +100,13 @@ export function RollbackVersionDialog({
                   onClick={() => setSelectedRelease(rel)}
                   className={`p-3 rounded-lg border text-xs cursor-pointer transition-all ${
                     isSelected 
-                      ? 'border-[#EE7022] bg-[#FFF4D2]/35 shadow-2xs' 
-                      : 'border-slate-200 hover:border-[#FFC15C] hover:bg-slate-50'
+                      ? 'border-[#1E56A0] bg-[#E6F0FA]/35 shadow-2xs' 
+                      : 'border-slate-200 hover:border-[#7EB5E4] hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5 gap-2">
                     <div className="flex items-center flex-wrap gap-2">
-                      <Badge className="bg-[#5B1A03] text-[#FFF4D2] font-mono text-[10px]">
+                      <Badge className="bg-[#0B2340] text-[#E6F0FA] font-mono text-[10px]">
                         {rel.release_version}
                       </Badge>
                       {rel.is_active && (
@@ -128,7 +128,7 @@ export function RollbackVersionDialog({
                       Published by: {rel.author_email || 'Administrator'}
                     </span>
                     {isSelected && (
-                      <span className="text-[#EE7022] font-semibold flex items-center">
+                      <span className="text-[#1E56A0] font-semibold flex items-center">
                         <Check className="w-3 h-3 mr-1" /> Selected for Rollback
                       </span>
                     )}
@@ -153,7 +153,7 @@ export function RollbackVersionDialog({
               size="sm"
               disabled={!selectedRelease || selectedRelease.is_active || isRestoring}
               onClick={handleExecuteRollback}
-              className="bg-[#5B1A03] hover:bg-[#431202] text-[#FFF4D2] text-xs font-semibold"
+              className="bg-[#0B2340] hover:bg-[#081B33] text-[#E6F0FA] text-xs font-semibold"
             >
               <RotateCcw className="w-3.5 h-3.5 mr-1" />
               {isRestoring ? 'Restoring...' : 'Restore Selected Release'}

@@ -80,7 +80,7 @@ export function NAACLayout() {
       <ProtectedRoute allowedRoles={['admin', 'principal', 'naac_coordinator', 'hod', 'teacher']}>
         <AdminSidebarProvider>
           <NAACProvider>
-            <div className="admin-layout-root relative min-h-screen w-full overflow-x-hidden bg-[#fffaf2] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#5B1A03]">
+            <div className="admin-layout-root relative min-h-screen w-full overflow-x-hidden bg-[#F7F4EE] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#0B2340]">
               <PortalSvgBackground variant="naac" />
               <NAACAdminWorkspace />
             </div>
@@ -93,7 +93,7 @@ export function NAACLayout() {
   return (
     <ProtectedRoute allowedRoles={['admin', 'principal', 'naac_coordinator', 'hod', 'teacher']}>
       <NAACProvider>
-        <div className="relative min-h-screen bg-[#fffaf2]">
+        <div className="relative min-h-screen bg-[#F7F4EE]">
           <PortalSvgBackground variant="naac" />
           <SidebarProvider
             style={

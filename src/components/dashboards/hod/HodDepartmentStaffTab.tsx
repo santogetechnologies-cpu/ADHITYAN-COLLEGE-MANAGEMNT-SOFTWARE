@@ -812,10 +812,10 @@ export function HodDepartmentStaffTab({
                 return (
                   <div
                     key={s.id}
-                    className="group relative flex flex-col h-full overflow-hidden rounded-2xl border border-[#FFC15C]/40 bg-white shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.22)]"
+                    className="group relative flex flex-col h-full overflow-hidden rounded-2xl border border-[#7EB5E4]/40 bg-white shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#1E56A0]/60 hover:shadow-[0_14px_28px_-12px_rgba(11, 35, 64,0.22)]"
                   >
                     {/* Top Accent Bar */}
-                    <div className="h-1 w-full bg-gradient-to-r from-[#5B1A03] via-[#EE7022] to-[#FFC15C]" />
+                    <div className="h-1 w-full bg-gradient-to-r from-[#0B2340] via-[#1E56A0] to-[#7EB5E4]" />
 
                     <div className="flex flex-col flex-1 p-5 gap-4">
                       {/* Profile Header */}
@@ -825,19 +825,19 @@ export function HodDepartmentStaffTab({
                             <img
                               src={s.avatarUrl}
                               alt={s.name}
-                              className="w-14 h-14 rounded-2xl object-cover border-2 border-[#FFF4D2] shadow-xs shrink-0"
+                              className="w-14 h-14 rounded-2xl object-cover border-2 border-[#E6F0FA] shadow-xs shrink-0"
                             />
                           ) : (
-                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] flex items-center justify-center text-base font-bold shadow-xs shrink-0">
+                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#0B2340] to-[#1E56A0] text-[#E6F0FA] flex items-center justify-center text-base font-bold shadow-xs shrink-0">
                               {getInitials(s.name)}
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-[#5B1A03] truncate">{s.name}</p>
-                            <p className="text-xs font-medium text-[#5B1A03]/75 truncate mt-0.5">
+                            <p className="text-sm font-bold text-[#0B2340] truncate">{s.name}</p>
+                            <p className="text-xs font-medium text-[#0B2340]/75 truncate mt-0.5">
                               {s.designation}
                             </p>
-                            <span className="inline-flex items-center mt-1 rounded-md bg-[#FFF4D2]/70 border border-[#FFC15C]/50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#5B1A03]">
+                            <span className="inline-flex items-center mt-1 rounded-md bg-[#E6F0FA]/70 border border-[#7EB5E4]/50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#0B2340]">
                               ID: {s.employeeCode}
                             </span>
                           </div>
@@ -856,15 +856,15 @@ export function HodDepartmentStaffTab({
 
                       {/* Qualification & Employment Type */}
                       {(s.qualification || s.employmentType) && (
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5B1A03]/70">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#0B2340]/70">
                           {s.qualification && (
                             <span className="inline-flex items-center gap-1">
-                              <GraduationCap className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                              <GraduationCap className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                               <span className="truncate">{s.qualification}</span>
                             </span>
                           )}
                           {s.employmentType && (
-                            <span className="text-[10.5px] text-[#5B1A03]/55">
+                            <span className="text-[10.5px] text-[#0B2340]/55">
                               {s.employmentType}
                               {s.dateOfJoining ? ` • Joined ${s.dateOfJoining}` : ''}
                             </span>
@@ -873,13 +873,13 @@ export function HodDepartmentStaffTab({
                       )}
 
                       {/* Contact Details */}
-                      <div className="rounded-xl bg-[#fffaf2] border border-[#FFC15C]/35 px-3 py-2.5 space-y-1.5 text-[11.5px]">
-                        <p className="flex items-center gap-2 text-[#5B1A03] truncate">
-                          <Mail className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                      <div className="rounded-xl bg-[#F7F4EE] border border-[#7EB5E4]/35 px-3 py-2.5 space-y-1.5 text-[11.5px]">
+                        <p className="flex items-center gap-2 text-[#0B2340] truncate">
+                          <Mail className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                           <span className="truncate">{s.email}</span>
                         </p>
-                        <p className="flex items-center gap-2 text-[#5B1A03]/80 truncate">
-                          <Phone className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+                        <p className="flex items-center gap-2 text-[#0B2340]/80 truncate">
+                          <Phone className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                           <span className="truncate">{s.phone}</span>
                         </p>
                       </div>
@@ -887,7 +887,7 @@ export function HodDepartmentStaffTab({
                       {/* Assigned Subjects (max 3 chips + View All toggle) */}
                       <div className="space-y-2 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5B1A03]/60">
+                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#0B2340]/60">
                             Assigned Subjects ({totalSubjects})
                           </span>
                           {hiddenCount > 0 && (
@@ -899,7 +899,7 @@ export function HodDepartmentStaffTab({
                                   [s.id]: !prev[s.id],
                                 }))
                               }
-                              className="text-[11px] font-semibold text-[#EE7022] hover:text-[#5B1A03] transition-colors"
+                              className="text-[11px] font-semibold text-[#1E56A0] hover:text-[#0B2340] transition-colors"
                             >
                               {isExpanded ? 'Show Less' : `View All (+${hiddenCount})`}
                             </button>
@@ -907,7 +907,7 @@ export function HodDepartmentStaffTab({
                         </div>
 
                         {totalSubjects === 0 ? (
-                          <p className="text-[11px] text-[#5B1A03]/45 italic">
+                          <p className="text-[11px] text-[#0B2340]/45 italic">
                             No subjects assigned yet
                           </p>
                         ) : (
@@ -916,7 +916,7 @@ export function HodDepartmentStaffTab({
                               <Badge
                                 key={subj}
                                 variant="secondary"
-                                className="bg-[#FFF4D2]/75 text-[#5B1A03] border border-[#FFC15C]/55 text-[10.5px] font-medium hover:bg-[#FFF4D2]"
+                                className="bg-[#E6F0FA]/75 text-[#0B2340] border border-[#7EB5E4]/55 text-[10.5px] font-medium hover:bg-[#E6F0FA]"
                               >
                                 {subj}
                               </Badge>
@@ -925,7 +925,7 @@ export function HodDepartmentStaffTab({
                         )}
 
                         {s.classes.length > 0 && (
-                          <p className="text-[10.5px] text-[#5B1A03]/55 truncate pt-0.5">
+                          <p className="text-[10.5px] text-[#0B2340]/55 truncate pt-0.5">
                             Classes: {s.classes.slice(0, 2).join(', ')}
                             {s.classes.length > 2 ? ` +${s.classes.length - 2}` : ''}
                           </p>
@@ -933,14 +933,14 @@ export function HodDepartmentStaffTab({
                       </div>
 
                       {/* Card Footer Actions */}
-                      <div className="mt-auto pt-3 border-t border-[#FFF4D2] flex items-center gap-2">
+                      <div className="mt-auto pt-3 border-t border-[#E6F0FA] flex items-center gap-2">
                         <Button
                           size="sm"
                           variant="outline"
-                          className="flex-1 h-8 rounded-xl text-xs font-semibold border-[#FFC15C]/60 text-[#5B1A03] hover:bg-[#FFF4D2] hover:text-[#5B1A03]"
+                          className="flex-1 h-8 rounded-xl text-xs font-semibold border-[#7EB5E4]/60 text-[#0B2340] hover:bg-[#E6F0FA] hover:text-[#0B2340]"
                           onClick={() => openEditDialog(s)}
                         >
-                          <Pencil className="w-3.5 h-3.5 mr-1.5 text-[#EE7022]" /> Edit
+                          <Pencil className="w-3.5 h-3.5 mr-1.5 text-[#1E56A0]" /> Edit
                         </Button>
                         <Button
                           size="sm"

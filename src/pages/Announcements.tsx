@@ -90,8 +90,8 @@ export default function Announcements() {
       <main className="w-full space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-[#5B1A03] flex items-center gap-2">
-              <Megaphone className="w-6 h-6 text-[#EE7022]" /> Announcements
+            <h1 className="text-2xl font-bold text-[#0B2340] flex items-center gap-2">
+              <Megaphone className="w-6 h-6 text-[#1E56A0]" /> Announcements
             </h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Publish a notice. It appears on the chosen people's dashboards and in their notification bell.
@@ -123,10 +123,10 @@ export default function Announcements() {
 
         {!showHistory ? (
           <>
-            <Card className="rounded-2xl border border-[#FFC15C]/40 bg-white/95 shadow-2xs">
+            <Card className="rounded-2xl border border-[#7EB5E4]/40 bg-white/95 shadow-2xs">
               <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4">
                 <div>
-                  <CardTitle className="text-base text-[#5B1A03]">New announcement</CardTitle>
+                  <CardTitle className="text-base text-[#0B2340]">New announcement</CardTitle>
                   <CardDescription>
                     Choose who should see it before publishing — it cannot be recalled from notification bells.
                   </CardDescription>
@@ -141,7 +141,7 @@ export default function Announcements() {
                     void load();
                   }}
                 >
-                  <History className="w-3.5 h-3.5 text-[#EE7022]" />
+                  <History className="w-3.5 h-3.5 text-[#1E56A0]" />
                   Published History ({list.length})
                 </Button>
               </CardHeader>
@@ -220,11 +220,11 @@ export default function Announcements() {
             <NotificationChannelsPanel />
           </>
         ) : (
-          <Card className="rounded-2xl border border-[#FFC15C]/40 bg-white/95 shadow-2xs">
+          <Card className="rounded-2xl border border-[#7EB5E4]/40 bg-white/95 shadow-2xs">
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4">
               <div>
-                <CardTitle className="text-base text-[#5B1A03] flex items-center gap-2">
-                  <History className="w-4 h-4 text-[#EE7022]" />
+                <CardTitle className="text-base text-[#0B2340] flex items-center gap-2">
+                  <History className="w-4 h-4 text-[#1E56A0]" />
                   Published History ({list.length})
                 </CardTitle>
                 <CardDescription>
@@ -278,12 +278,12 @@ export default function Announcements() {
                   size="sm"
                 />
               ) : (
-                <ul className="divide-y divide-[#FFF4D2]">
+                <ul className="divide-y divide-[#E6F0FA]">
                   {filteredList.map((a) => (
                     <li key={a.id} className="py-4 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#5B1A03]">
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#0B2340]">
                         <span>{a.title}</span>
-                        <Badge variant="outline" className="text-[10.5px] bg-[#FFF4D2]/60 border-[#FFC15C]/60 text-[#5B1A03]">
+                        <Badge variant="outline" className="text-[10.5px] bg-[#E6F0FA]/60 border-[#7EB5E4]/60 text-[#0B2340]">
                           {a.target_audience}
                           {a.target_class ? ` · ${a.target_class}` : ''}
                           {a.target_department ? ` · ${a.target_department}` : ''}

@@ -38,7 +38,7 @@ export function AdminLayout() {
   return (
     <ManagementRoute>
       <AdminSidebarProvider>
-        <div className="admin-layout-root relative min-h-screen w-full overflow-x-hidden bg-[#fffaf2] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#5B1A03]">
+        <div className="admin-layout-root relative min-h-screen w-full overflow-x-hidden bg-[#F7F4EE] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#0B2340]">
           <PortalSvgBackground variant={bgVariant} />
           <AdminWorkspace />
         </div>

@@ -425,11 +425,11 @@ export default function HRManagerDashboard() {
   }, [staffRecords, deptFilter, searchQuery]);
 
   return (
-    <div className="hr-portal-root relative min-h-screen bg-[#fffaf2] text-[#5B1A03] p-4 sm:p-6 lg:p-8">
+    <div className="hr-portal-root relative min-h-screen bg-[#F7F4EE] text-[#0B2340] p-4 sm:p-6 lg:p-8">
       <PortalSvgBackground variant="hr" />
       <div className="relative z-10 space-y-6">
       {/* Top Directorate Header */}
-      <div className="bg-white/95 backdrop-blur-sm p-5 border border-[#FFC15C]/40 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-white/95 backdrop-blur-sm p-5 border border-[#7EB5E4]/40 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-[#071E47] text-white flex items-center justify-center font-bold text-sm">
             HR
@@ -466,7 +466,7 @@ export default function HRManagerDashboard() {
 
       {/* Institutional HR KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#5B1A03]/45 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.20)]">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#0B2340]/45 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.20)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Total Teaching Faculty</span>
@@ -477,7 +477,7 @@ export default function HRManagerDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:scale-[1.01] hover:border-[#EE7022]/65 hover:shadow-[0_14px_28px_-10px_rgba(238,112,34,0.22)]">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:scale-[1.01] hover:border-[#1E56A0]/65 hover:shadow-[0_14px_28px_-10px_rgba(30, 86, 160,0.22)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Non-Teaching Staff</span>
@@ -488,7 +488,7 @@ export default function HRManagerDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#FFC15C]/90 hover:shadow-[0_14px_28px_-10px_rgba(255,193,92,0.35)]">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#7EB5E4]/90 hover:shadow-[0_14px_28px_-10px_rgba(126, 181, 228,0.35)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Monthly Payroll Bill</span>
@@ -499,7 +499,7 @@ export default function HRManagerDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.18)]">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#1E56A0]/60 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.18)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Staff On Leave Today</span>

@@ -8,81 +8,84 @@ All colors MUST be HSL for consistency.
 
 @layer base {
   :root {
-    /* Entire Software Theme: #5B1A03 · #EE7022 · #FFC15C · #FFF4D2 */
-    --background: 45 100% 96%;         /* Soft airy tint of #FFF4D2 */
-    --foreground: 16 94% 18%;          /* #5B1A03 */
+    /* ADHITYAN Institutional Theme: Deep Navy · Royal Blue · Soft Sky Blue · Warm Ivory · White */
+    --background: 40 33% 96%;          /* #F7F4EE Warm Ivory / Cream */
+    --foreground: 213 71% 15%;         /* #0B2340 Deep Navy Blue */
 
     /* Card system */
-    --card: 0 0% 100%;
-    --card-foreground: 16 94% 18%;
+    --card: 0 0% 100%;                 /* #FFFFFF Pure White */
+    --card-foreground: 213 71% 15%;    /* #0B2340 Deep Navy Blue */
 
     /* Popover system */
     --popover: 0 0% 100%;
-    --popover-foreground: 16 94% 18%;
+    --popover-foreground: 213 71% 15%;
 
-    /* Primary — #EE7022 */
-    --primary: 23 86% 53%;
+    /* Primary — #0B2340 Deep Navy Blue */
+    --primary: 213 71% 15%;
     --primary-foreground: 0 0% 100%;
-    --primary-light: 23 90% 62%;
-    --primary-dark: 16 94% 24%;
+    --primary-light: 214 69% 37%;      /* #1E56A0 Royal Blue */
+    --primary-dark: 213 73% 12%;       /* #081B33 Midnight Navy */
 
-    /* Secondary — #FFF4D2 Warm Cream */
-    --secondary: 45 100% 91%;
-    --secondary-foreground: 16 94% 18%;
-    --secondary-light: 45 100% 96%;
-    --secondary-dark: 37 64% 82%;
+    /* Secondary — #1E56A0 Royal Blue */
+    --secondary: 210 56% 94%;          /* #E6F0FA Soft Ice Sky */
+    --secondary-foreground: 213 71% 15%;
+    --secondary-light: 210 60% 97%;
+    --secondary-dark: 210 42% 84%;
 
-    /* Muted tones */
-    --muted: 45 68% 93%;
-    --muted-foreground: 16 42% 34%;
+    /* Muted tones — Warm Ivory / Soft Slate */
+    --muted: 40 26% 93%;
+    --muted-foreground: 214 24% 40%;
 
-    /* Accent — #FFC15C */
-    --accent: 37 100% 68%;
-    --accent-foreground: 16 94% 18%;
-    --accent-light: 45 100% 91%;
-    --accent-dark: 23 86% 53%;
+    /* Accent — #7EB5E4 Soft Sky Blue */
+    --accent: 208 66% 69%;
+    --accent-foreground: 213 71% 15%;
+    --accent-light: 210 62% 93%;
+    --accent-dark: 214 69% 37%;
 
-    /* Semantic statuses harmonized with #5B1A03, #EE7022, #FFC15C, #FFF4D2 */
-    --success: 37 92% 46%;
+    /* Semantic statuses harmonized with institutional palette */
+    --success: 158 64% 32%;
     --success-foreground: 0 0% 100%;
-    --warning: 37 100% 68%;            /* #FFC15C */
-    --warning-foreground: 16 94% 18%;
-    --destructive: 16 94% 28%;         /* Deep #5B1A03-toned alert */
-    --destructive-foreground: 45 100% 91%;
+    --warning: 25 74% 53%;             /* #E07A2F Subtle Orange highlight */
+    --warning-foreground: 0 0% 100%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
 
     /* Border and input */
-    --border: 37 46% 84%;
-    --input: 37 42% 82%;
-    --ring: 23 86% 53%;                /* #EE7022 */
+    --border: 212 30% 86%;
+    --input: 212 26% 84%;
+    --ring: 214 69% 37%;               /* #1E56A0 Royal Blue */
 
     /* Layout and radius */
     --radius: 0.75rem;
 
-    /* Gradients built strictly from #5B1A03, #EE7022, #FFC15C, #FFF4D2 */
-    --gradient-primary: linear-gradient(135deg, #5B1A03 0%, #EE7022 100%);
-    --gradient-secondary: linear-gradient(135deg, #FFF4D2 0%, #ffe6b3 100%);
-    --gradient-hero: linear-gradient(135deg, #5B1A03 0%, #9b3510 52%, #EE7022 100%);
-    --gradient-accent: linear-gradient(135deg, #FFC15C 0%, #EE7022 100%);
+    /* Gradients inspired by the ADHITYAN login page */
+    --gradient-primary: linear-gradient(135deg, #081B33 0%, #0B2340 52%, #1E56A0 100%);
+    --gradient-secondary: linear-gradient(135deg, #F7F4EE 0%, #E6F0FA 100%);
+    --gradient-hero: linear-gradient(135deg, #081B33 0%, #163D6E 54%, #1E56A0 100%);
+    --gradient-accent: linear-gradient(135deg, #7EB5E4 0%, #1E56A0 100%);
+
+    /* Subtle orange minimal highlight token */
+    --highlight-orange: #E07A2F;
 
     /* Layered elevation shadows */
-    --shadow-sm: 0 1px 3px rgba(91, 26, 3, 0.08), 0 1px 2px rgba(238, 112, 34, 0.05);
-    --shadow-md: 0 6px 18px -4px rgba(91, 26, 3, 0.14), 0 2px 6px -2px rgba(238, 112, 34, 0.08);
-    --shadow-lg: 0 14px 32px -8px rgba(91, 26, 3, 0.2), 0 4px 10px -4px rgba(238, 112, 34, 0.1);
-    --shadow-xl: 0 24px 48px -12px rgba(91, 26, 3, 0.26);
+    --shadow-sm: 0 1px 3px rgba(11, 35, 64, 0.06), 0 1px 2px rgba(30, 86, 160, 0.04);
+    --shadow-md: 0 6px 18px -4px rgba(11, 35, 64, 0.10), 0 2px 6px -2px rgba(30, 86, 160, 0.06);
+    --shadow-lg: 0 14px 32px -8px rgba(11, 35, 64, 0.16), 0 4px 10px -4px rgba(30, 86, 160, 0.08);
+    --shadow-xl: 0 24px 48px -12px rgba(11, 35, 64, 0.22);
 
     /* Animations */
     --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     --transition-bounce: all 0.45s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    /* Sidebar system — Deep #5B1A03 with #EE7022 / #FFC15C / #FFF4D2 accents */
-    --sidebar-background: 16 94% 18%;
-    --sidebar-foreground: 45 100% 91%;
-    --sidebar-primary: 23 86% 53%;
+    /* Sidebar system — Deep Navy Blue with Royal Blue & Soft Sky Blue accents */
+    --sidebar-background: 213 71% 15%;
+    --sidebar-foreground: 210 62% 94%;
+    --sidebar-primary: 214 69% 37%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 16 82% 24%;
-    --sidebar-accent-foreground: 45 100% 91%;
-    --sidebar-border: 16 70% 26%;
-    --sidebar-ring: 37 100% 68%;
+    --sidebar-accent: 213 62% 24%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 213 52% 24%;
+    --sidebar-ring: 208 66% 69%;
   }
 
   .dark {
@@ -233,26 +236,26 @@ All colors MUST be HSL for consistency.
 
   .admin-layout-root .bg-card:nth-child(4n + 1):hover {
     transform: translateY(-4px);
-    border-color: rgba(91, 26, 3, 0.45);
-    box-shadow: 0 16px 32px -12px rgba(91, 26, 3, 0.24), 0 0 0 1px rgba(91, 26, 3, 0.14);
+    border-color: rgba(11, 35, 64, 0.45);
+    box-shadow: 0 16px 32px -12px rgba(11, 35, 64, 0.24), 0 0 0 1px rgba(11, 35, 64, 0.14);
   }
 
   .admin-layout-root .bg-card:nth-child(4n + 2):hover {
     transform: translateY(-3px) scale(1.006);
-    border-color: rgba(238, 112, 34, 0.65);
-    box-shadow: 0 14px 30px -10px rgba(238, 112, 34, 0.28), 0 0 0 1px rgba(238, 112, 34, 0.18);
+    border-color: rgba(30, 86, 160, 0.65);
+    box-shadow: 0 14px 30px -10px rgba(30, 86, 160, 0.28), 0 0 0 1px rgba(30, 86, 160, 0.18);
   }
 
   .admin-layout-root .bg-card:nth-child(4n + 3):hover {
     transform: translateY(-4px);
-    border-color: rgba(255, 193, 92, 0.85);
-    box-shadow: 0 16px 30px -12px rgba(255, 193, 92, 0.36), inset 0 2px 0 #FFC15C;
+    border-color: rgba(126, 181, 228, 0.85);
+    box-shadow: 0 16px 30px -12px rgba(126, 181, 228, 0.36), inset 0 2px 0 #7EB5E4;
   }
 
   .admin-layout-root .bg-card:nth-child(4n):hover {
     transform: translateY(-3px);
-    border-color: rgba(238, 112, 34, 0.55);
-    box-shadow: 0 16px 34px -12px rgba(91, 26, 3, 0.22), inset 0 2px 0 #EE7022;
+    border-color: rgba(30, 86, 160, 0.55);
+    box-shadow: 0 16px 34px -12px rgba(11, 35, 64, 0.22), inset 0 2px 0 #1E56A0;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -320,25 +323,25 @@ All colors MUST be HSL for consistency.
     }
   }
 
-  /* Examination Desk scoped polish (inherits #5B1A03 · #EE7022 · #FFC15C · #FFF4D2 palette) */
+  /* Examination Desk scoped polish (inherits #0B2340 · #1E56A0 · #7EB5E4 · #E6F0FA palette) */
   .exam-desk-root .bg-card {
     border-radius: 1rem;
-    border-color: rgba(255, 193, 92, 0.38);
-    box-shadow: 0 4px 18px -6px rgba(91, 26, 3, 0.08);
+    border-color: rgba(126, 181, 228, 0.38);
+    box-shadow: 0 4px 18px -6px rgba(11, 35, 64, 0.08);
     transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease;
   }
 
   .exam-desk-root .bg-card:hover {
-    border-color: rgba(238, 112, 34, 0.48);
-    box-shadow: 0 12px 28px -12px rgba(91, 26, 3, 0.16);
+    border-color: rgba(30, 86, 160, 0.48);
+    box-shadow: 0 12px 28px -12px rgba(11, 35, 64, 0.16);
   }
 
   .exam-desk-root table thead tr {
-    background-color: rgba(255, 244, 210, 0.55);
+    background-color: rgba(230, 240, 250, 0.55);
   }
 
   .exam-desk-root table th {
-    color: #5B1A03;
+    color: #0B2340;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -346,19 +349,19 @@ All colors MUST be HSL for consistency.
   }
 
   .exam-desk-root table tbody tr:hover {
-    background-color: rgba(255, 244, 210, 0.28);
+    background-color: rgba(230, 240, 250, 0.28);
   }
 
   .exam-desk-root input:not([type="checkbox"]):not([type="radio"]),
   .exam-desk-root textarea {
     border-radius: 0.75rem;
-    border-color: rgba(255, 193, 92, 0.55);
+    border-color: rgba(126, 181, 228, 0.55);
   }
 
   .exam-desk-root input:not([type="checkbox"]):not([type="radio"]):focus-visible,
   .exam-desk-root textarea:focus-visible {
-    border-color: #EE7022;
-    box-shadow: 0 0 0 2px rgba(238, 112, 34, 0.18);
+    border-color: #1E56A0;
+    box-shadow: 0 0 0 2px rgba(30, 86, 160, 0.18);
   }
 
   /* HR Manager Portal: card hover polish + larger, more readable table text */
@@ -370,8 +373,8 @@ All colors MUST be HSL for consistency.
   .hr-portal-root .bg-card:hover,
   .hr-portal-root .hr-hover-card:hover {
     transform: translateY(-4px);
-    border-color: rgba(238, 112, 34, 0.55);
-    box-shadow: 0 14px 28px -12px rgba(91, 26, 3, 0.18);
+    border-color: rgba(30, 86, 160, 0.55);
+    box-shadow: 0 14px 28px -12px rgba(11, 35, 64, 0.18);
   }
 
   .hr-portal-root table {

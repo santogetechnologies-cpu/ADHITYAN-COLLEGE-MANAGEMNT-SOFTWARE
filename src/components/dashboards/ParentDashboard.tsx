@@ -340,7 +340,7 @@ export function ParentDashboard() {
   ];
 
   const renderShell = (content: ReactNode) => (
-    <div className="relative min-h-screen bg-[#fffaf2] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#5B1A03]">
+    <div className="relative min-h-screen bg-[#F7F4EE] font-['Plus_Jakarta_Sans','Inter',sans-serif] text-[#0B2340]">
       <PortalSvgBackground variant="parent" />
       <PortalSidebar
         sections={parentSidebarSections}

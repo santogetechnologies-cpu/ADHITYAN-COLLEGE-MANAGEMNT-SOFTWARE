@@ -166,7 +166,7 @@ export function Navigation({
   const bgVariant = resolvePortalBgVariant(`${user?.role || ''} ${roleConfig?.label || ''} ${location.pathname}`);
 
   return (
-    <div className={cn('relative min-h-screen w-full overflow-x-hidden bg-[#fffaf2]', className)}>
+    <div className={cn('relative min-h-screen w-full overflow-x-hidden bg-[#F7F4EE]', className)}>
       <PortalSvgBackground variant={bgVariant} />
       <PortalSidebar
         sections={sections}

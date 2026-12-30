@@ -391,7 +391,7 @@ export function StudentDashboard() {
   }
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-hidden flex flex-col lg:flex-row antialiased text-[#5B1A03] relative bg-[#fffaf2]">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-hidden flex flex-col lg:flex-row antialiased text-[#0B2340] relative bg-[#F7F4EE]">
       <PortalSvgBackground variant="student" />
       {/* =========================================================================
           DESKTOP SIDEBAR (Visible on lg: 1024px and up)

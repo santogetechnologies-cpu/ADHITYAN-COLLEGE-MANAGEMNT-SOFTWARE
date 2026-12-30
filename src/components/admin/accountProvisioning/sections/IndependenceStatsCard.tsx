@@ -26,7 +26,7 @@ export function IndependenceStatsCard({ stats, isLoading, showArchitectureBanner
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Metric 1: Official Total Students */}
-        <div className="group bg-white rounded-xl border-2 border-indigo-200 p-4 shadow-2xs relative overflow-hidden transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/70 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.20)]">
+        <div className="group bg-white rounded-xl border-2 border-indigo-200 p-4 shadow-2xs relative overflow-hidden transition-all duration-200 hover:-translate-y-1.5 hover:border-[#1E56A0]/70 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.20)]">
           <div className="absolute top-0 right-0 transform translate-x-2 -translate-y-2 w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center opacity-60 transition-transform duration-200 group-hover:scale-110">
             <GraduationCap className="w-8 h-8 text-indigo-400" />
           </div>
@@ -47,7 +47,7 @@ export function IndependenceStatsCard({ stats, isLoading, showArchitectureBanner
         </div>
 
         {/* Metric 2: Provisioned Student Logins */}
-        <div className="group bg-white rounded-xl border border-slate-200 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.18)]">
+        <div className="group bg-white rounded-xl border border-slate-200 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#1E56A0]/60 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.18)]">
           <div className="flex items-center justify-between mb-1">
             <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
               <UserCheck className="w-4 h-4" />
@@ -68,7 +68,7 @@ export function IndependenceStatsCard({ stats, isLoading, showArchitectureBanner
         </div>
 
         {/* Metric 3: Provisioned Parent Accounts */}
-        <div className="group bg-white rounded-xl border border-slate-200 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.18)]">
+        <div className="group bg-white rounded-xl border border-slate-200 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#1E56A0]/60 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.18)]">
           <div className="flex items-center justify-between mb-1">
             <div className="w-7 h-7 rounded-lg bg-violet-50 text-violet-700 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
               <Users className="w-4 h-4" />
@@ -89,7 +89,7 @@ export function IndependenceStatsCard({ stats, isLoading, showArchitectureBanner
         </div>
 
         {/* Metric 4: Active Parent-Student Links */}
-        <div className="group bg-white rounded-xl border border-slate-200 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.18)]">
+        <div className="group bg-white rounded-xl border border-slate-200 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#1E56A0]/60 hover:shadow-[0_14px_28px_-10px_rgba(11, 35, 64,0.18)]">
           <div className="flex items-center justify-between mb-1">
             <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
               <Link2 className="w-4 h-4" />

@@ -764,7 +764,7 @@ export default function PrincipalDashboard() {
   }, []);
 
   return (
-    <div className={`relative min-h-screen w-full overflow-x-clip ${insideAdminShell ? 'bg-transparent' : 'bg-[#fffaf2]'}`}>
+    <div className={`relative min-h-screen w-full overflow-x-clip ${insideAdminShell ? 'bg-transparent' : 'bg-[#F7F4EE]'}`}>
       {!insideAdminShell && <PortalSvgBackground variant="principal" />}
       {/* -------------------------------------------------------------------- */}
       {/* 1. DEDICATED PRINCIPAL SIDEBAR (EXACTLY 13 MODULES)                  */}
@@ -801,7 +801,7 @@ export default function PrincipalDashboard() {
         <header
           className={
             insideAdminShell
-              ? 'w-full rounded-2xl border border-[#FFC15C]/40 bg-white/95 backdrop-blur-xs shadow-2xs px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4'
+              ? 'w-full rounded-2xl border border-[#7EB5E4]/40 bg-white/95 backdrop-blur-xs shadow-2xs px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4'
               : 'sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 py-3 px-3 sm:px-5 lg:px-6 flex flex-wrap items-center justify-between gap-3'
           }
         >
@@ -819,22 +819,22 @@ export default function PrincipalDashboard() {
 
             <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-bold text-[#5B1A03] truncate leading-tight">
+                <span className="text-lg font-bold text-[#0B2340] truncate leading-tight">
                   <InstitutionName />
                 </span>
-                <Badge variant="outline" className="inline-flex text-[11px] font-semibold border-[#FFC15C]/70 text-[#5B1A03] bg-[#FFF4D2]/70 rounded-full px-2.5 py-0.5">
+                <Badge variant="outline" className="inline-flex text-[11px] font-semibold border-[#7EB5E4]/70 text-[#0B2340] bg-[#E6F0FA]/70 rounded-full px-2.5 py-0.5">
                   Principal &amp; Dean
                 </Badge>
               </div>
-              <p className="text-xs text-[#5B1A03]/65 truncate">
+              <p className="text-xs text-[#0B2340]/65 truncate">
                 Executive Governance • Academic Sanctions • Regulatory Compliance
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 lg:justify-end shrink-0">
-            <div className="inline-flex h-9 items-center gap-1.5 text-xs font-medium text-[#5B1A03]/80 bg-[#fffaf2] border border-[#FFC15C]/50 px-3 rounded-xl whitespace-nowrap">
-              <Calendar className="w-3.5 h-3.5 text-[#EE7022] shrink-0" />
+            <div className="inline-flex h-9 items-center gap-1.5 text-xs font-medium text-[#0B2340]/80 bg-[#F7F4EE] border border-[#7EB5E4]/50 px-3 rounded-xl whitespace-nowrap">
+              <Calendar className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
               <span>{currentDateFormatted}</span>
             </div>
 
@@ -843,16 +843,16 @@ export default function PrincipalDashboard() {
               size="sm"
               onClick={handleManualRefresh}
               disabled={refreshing || loading}
-              className="h-9 rounded-xl px-3.5 text-xs font-semibold border-[#FFC15C]/60 text-[#5B1A03] hover:bg-[#FFF4D2] whitespace-nowrap"
+              className="h-9 rounded-xl px-3.5 text-xs font-semibold border-[#7EB5E4]/60 text-[#0B2340] hover:bg-[#E6F0FA] whitespace-nowrap"
             >
-              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 text-[#EE7022] ${refreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 text-[#1E56A0] ${refreshing ? 'animate-spin' : ''}`} />
               <span>Sync Data</span>
             </Button>
 
             <Button
               size="sm"
               onClick={() => setBroadcastModalOpen(true)}
-              className="h-9 rounded-xl px-4 text-xs font-semibold bg-gradient-to-r from-[#5B1A03] to-[#EE7022] hover:opacity-95 text-[#FFF4D2] shadow-xs whitespace-nowrap border-0"
+              className="h-9 rounded-xl px-4 text-xs font-semibold bg-gradient-to-r from-[#0B2340] to-[#1E56A0] hover:opacity-95 text-[#E6F0FA] shadow-xs whitespace-nowrap border-0"
             >
               <Megaphone className="w-3.5 h-3.5 mr-1.5" />
               <span className="hidden sm:inline">Dispatch Circular</span>

@@ -396,7 +396,7 @@ const Store = () => {
       <div
         className={
           isAdminPage
-            ? 'rounded-2xl border border-[#FFC15C]/40 bg-white/95 backdrop-blur-xs shadow-2xs px-5 py-4'
+            ? 'rounded-2xl border border-[#7EB5E4]/40 bg-white/95 backdrop-blur-xs shadow-2xs px-5 py-4'
             : 'border-b bg-card shadow-sm sticky top-0 z-30'
         }
       >
@@ -466,14 +466,14 @@ const Store = () => {
           <div
             className={
               isAdminPage
-                ? 'flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-[#FFC15C]/35 bg-white/95 p-3 shadow-2xs'
+                ? 'flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-[#7EB5E4]/35 bg-white/95 p-3 shadow-2xs'
                 : 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4'
             }
           >
             <TabsList
               className={
                 isAdminPage && isStoreAdmin
-                  ? 'inline-flex h-10 w-full md:w-auto items-center justify-center rounded-xl bg-[#FFF4D2]/70 p-1'
+                  ? 'inline-flex h-10 w-full md:w-auto items-center justify-center rounded-xl bg-[#E6F0FA]/70 p-1'
                   : 'grid w-full sm:w-[320px] grid-cols-2'
               }
             >

@@ -804,9 +804,9 @@ export default function CreateAssignment() {
       ) : (
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* All Assignment Form Fields & Controls in One Responsive Horizontal Row */}
-        <Card className="rounded-2xl border border-[#FFC15C]/40 bg-white/95 shadow-2xs">
+        <Card className="rounded-2xl border border-[#7EB5E4]/40 bg-white/95 shadow-2xs">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold text-[#5B1A03]">Assignment Details</CardTitle>
+            <CardTitle className="text-base font-bold text-[#0B2340]">Assignment Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Primary Horizontal Row */}

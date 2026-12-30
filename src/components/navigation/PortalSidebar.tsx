@@ -90,7 +90,7 @@ interface PortalTheme {
 
 function getPortalTheme(role?: string, subtitle = ''): PortalTheme {
   // Exact unified Admin theme across ALL portals:
-  // linear-gradient(180deg, #431202 0%, #5B1A03 56%, #993510 100%) + #FFC15C / #EE7022 / #FFF4D2
+  // linear-gradient(180deg, #081B33 0%, #0B2340 56%, #163D6E 100%) + #7EB5E4 / #1E56A0 / #E6F0FA
   // while preserving each portal's unique SVG pattern & watermark glyph.
   const key = `${role || ''} ${subtitle}`.toLowerCase();
 
@@ -128,15 +128,15 @@ function getPortalTheme(role?: string, subtitle = ''): PortalTheme {
 
   return {
     id,
-    gradient: 'linear-gradient(180deg, #431202 0%, #5B1A03 56%, #993510 100%)',
-    accentBar: 'bg-[#FFC15C] shadow-[0_0_12px_rgba(255,193,92,0.9)]',
-    accentText: 'text-[#FFC15C]',
-    accentBg: 'bg-[#EE7022]/30 text-[#FFF4D2]',
-    accentRing: 'ring-[#431202]',
-    sectionText: 'text-[#FFC15C]/80',
-    badgeActive: 'bg-[#EE7022] text-white',
+    gradient: 'linear-gradient(180deg, #081B33 0%, #0B2340 56%, #163D6E 100%)',
+    accentBar: 'bg-[#7EB5E4] shadow-[0_0_12px_rgba(126, 181, 228,0.9)]',
+    accentText: 'text-[#7EB5E4]',
+    accentBg: 'bg-[#1E56A0]/30 text-[#E6F0FA]',
+    accentRing: 'ring-[#081B33]',
+    sectionText: 'text-[#7EB5E4]/80',
+    badgeActive: 'bg-[#1E56A0] text-white',
     pattern,
-    patternColor: '#FFC15C',
+    patternColor: '#7EB5E4',
     glyph,
   };
 }

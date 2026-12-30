@@ -257,13 +257,13 @@ export function RebuiltSuperAdminControlCenter() {
 
   if (isLoading || !masterConfig) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#fffaf0] px-4">
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-white border border-[#FFC15C]/40 px-8 py-7 shadow-sm">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#5B1A03] to-[#EE7022] flex items-center justify-center shadow-xs">
-            <Loader2 className="w-5 h-5 animate-spin text-[#FFF4D2]" />
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F4] px-4">
+        <div className="flex flex-col items-center gap-3 rounded-2xl bg-white border border-[#7EB5E4]/40 px-8 py-7 shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0B2340] to-[#1E56A0] flex items-center justify-center shadow-xs">
+            <Loader2 className="w-5 h-5 animate-spin text-[#E6F0FA]" />
           </div>
-          <p className="text-sm font-semibold text-[#5B1A03]">Loading Command Center</p>
-          <p className="text-xs text-[#5B1A03]/70">Synchronizing roles, modules &amp; governance policies...</p>
+          <p className="text-sm font-semibold text-[#0B2340]">Loading Command Center</p>
+          <p className="text-xs text-[#0B2340]/70">Synchronizing roles, modules &amp; governance policies...</p>
         </div>
       </div>
     );
@@ -286,7 +286,7 @@ export function RebuiltSuperAdminControlCenter() {
   const activeDomainMeta = navDomainItems.find((i) => i.id === activeTab) || navDomainItems[0];
 
   return (
-    <div className="relative min-h-screen bg-[#fffaf2] flex flex-col overflow-x-clip">
+    <div className="relative min-h-screen bg-[#F7F4EE] flex flex-col overflow-x-clip">
       <PortalSvgBackground variant="super_admin" />
       {/* 1. Espresso-Orange Executive Command Header (no Back to Dashboard button) */}
       <SuperAdminCommandHeader
@@ -305,10 +305,10 @@ export function RebuiltSuperAdminControlCenter() {
         {/* Live At-a-Glance Summary Strip (pure Supabase data) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: 'Configured Roles', value: Object.keys(masterConfig.roles).length, sub: 'RBAC access profiles', accent: 'border-l-[#5B1A03]' },
-            { label: 'System Modules', value: masterConfig.modules?.length || 0, sub: `${masterConfig.features?.length || 0} feature toggles`, accent: 'border-l-[#EE7022]' },
-            { label: 'Total Accounts', value: totalAccounts, sub: `${activeAccounts} active`, accent: 'border-l-[#FFC15C]' },
-            { label: 'Inactive Accounts', value: inactiveAccounts, sub: 'Disabled / suspended', accent: 'border-l-[#5B1A03]/60' },
+            { label: 'Configured Roles', value: Object.keys(masterConfig.roles).length, sub: 'RBAC access profiles', accent: 'border-l-[#0B2340]' },
+            { label: 'System Modules', value: masterConfig.modules?.length || 0, sub: `${masterConfig.features?.length || 0} feature toggles`, accent: 'border-l-[#1E56A0]' },
+            { label: 'Total Accounts', value: totalAccounts, sub: `${activeAccounts} active`, accent: 'border-l-[#7EB5E4]' },
+            { label: 'Inactive Accounts', value: inactiveAccounts, sub: 'Disabled / suspended', accent: 'border-l-[#0B2340]/60' },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -344,12 +344,12 @@ export function RebuiltSuperAdminControlCenter() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`h-11 px-3.5 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold whitespace-nowrap transition-all duration-200 ${isActive
-                    ? 'bg-gradient-to-r from-[#5B1A03] to-[#EE7022] text-[#FFF4D2] shadow-sm'
-                    : 'text-[#5B1A03]/75 hover:bg-[#FFF4D2] hover:text-[#5B1A03]'
+                    ? 'bg-gradient-to-r from-[#0B2340] to-[#1E56A0] text-[#E6F0FA] shadow-sm'
+                    : 'text-[#0B2340]/75 hover:bg-[#E6F0FA] hover:text-[#0B2340]'
                     }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FFC15C]' : 'text-[#5B1A03]/60'
+                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#7EB5E4]' : 'text-[#0B2340]/60'
                       }`}
                   />
                   <span>{item.label}</span>
@@ -372,7 +372,7 @@ export function RebuiltSuperAdminControlCenter() {
         {/* Active Domain Context Bar + Full-Width Workspace */}
         <main className="w-full min-w-0 pb-8 space-y-3">
           <div className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
-            <span className="w-2 h-2 rounded-full bg-[#EE7022]" />
+            <span className="w-2 h-2 rounded-full bg-[#1E56A0]" />
             <span>Active Domain:</span>
             <span className="text-slate-900 font-bold">{activeDomainMeta.fullLabel}</span>
           </div>
