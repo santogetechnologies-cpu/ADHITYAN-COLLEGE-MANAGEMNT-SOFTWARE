@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
   Building, Home, Users, ShieldCheck, Plus, RefreshCw, Search, CheckCircle2,
@@ -570,15 +570,6 @@ export default function HostelWardenDashboard() {
 
       {/* All 10 Hostel Management Modules */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="flex flex-wrap h-auto gap-1 bg-slate-100 p-1 rounded-xl">
-          <TabsTrigger value="outpasses" className="text-xs">Out-Pass &amp; Gate ({outPasses.length})</TabsTrigger>
-          <TabsTrigger value="rooms" className="text-xs">Rooms &amp; Allotments</TabsTrigger>
-          <TabsTrigger value="hostellers" className="text-xs">Hostellers ({hostellers.length})</TabsTrigger>
-          <TabsTrigger value="attendance" className="text-xs">Daily Attendance</TabsTrigger>
-          <TabsTrigger value="mess" className="text-xs">Mess &amp; Dining</TabsTrigger>
-          <TabsTrigger value="maintenance" className="text-xs">Complaints ({tickets.filter(t => t.status !== 'Resolved').length})</TabsTrigger>
-          <TabsTrigger value="analytics" className="text-xs">Fees &amp; Analytics</TabsTrigger>
-        </TabsList>
 
         {/* Modules 5 & 6: Out-Pass Approval, Digital Signatures, PDF, Gate Exit & Return Verification */}
         <TabsContent value="outpasses" className="mt-4">

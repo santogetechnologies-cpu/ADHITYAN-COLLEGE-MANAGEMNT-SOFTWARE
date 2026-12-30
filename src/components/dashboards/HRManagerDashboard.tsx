@@ -5,7 +5,7 @@ import { PortalSvgBackground } from '@/components/ui/PortalSvgBackground';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { 
   Users, 
@@ -524,24 +524,6 @@ export default function HRManagerDashboard() {
 
       {/* Main Module Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
-        <TabsList className="bg-white border border-slate-200/80 p-1 rounded-xl mb-4 shadow-2xs flex-wrap h-auto">
-          <TabsTrigger value="payroll" className="text-xs font-semibold px-4 py-2">
-            <DollarSign className="w-3.5 h-3.5 mr-1.5" />
-            Monthly Payroll &amp; Disbursement
-          </TabsTrigger>
-          <TabsTrigger value="attendance" className="text-xs font-semibold px-4 py-2">
-            <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-            Staff Attendance &amp; Reports
-          </TabsTrigger>
-          <TabsTrigger value="leaves" className="text-xs font-semibold px-4 py-2">
-            <Calendar className="w-3.5 h-3.5 mr-1.5" />
-            Leave &amp; Deduction Rules
-          </TabsTrigger>
-          <TabsTrigger value="directory" className="text-xs font-semibold px-4 py-2">
-            <Users className="w-3.5 h-3.5 mr-1.5" />
-            Staff Bank &amp; Salary Setup ({staffRecords.length})
-          </TabsTrigger>
-        </TabsList>
 
         {/* TAB 1: CORPORATE PAYROLL CONSOLE */}
         <TabsContent value="payroll">
