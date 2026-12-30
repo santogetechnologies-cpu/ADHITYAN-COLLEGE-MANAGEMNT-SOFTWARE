@@ -2233,19 +2233,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           }
         } catch (linkErr) { }
 
-        // 5. Initialize student fee account so Finance module connects immediately
-        try {
-          await supabaseAdmin.from('student_fees').insert({
-            student_id: newStudentUserId,
-            student_name: cleanName,
-            class_name: cleanClass,
-            total_due: 65000,
-            paid_amount: 0,
-            due_date: new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0],
-            status: 'pending',
-            created_at: new Date().toISOString()
-          });
-        } catch (fe) { }
+        // 5. Do NOT auto-insert a hardcoded default fee; only fees explicitly assigned by Admin/Finance appear.
 
         // 6. Update admission metadata to flag as provisioned and resolve parent details
         let parentNameCandidate = body.parent_name || '';
@@ -3372,19 +3360,7 @@ export async function handleAdminUserOperation(caller: Caller, body: any, userTo
           }
         }
 
-        if (newUser.role === 'student') {
-          try {
-            await supabaseAdmin.from('student_fees').insert({
-              student_id: authUser.id,
-              total_amount: 65000,
-              paid_amount: 0,
-              due_amount: 65000,
-              status: 'Pending',
-              academic_year: '2026-2027',
-              created_at: new Date().toISOString()
-            });
-          } catch (fe) { }
-        }
+        // Do NOT auto-insert a hardcoded default fee on student account creation.
 
         if (profileError) {
           console.error('Profile creation error:', profileError);

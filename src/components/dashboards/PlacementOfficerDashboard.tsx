@@ -428,7 +428,7 @@ export default function PlacementOfficerDashboard() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="placement-portal-root space-y-6">
       <div className="bg-white p-5 border border-slate-200/80 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
           <div className="w-11 h-11 rounded-xl bg-[#071E47] text-white flex items-center justify-center font-bold shadow-xs">

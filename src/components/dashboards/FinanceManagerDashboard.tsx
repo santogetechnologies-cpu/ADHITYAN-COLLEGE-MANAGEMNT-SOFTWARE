@@ -698,10 +698,10 @@ export default function FinanceManagerDashboard() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 border border-slate-200 rounded-2xl shadow-2xs">
-        <div>
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 bg-white p-5 border border-slate-200 rounded-2xl shadow-2xs">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold shrink-0">
               <DollarSign className="w-5 h-5" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Institutional Finance Hub</h1>
@@ -710,24 +710,24 @@ export default function FinanceManagerDashboard() {
             Real-time fee collections, student accounts, verifiable receipts & institutional fiscal accounting
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportCSV} className="h-8 text-xs">
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 shrink-0">
+          <Button variant="outline" size="sm" onClick={handleExportCSV} className="h-8 text-xs shrink-0 whitespace-nowrap">
             <Download className="h-3.5 w-3.5 mr-1.5" />
             CSV Ledger
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setAllocateFundsOpen(true)} className="h-8 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50">
+          <Button variant="outline" size="sm" onClick={() => setAllocateFundsOpen(true)} className="h-8 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50 shrink-0 whitespace-nowrap">
             <Wallet className="h-3.5 w-3.5 mr-1.5 text-indigo-600" />
             Allocate HR Funds
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setPayrollDialogOpen(true)} className="h-8 text-xs">
+          <Button variant="outline" size="sm" onClick={() => setPayrollDialogOpen(true)} className="h-8 text-xs shrink-0 whitespace-nowrap">
             <Users className="h-3.5 w-3.5 mr-1.5 text-blue-600" />
             Disburse Payroll
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setAddFeeInvoiceOpen(true)} className="h-8 text-xs font-semibold">
+          <Button variant="outline" size="sm" onClick={() => setAddFeeInvoiceOpen(true)} className="h-8 text-xs font-semibold shrink-0 whitespace-nowrap">
             <Plus className="h-3.5 w-3.5 mr-1.5 text-purple-600" />
             Issue Invoice
           </Button>
-          <Button size="sm" onClick={() => openCollectDialog()} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs">
+          <Button size="sm" onClick={() => openCollectDialog()} className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs shrink-0 whitespace-nowrap">
             <CreditCard className="h-3.5 w-3.5 mr-1.5" />
             Collect Fee Payment
           </Button>

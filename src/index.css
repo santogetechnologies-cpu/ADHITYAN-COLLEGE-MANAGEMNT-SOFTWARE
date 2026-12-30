@@ -404,6 +404,56 @@ All colors MUST be HSL for consistency.
   .hr-portal-root table tbody td .text-xs {
     font-size: 0.84rem;
   }
+
+  /* Placement Portal: smooth premium card hover effects + larger readable text */
+  .placement-portal-root .bg-card,
+  .placement-portal-root .rounded-xl.border,
+  .placement-portal-root .rounded-2xl.border {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+
+  .placement-portal-root .bg-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(30, 86, 160, 0.45);
+    box-shadow: 0 16px 32px -12px rgba(11, 35, 64, 0.18), 0 4px 12px -4px rgba(30, 86, 160, 0.10);
+  }
+
+  .placement-portal-root {
+    font-size: 0.96rem;
+    line-height: 1.5;
+  }
+
+  .placement-portal-root .text-xs {
+    font-size: 0.875rem; /* 14px */
+    line-height: 1.45;
+  }
+
+  .placement-portal-root .text-\[11px\] {
+    font-size: 0.8125rem; /* 13px */
+    line-height: 1.4;
+  }
+
+  .placement-portal-root .text-\[10px\] {
+    font-size: 0.75rem; /* 12px */
+    line-height: 1.35;
+  }
+
+  .placement-portal-root .text-sm {
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+
+  .placement-portal-root table th {
+    font-size: 0.8125rem;
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+  }
+
+  .placement-portal-root table td {
+    font-size: 0.9rem;
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+  }
 }
 
 /* Hide scrollbar & scroll buttons on portal sidebars while keeping smooth wheel/touch scrolling */

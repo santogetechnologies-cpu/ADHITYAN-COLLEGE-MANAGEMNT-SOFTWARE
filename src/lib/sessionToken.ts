@@ -74,9 +74,11 @@ export async function waitForAuthReady(timeoutMs = 4_000): Promise<void> {
   ]);
 }
 
+const PROACTIVE_REFRESH_BUFFER_MS = 5 * 60_000; // Refresh 5 minutes before expiry
+
 function isConcurrentRotationError(error: any): boolean {
   const msg = String(error?.message || error?.error_description || '').toLowerCase();
-  return msg.includes('already used');
+  return msg.includes('already used') || msg.includes('refresh_token_not_found');
 }
 
 function isTerminalRefreshError(error: any): boolean {
@@ -281,7 +283,7 @@ export async function getFreshAccessToken(options?: { skipAuthWait?: boolean }):
 
   sessionExpiredDispatched = false;
   const expiresAtMs = resolveExpiresAtMs(session.access_token, session.expires_at);
-  if (expiresAtMs > Date.now() + 30_000) {
+  if (expiresAtMs > Date.now() + PROACTIVE_REFRESH_BUFFER_MS) {
     return session.access_token;
   }
 

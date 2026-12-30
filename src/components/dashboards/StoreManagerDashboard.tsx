@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -49,6 +50,16 @@ interface StoreVendor {
 export default function StoreManagerDashboard() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validTabs = ['overview', 'store_finance', 'orders', 'products', 'inventory', 'vendors'];
+  const urlTab = searchParams.get('tab');
+  const activeTab = urlTab && validTabs.includes(urlTab) ? urlTab : 'overview';
+  const handleTabChange = (nextTab: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'overview') next.delete('tab');
+    else next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -644,7 +655,7 @@ export default function StoreManagerDashboard() {
         })}
       </div>
 
-      <Tabs defaultValue="overview" className="space-y-6">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="grid w-full grid-cols-2 md:grid-cols-6 h-auto p-1">
           <TabsTrigger value="overview" className="py-2 text-xs">Overview &amp; Alerts</TabsTrigger>
           <TabsTrigger value="store_finance" className="py-2 text-xs">Store Finance</TabsTrigger>

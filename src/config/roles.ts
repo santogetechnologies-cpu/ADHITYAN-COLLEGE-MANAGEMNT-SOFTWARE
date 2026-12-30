@@ -119,7 +119,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     allowedRoutes: ['/dashboard', '/admin/store', '/admin/store-manager', '/store'],
     navItems: [
       { label: 'Store Management', path: '/dashboard/store_manager' },
-      { label: 'Product Catalog', path: '/store' },
+      { label: 'Product Catalog', path: '/dashboard/store_manager?tab=products' },
     ],
   },
   storekeeper: {

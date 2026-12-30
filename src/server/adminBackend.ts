@@ -2489,18 +2489,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
             .select('id')
             .eq('student_id', newStudentUserId)
             .limit(1);
-          if (!existingFee || existingFee.length === 0) {
-            await supabaseAdmin.from('student_fees').insert({
-              student_id: newStudentUserId,
-              student_name: cleanName,
-              class_name: cleanClass,
-              total_due: 65000,
-              paid_amount: 0,
-              due_date: new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0],
-              status: 'pending',
-              created_at: new Date().toISOString()
-            });
-          }
+          // Do NOT auto-insert a hardcoded default fee; only fees explicitly assigned by Admin/Finance appear.
         } catch (fe) { /* ignored */ }
 
         // 6. Update admission metadata to flag as provisioned and resolve parent details
@@ -3858,18 +3847,7 @@ export async function handleAdminUserOperation(token: string, body: any): Promis
               .select('id')
               .eq('student_id', authUser.id)
               .limit(1);
-            if (!existingFees || existingFees.length === 0) {
-              await supabaseAdmin.from('student_fees').insert({
-                student_id: authUser.id,
-                student_name: resolvedName,
-                class_name: primaryClass,
-                total_due: 65000,
-                paid_amount: 0,
-                due_date: new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0],
-                status: 'pending',
-                created_at: new Date().toISOString()
-              });
-            }
+            // Do NOT auto-insert a hardcoded default fee; only fees explicitly assigned by Admin/Finance appear.
           } catch (fe) { /* ignored */ }
         }
 
