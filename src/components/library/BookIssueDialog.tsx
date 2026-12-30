@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '@/services/supabase/database';
+import { supabase } from '@/lib/supabase';
 import { libraryService } from '@/services/libraryService';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { QRScannerDialog } from './QRScannerDialog';
-import { BookOpen, User, CalendarIcon, QrCode, AlertTriangle, CheckCircle } from 'lucide-react';
+import { BookOpen, User, CalendarIcon, AlertTriangle, CheckCircle } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
@@ -54,22 +55,58 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
   useEffect(() => {
     async function loadLibraryData() {
       try {
-        const [books, profiles, staffDir, issues] = await Promise.all([
+        const [books, profiles, studentRowsRes, staffDir, issues] = await Promise.all([
           db.getLibraryBooks(),
           db.getAllProfiles(),
+          supabase
+            .from('students')
+            .select('id, user_id, student_id, roll_number, name, email, department, class_name'),
           db.getLibraryStaffDirectory(),
           db.getIssuedBooks(),
         ]);
         const staffMap = new Map((staffDir || []).map(s => [s.user_id, s]));
+        const studentRows = !studentRowsRes.error && Array.isArray(studentRowsRes.data) ? studentRowsRes.data : [];
+        const studentByUserId = new Map<string, any>();
+        for (const sr of studentRows) {
+          if (sr.user_id) studentByUserId.set(sr.user_id, sr);
+        }
+
+        const mergedProfiles = (profiles || [])
+          .filter(p => ['student', 'teacher', 'staff', 'librarian'].includes(p.role))
+          .map(p => {
+            const s = staffMap.get(p.id);
+            const sr = studentByUserId.get(p.id);
+            return {
+              ...p,
+              student_id: (p as any).student_id || sr?.student_id || sr?.roll_number || undefined,
+              roll_number: (p as any).roll_number || sr?.roll_number || sr?.student_id || undefined,
+              class_name: p.class_name || sr?.class_name || undefined,
+              department: p.department || sr?.department || s?.department || undefined,
+              ...(s ? { employee_code: s.employee_code } : {}),
+            };
+          });
+
+        // Include students table rows that don't yet have a matching profile in memory
+        const existingIds = new Set(mergedProfiles.map(p => p.id));
+        for (const sr of studentRows) {
+          const targetId = sr.user_id || sr.id;
+          if (!existingIds.has(targetId)) {
+            existingIds.add(targetId);
+            mergedProfiles.push({
+              id: targetId,
+              name: sr.name || 'Student',
+              role: 'student',
+              email: sr.email || '',
+              student_id: sr.student_id || sr.roll_number || undefined,
+              roll_number: sr.roll_number || sr.student_id || undefined,
+              class_name: sr.class_name || undefined,
+              department: sr.department || undefined,
+            } as any);
+          }
+        }
+
         setAvailableBooks(books || []);
-        setAvailableStudents(
-          (profiles || [])
-            .filter(p => ['student', 'teacher', 'staff', 'librarian'].includes(p.role))
-            .map(p => {
-              const s = staffMap.get(p.id);
-              return s ? { ...p, employee_code: s.employee_code, department: p.department || s.department } : p;
-            })
-        );
+        setAvailableStudents(mergedProfiles);
         const counts: Record<string, number> = {};
         (issues || []).filter(i => i.status === 'Issued' || i.status === 'Overdue').forEach((i: any) => {
           const uid = i.user_id || i.student_id;
@@ -167,14 +204,15 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
     }
   };
 
+  const matchesExactId = (s: any, q: string) =>
+    [s.student_id, s.roll_number, s.login_id, s.employee_code, s.email, s.id]
+      .some((v) => String(v || '').trim().toLowerCase() === q);
+
   const findBorrowerMatch = (query: string) => {
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return null;
     return (
-      availableStudents.find(s =>
-        (s.role === 'student' && (s.student_id?.toLowerCase() === trimmed || s.id.toLowerCase() === trimmed)) ||
-        (s.role !== 'student' && (s.employee_code?.toLowerCase() === trimmed || s.login_id?.toLowerCase() === trimmed || s.email?.toLowerCase() === trimmed || s.id.toLowerCase() === trimmed))
-      ) ||
+      availableStudents.find(s => matchesExactId(s, trimmed)) ||
       availableStudents.find(s => s.name?.toLowerCase().includes(trimmed)) ||
       null
     );
@@ -191,20 +229,62 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
     });
   };
 
-  const handleManualStudentInput = (studentId: string) => {
+  const handleManualStudentInput = async (studentId: string) => {
     const trimmed = studentId.trim();
     if (!trimmed) return;
     const borrower = findBorrowerMatch(trimmed);
     if (borrower) {
       applyBorrowerMatch(borrower);
       setStep('details');
-    } else {
-      toast({
-        title: "Borrower Not Found",
-        description: `No registered student or staff matches "${trimmed}".`,
-        variant: "destructive"
-      });
+      return;
     }
+
+    // Live Supabase fallback lookup if not yet in cached list
+    try {
+      const safe = trimmed.replace(/[(),]/g, '');
+      const { data: stu } = await supabase
+        .from('students')
+        .select('id, user_id, student_id, roll_number, name, email, department, class_name')
+        .or(`student_id.ilike.${safe},roll_number.ilike.${safe},email.ilike.${safe},name.ilike.%${safe}%`)
+        .limit(1)
+        .maybeSingle();
+
+      if (stu) {
+        applyBorrowerMatch({
+          id: stu.user_id || stu.id,
+          name: stu.name || 'Student',
+          role: 'student',
+          student_id: stu.student_id || stu.roll_number,
+          roll_number: stu.roll_number || stu.student_id,
+          class_name: stu.class_name,
+          department: stu.department,
+          email: stu.email,
+        });
+        setStep('details');
+        return;
+      }
+
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('id, name, role, student_id, roll_number, login_id, email, department, class_name')
+        .or(`student_id.ilike.${safe},roll_number.ilike.${safe},login_id.ilike.${safe},email.ilike.${safe},name.ilike.%${safe}%`)
+        .limit(1)
+        .maybeSingle();
+
+      if (prof) {
+        applyBorrowerMatch(prof);
+        setStep('details');
+        return;
+      }
+    } catch {
+      // Fall through to not-found toast
+    }
+
+    toast({
+      title: "Borrower Not Found",
+      description: `No registered student or staff matches "${trimmed}".`,
+      variant: "destructive"
+    });
   };
 
   const handleIssueBook = async () => {
@@ -251,6 +331,7 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
     setStep('scan');
     setBookData(null);
     setStudentData(null);
+    setBorrowerQuery('');
     setIssueDate(new Date());
     setScannerMode('book');
   };
@@ -319,9 +400,6 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
                             }
                           }}
                         />
-                        <Button variant="outline" onClick={() => openScanner('book')}>
-                          <QrCode className="h-4 w-4" />
-                        </Button>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Search books by code or title in the library catalog.
@@ -365,23 +443,18 @@ export const BookIssueDialog = ({ children, onBookIssued }: BookIssueDialogProps
                             const val = e.target.value;
                             setBorrowerQuery(val);
                             const q = val.trim().toLowerCase();
-                            const exact = availableStudents.find(s =>
-                              (s.role === 'student' && (s.student_id?.toLowerCase() === q || s.id.toLowerCase() === q)) ||
-                              (s.role !== 'student' && (s.employee_code?.toLowerCase() === q || s.login_id?.toLowerCase() === q || s.email?.toLowerCase() === q || s.id.toLowerCase() === q))
-                            );
+                            if (!q) return;
+                            const exact = availableStudents.find(s => matchesExactId(s, q));
                             if (exact) {
                               applyBorrowerMatch(exact);
                             }
                           }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
-                              handleManualStudentInput((e.target as HTMLInputElement).value);
+                              void handleManualStudentInput((e.target as HTMLInputElement).value);
                             }
                           }}
                         />
-                        <Button variant="outline" onClick={() => openScanner('student')}>
-                          <QrCode className="h-4 w-4" />
-                        </Button>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Auto-fetches registered students by Student ID and staff by Staff ID / Email.
