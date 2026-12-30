@@ -224,7 +224,12 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     home: '/dashboard/placement_officer',
     allowedRoutes: ['/dashboard', '/dashboard/placement_officer'],
     navItems: [
-      { label: 'Placement Cell', path: '/dashboard/placement_officer' },
+      { label: 'Drives & Applications', path: '/dashboard/placement_officer?tab=drives' },
+      { label: 'Student Eligibility', path: '/dashboard/placement_officer?tab=eligibility' },
+      { label: 'Companies', path: '/dashboard/placement_officer?tab=companies' },
+      { label: 'Interviews & Offers', path: '/dashboard/placement_officer?tab=interviews' },
+      { label: 'Training & Notices', path: '/dashboard/placement_officer?tab=training' },
+      { label: 'Reports & Analytics', path: '/dashboard/placement_officer?tab=analytics' },
     ],
   },
 };

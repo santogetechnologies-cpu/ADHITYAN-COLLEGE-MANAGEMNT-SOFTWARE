@@ -186,7 +186,7 @@ export const StudentHostelTab: React.FC = () => {
           <Button variant="outline" size="sm" onClick={() => setMaintOpen(true)}>
             <Wrench className="w-4 h-4 mr-1.5" /> Report Room Issue
           </Button>
-          <Button size="sm" onClick={() => { setStudentSig(null); setApplyOpen(true); }} className="bg-[#1D61E7] text-white">
+          <Button size="sm" onClick={() => { setStudentSig(null); setApplyOpen(true); }} className="bg-[#1E56A0] text-white">
             <Plus className="w-4 h-4 mr-1.5" /> Request Out-Pass
           </Button>
         </div>

@@ -150,7 +150,7 @@ export function StudentClassTimetableTab() {
       <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 text-[#1D61E7] flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-blue-100 text-[#1E56A0] flex items-center justify-center font-bold">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
@@ -175,12 +175,12 @@ export function StudentClassTimetableTab() {
 
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
             <span className="flex items-center">
-              <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
+              <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" />
               Class: <strong className="ml-1 text-slate-800">{studentMeta.className || studentMeta.course || 'Not Assigned'}</strong>
             </span>
             <span className="text-slate-300">•</span>
             <span className="flex items-center">
-              <BookOpen className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
+              <BookOpen className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" />
               Term:{' '}
               <strong className="ml-1 text-slate-800">
                 {studentMeta.semester > 0
@@ -216,7 +216,7 @@ export function StudentClassTimetableTab() {
             disabled={loading}
             className="h-9 px-3 text-xs font-semibold rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#1D61E7]' : 'text-slate-500'}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#1E56A0]' : 'text-slate-500'}`} />
           </Button>
         </div>
       </div>
@@ -224,7 +224,7 @@ export function StudentClassTimetableTab() {
       {/* 2. One Complete Single Timetable Table (Mon-Sat x 8 Periods + Break + Lunch) */}
       {loading ? (
         <div className="flex items-center justify-center p-12 border rounded-xl bg-white text-muted-foreground">
-          <Loader2 className="w-6 h-6 animate-spin mr-2 text-[#1D61E7]" /> Loading weekly timetable...
+          <Loader2 className="w-6 h-6 animate-spin mr-2 text-[#1E56A0]" /> Loading weekly timetable...
         </div>
       ) : (
         <WeeklyTimetableBoxTable slots={mappedSlots} />

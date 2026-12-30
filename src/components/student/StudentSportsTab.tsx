@@ -93,11 +93,11 @@ export function StudentSportsTab() {
     <div className="space-y-6">
       <div className="bg-white p-5 border rounded-2xl shadow-2xs flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-[#304B8E] text-white flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-[#163D6E] text-white flex items-center justify-center">
             <Trophy className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-[#304B8E]">Sports &amp; Co-Curricular Activities</h3>
+            <h3 className="text-base font-bold text-[#163D6E]">Sports &amp; Co-Curricular Activities</h3>
             <p className="text-xs text-muted-foreground">
               Register for college tournaments, join sports teams, and track your participation
             </p>
@@ -112,7 +112,7 @@ export function StudentSportsTab() {
       <Card className="rounded-2xl">
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-bold flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#4688BD]" /> Sports Events &amp; Tournaments
+            <Calendar className="w-4 h-4 text-[#7EB5E4]" /> Sports Events &amp; Tournaments
           </CardTitle>
           <CardDescription className="text-xs">Events published by the Sports &amp; Admin office</CardDescription>
         </CardHeader>
@@ -128,7 +128,7 @@ export function StudentSportsTab() {
                   <Card key={ev.id} className="rounded-xl border p-4 flex flex-col justify-between gap-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-bold text-sm text-[#304B8E]">{ev.name}</div>
+                        <div className="font-bold text-sm text-[#163D6E]">{ev.name}</div>
                         <div className="text-xs text-muted-foreground mt-0.5">
                           {ev.sport} • {new Date(ev.date).toLocaleDateString('en-IN')}
                         </div>
@@ -167,7 +167,7 @@ export function StudentSportsTab() {
       <Card className="rounded-2xl">
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-bold flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#4688BD]" /> College Sports Teams
+            <Users className="w-4 h-4 text-[#7EB5E4]" /> College Sports Teams
           </CardTitle>
           <CardDescription className="text-xs">Team rosters, coaches, achievements, and membership requests</CardDescription>
         </CardHeader>
@@ -182,7 +182,7 @@ export function StudentSportsTab() {
                   <Card key={t.id} className="rounded-xl border p-4 space-y-3">
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="font-bold text-sm text-[#304B8E]">{t.sport} ({t.category})</div>
+                        <div className="font-bold text-sm text-[#163D6E]">{t.sport} ({t.category})</div>
                         <div className="text-xs text-muted-foreground">Captain: {t.captain} • Coach: {t.coach}</div>
                       </div>
                       <Badge variant="outline" className="text-[10px]">{t.members_count} Members</Badge>
@@ -224,7 +224,7 @@ export function StudentSportsTab() {
         <Card className="rounded-2xl">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-[#4688BD]" /> Match Fixtures, Results &amp; Standings
+              <Trophy className="w-4 h-4 text-[#7EB5E4]" /> Match Fixtures, Results &amp; Standings
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -232,7 +232,7 @@ export function StudentSportsTab() {
               {fixtures.slice(0, 6).map((f) => (
                 <div key={f.id} className="p-3 rounded-xl border bg-slate-50/50 space-y-1">
                   <div className="flex justify-between items-center">
-                    <span className="font-bold text-[#304B8E]">{f.event_name} ({f.round})</span>
+                    <span className="font-bold text-[#163D6E]">{f.event_name} ({f.round})</span>
                     <Badge variant="outline" className="text-[10px]">{f.status}</Badge>
                   </div>
                   <div className="font-semibold">{f.team_a} vs {f.team_b}</div>

@@ -58,27 +58,27 @@ export const CampusProMobileNav: React.FC<MobileNavProps> = ({
               aria-current={isActive ? 'page' : undefined}
               className={`relative min-w-0 min-h-[52px] touch-manipulation flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all duration-200 active:scale-95 ${
                 isActive
-                  ? 'bg-[#EFF6FF] text-[#1D61E7]'
-                  : 'text-slate-700 hover:text-[#0F3774] hover:bg-blue-50/50'
+                  ? 'bg-[#E6F0FA] text-[#1E56A0]'
+                  : 'text-slate-700 hover:text-[#0B2340] hover:bg-blue-50/50'
               }`}
             >
               {/* Active top indicator bar */}
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0.5 w-6 h-1 rounded-full bg-[#1D61E7] transition-all duration-200"
+                  className="absolute top-0.5 w-6 h-1 rounded-full bg-[#1E56A0] transition-all duration-200"
                 />
               )}
 
               <div className="relative mt-0.5">
                 <Icon
                   className={`w-5 h-5 transition-transform duration-200 ${
-                    isActive ? 'scale-110 text-[#1D61E7]' : 'text-slate-600'
+                    isActive ? 'scale-110 text-[#1E56A0]' : 'text-slate-600'
                   }`}
                   active={isActive}
                 />
                 {item.badge !== undefined && item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#1D61E7] text-white text-[9.5px] font-bold flex items-center justify-center shadow-xs">
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#1E56A0] text-white text-[9.5px] font-bold flex items-center justify-center shadow-xs">
                     {item.badge > 9 ? '9+' : item.badge}
                   </span>
                 )}
@@ -86,7 +86,7 @@ export const CampusProMobileNav: React.FC<MobileNavProps> = ({
 
               <span
                 className={`mt-1 text-[10.5px] leading-tight tracking-tight truncate max-w-full ${
-                  isActive ? 'font-bold text-[#1D61E7]' : 'font-semibold text-slate-700'
+                  isActive ? 'font-bold text-[#1E56A0]' : 'font-semibold text-slate-700'
                 }`}
               >
                 {item.label}

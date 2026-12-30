@@ -68,7 +68,7 @@ function ProductThumbnail({ product }: { product: StoreProduct }) {
 
   return (
     <div className="w-full h-full bg-gradient-to-tr from-slate-100 via-blue-50/50 to-indigo-50/60 flex flex-col items-center justify-center p-6 text-center select-none group-hover:scale-105 transition-transform duration-500">
-      <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center text-[#1D61E7] mb-2 group-hover:shadow-md transition-shadow">
+      <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center text-[#1E56A0] mb-2 group-hover:shadow-md transition-shadow">
         <Icon className="w-7 h-7" />
       </div>
       <span className="text-xs font-bold text-slate-800 line-clamp-1 max-w-[180px]">
@@ -426,7 +426,7 @@ export function StudentStoreTab() {
                 return (
                   <div 
                     key={product.id} 
-                    className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-lg hover:border-[#1D61E7]/40 transition-all duration-300 flex flex-col justify-between overflow-hidden"
+                    className="group bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-lg hover:border-[#1E56A0]/40 transition-all duration-300 flex flex-col justify-between overflow-hidden"
                   >
                     {/* Top E-Commerce Image & Badges Container */}
                     <div>
@@ -476,7 +476,7 @@ export function StudentStoreTab() {
                         </div>
 
                         {/* Product Title */}
-                        <h4 className="text-sm font-bold text-slate-900 line-clamp-1 group-hover:text-[#1D61E7] transition-colors" title={product.name}>
+                        <h4 className="text-sm font-bold text-slate-900 line-clamp-1 group-hover:text-[#1E56A0] transition-colors" title={product.name}>
                           {product.name}
                         </h4>
 
@@ -500,7 +500,7 @@ export function StudentStoreTab() {
 
                         {/* Campus Delivery Guarantee */}
                         <div className="flex items-center space-x-1.5 text-[11px] text-slate-500 pt-0.5">
-                          <Truck className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                          <Truck className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                           <span>Pickup at Central Store / Dept Delivery</span>
                         </div>
                       </div>
@@ -547,7 +547,7 @@ export function StudentStoreTab() {
 
                         <Button
                           size="sm"
-                          className="w-full text-xs h-9 bg-[#1D61E7] hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs px-2 truncate"
+                          className="w-full text-xs h-9 bg-[#1E56A0] hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs px-2 truncate"
                           disabled={isOutOfStock}
                           onClick={() => handleInitiateBuyNow(product)}
                         >
@@ -790,7 +790,7 @@ export function StudentStoreTab() {
                     onClick={() => setBuyNowPaymentMode('Online_UPI')}
                     className={`p-2.5 rounded-xl border text-xs font-semibold text-left transition-all ${
                       buyNowPaymentMode === 'Online_UPI'
-                        ? 'border-[#1D61E7] bg-blue-50 text-[#1D61E7]'
+                        ? 'border-[#1E56A0] bg-blue-50 text-[#1E56A0]'
                         : 'border-slate-200 text-slate-600'
                     }`}
                   >
@@ -801,7 +801,7 @@ export function StudentStoreTab() {
                     onClick={() => setBuyNowPaymentMode('Campus_Store_Counter')}
                     className={`p-2.5 rounded-xl border text-xs font-semibold text-left transition-all ${
                       buyNowPaymentMode === 'Campus_Store_Counter'
-                        ? 'border-[#1D61E7] bg-blue-50 text-[#1D61E7]'
+                        ? 'border-[#1E56A0] bg-blue-50 text-[#1E56A0]'
                         : 'border-slate-200 text-slate-600'
                     }`}
                   >
@@ -812,7 +812,7 @@ export function StudentStoreTab() {
 
               <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-xl flex justify-between items-center text-xs">
                 <span className="text-slate-600">Total Payable:</span>
-                <span className="text-base font-bold text-[#1D61E7]">
+                <span className="text-base font-bold text-[#1E56A0]">
                   ₹{((Number(buyNowProduct.price) || 0) * buyNowQty).toFixed(2)}
                 </span>
               </div>
@@ -825,7 +825,7 @@ export function StudentStoreTab() {
             </Button>
             <Button
               size="sm"
-              className="bg-[#1D61E7] hover:bg-blue-700 text-white font-bold"
+              className="bg-[#1E56A0] hover:bg-blue-700 text-white font-bold"
               disabled={submittingOrder}
               onClick={handleConfirmBuyNow}
             >

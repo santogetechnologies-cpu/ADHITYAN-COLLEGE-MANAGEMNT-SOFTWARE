@@ -77,8 +77,8 @@ export function StudentDisciplinaryTab({
   return (
     <Card className="rounded-2xl">
       <CardHeader className="pb-3 border-b">
-        <CardTitle className="text-base font-bold flex items-center gap-2 text-[#304B8E]">
-          <ShieldAlert className="w-5 h-5 text-[#4688BD]" />
+        <CardTitle className="text-base font-bold flex items-center gap-2 text-[#163D6E]">
+          <ShieldAlert className="w-5 h-5 text-[#7EB5E4]" />
           Disciplinary Records{studentName ? ` — ${studentName}` : ''}
         </CardTitle>
         <CardDescription className="text-xs">
@@ -101,7 +101,7 @@ export function StudentDisciplinaryTab({
             {incidents.map((inc) => (
               <div key={inc.id} className="p-4 rounded-xl border bg-slate-50/50 space-y-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-bold text-sm text-[#304B8E]">{inc.incident}</div>
+                  <div className="font-bold text-sm text-[#163D6E]">{inc.incident}</div>
                   <div className="flex items-center gap-2">
                     <Badge
                       variant={

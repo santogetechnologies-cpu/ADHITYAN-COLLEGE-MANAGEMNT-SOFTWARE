@@ -149,6 +149,28 @@ export const BookTracking = () => {
         setTotalBooksCount(0);
       }
 
+      // Build live lookup maps from library_books so Book Name & Book ID always resolve from the catalog
+      const bookById = new Map<string, any>();
+      const bookByTitle = new Map<string, any>();
+      for (const bk of dbBooks || []) {
+        if (bk.id) bookById.set(String(bk.id), bk);
+        if ((bk as any).accession_no) bookById.set(String((bk as any).accession_no).trim().toLowerCase(), bk);
+        if (bk.isbn) bookById.set(String(bk.isbn).trim().toLowerCase(), bk);
+        if (bk.title) bookByTitle.set(String(bk.title).trim().toLowerCase(), bk);
+      }
+      const resolveBook = (bookId?: string | null, bookCode?: string | null, bookTitle?: string | null) => {
+        const rawId = String(bookId || '').trim();
+        const rawCode = String(bookCode || '').trim();
+        const rawTitle = String(bookTitle || '').trim();
+        return (
+          (rawId && bookById.get(rawId)) ||
+          (rawId && bookById.get(rawId.toLowerCase())) ||
+          (rawCode && bookById.get(rawCode.toLowerCase())) ||
+          (rawTitle && bookByTitle.get(rawTitle.toLowerCase())) ||
+          null
+        );
+      };
+
       const fromBookIssues: IssuedBookItem[] = (dbIssued || []).map(b => {
         const isRet = b.status === 'Returned' || !!b.return_date;
         const meta = metaMap[String(b.id)] || null;
@@ -156,11 +178,20 @@ export const BookTracking = () => {
           ? Number(meta?.daysOverdue ?? b.days_overdue ?? 0)
           : Math.max(0, Math.floor((new Date().getTime() - new Date(b.due_date).getTime()) / (1000 * 3600 * 24)));
         const effectiveStatus = isRet ? 'Returned' : (daysOverdue > 0 ? 'Overdue' : 'Issued');
+        const matched = resolveBook(b.book_id, b.book_code, b.book_title);
+        const resolvedTitle = matched?.title || b.book_title || 'Library Book';
+        const resolvedBookId =
+          b.book_code ||
+          matched?.accession_no ||
+          matched?.isbn ||
+          matched?.id?.slice(0, 8).toUpperCase() ||
+          b.book_id ||
+          '—';
         return {
           id: b.id,
           source: 'book_issues',
-          bookTitle: b.book_title || 'Library Book',
-          bookId: b.book_code || b.book_id || 'BK000',
+          bookTitle: resolvedTitle,
+          bookId: String(resolvedBookId),
           studentName: b.student_name || 'Borrower',
           studentId: b.student_id || '',
           userId: (b as any).user_id || undefined,
@@ -184,11 +215,20 @@ export const BookTracking = () => {
           ? Number(meta?.daysOverdue ?? c.overdue_days ?? 0)
           : Math.max(0, Math.floor((new Date().getTime() - new Date(c.due_date).getTime()) / (1000 * 3600 * 24)));
         const effectiveStatus = isRet ? 'Returned' : (daysOverdue > 0 ? 'Overdue' : 'Issued');
+        const matched = resolveBook(c.book_id, c.accession_no, c.book_title);
+        const resolvedTitle = matched?.title || c.book_title || 'Library Book';
+        const resolvedBookId =
+          c.accession_no ||
+          matched?.accession_no ||
+          matched?.isbn ||
+          matched?.id?.slice(0, 8).toUpperCase() ||
+          c.book_id ||
+          '—';
         return {
           id: c.id,
           source: 'library_circulation',
-          bookTitle: c.book_title || 'Library Book',
-          bookId: c.accession_no || c.book_id || 'ACC',
+          bookTitle: resolvedTitle,
+          bookId: String(resolvedBookId),
           studentName: c.user_name || 'Borrower',
           studentId: c.user_id || '',
           userId: c.user_id || undefined,

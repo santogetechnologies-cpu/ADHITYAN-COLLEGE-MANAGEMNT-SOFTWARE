@@ -224,7 +224,7 @@ export function StudentAttendanceTab() {
       <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 text-[#1D61E7] flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-blue-100 text-[#1E56A0] flex items-center justify-center font-bold">
               <CalendarIcon className="w-5 h-5" />
             </div>
             <div>
@@ -232,7 +232,7 @@ export function StudentAttendanceTab() {
                 <h1 className="text-xl font-bold text-slate-900 tracking-tight">
                   Academic Attendance Desk
                 </h1>
-                <Badge className="bg-blue-50 text-[#1D61E7] border-blue-200 text-[10px] font-semibold">
+                <Badge className="bg-blue-50 text-[#1E56A0] border-blue-200 text-[10px] font-semibold">
                   Official Record
                 </Badge>
               </div>
@@ -244,12 +244,12 @@ export function StudentAttendanceTab() {
 
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
             <span className="flex items-center">
-              <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
+              <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" />
               {studentDepartment}
             </span>
             <span className="text-slate-300">•</span>
             <span className="flex items-center">
-              <BookOpen className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
+              <BookOpen className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" />
               {studentClass}
             </span>
             <span className="text-slate-300">•</span>
@@ -264,7 +264,7 @@ export function StudentAttendanceTab() {
           disabled={loading}
           className="h-9 px-3 text-xs font-semibold rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 self-start sm:self-center"
         >
-          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin text-[#1D61E7]' : 'text-slate-500'}`} />
+          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin text-[#1E56A0]' : 'text-slate-500'}`} />
           Refresh
         </Button>
       </div>
@@ -370,15 +370,15 @@ export function StudentAttendanceTab() {
       {/* 3. Sub-Tab Navigation: History vs Subject Breakdown vs Monthly Summary */}
       <Tabs value={activeSubTab} onValueChange={(v: any) => setActiveSubTab(v)} className="space-y-4">
         <TabsList className="bg-white p-1 border border-slate-200 rounded-xl shadow-2xs h-10">
-          <TabsTrigger value="history" className="text-xs font-semibold rounded-lg data-[state=active]:bg-[#1D61E7] data-[state=active]:text-white">
+          <TabsTrigger value="history" className="text-xs font-semibold rounded-lg data-[state=active]:bg-[#1E56A0] data-[state=active]:text-white">
             <Clock className="w-3.5 h-3.5 mr-1.5" />
             Attendance History ({attendanceRecords.length})
           </TabsTrigger>
-          <TabsTrigger value="subjects" className="text-xs font-semibold rounded-lg data-[state=active]:bg-[#1D61E7] data-[state=active]:text-white">
+          <TabsTrigger value="subjects" className="text-xs font-semibold rounded-lg data-[state=active]:bg-[#1E56A0] data-[state=active]:text-white">
             <BookOpen className="w-3.5 h-3.5 mr-1.5" />
             Subject-Wise Breakdown ({summaryData.subjectSummary.length})
           </TabsTrigger>
-          <TabsTrigger value="monthly" className="text-xs font-semibold rounded-lg data-[state=active]:bg-[#1D61E7] data-[state=active]:text-white">
+          <TabsTrigger value="monthly" className="text-xs font-semibold rounded-lg data-[state=active]:bg-[#1E56A0] data-[state=active]:text-white">
             <CalendarDays className="w-3.5 h-3.5 mr-1.5" />
             Monthly Report ({summaryData.monthlySummary.length})
           </TabsTrigger>
@@ -400,7 +400,7 @@ export function StudentAttendanceTab() {
               <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
                 {/* Date-wise Filter */}
                 <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-xl">
-                  <CalendarIcon className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                  <CalendarIcon className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                   <input
                     type="date"
                     aria-label="Check attendance by date"
@@ -411,7 +411,7 @@ export function StudentAttendanceTab() {
                   <button
                     type="button"
                     onClick={() => setSelectedDate(new Date().toISOString().slice(0, 10))}
-                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-[#1D61E7] hover:bg-blue-50 shadow-2xs"
+                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-[#1E56A0] hover:bg-blue-50 shadow-2xs"
                   >
                     Today
                   </button>

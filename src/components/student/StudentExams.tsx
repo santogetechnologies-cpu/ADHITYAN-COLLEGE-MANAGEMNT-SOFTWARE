@@ -235,7 +235,7 @@ export function StudentExams() {
       <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#1D61E7] flex items-center justify-center font-bold">
+            <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#1E56A0] flex items-center justify-center font-bold">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
@@ -249,12 +249,12 @@ export function StudentExams() {
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
             <span className="flex items-center">
-              <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
+              <GraduationCap className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" />
               Course: <strong className="ml-1 text-slate-800">{studentCourse}</strong>
             </span>
             <span className="text-slate-300">•</span>
             <span className="flex items-center">
-              <FileCheck className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" />
+              <FileCheck className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" />
               Student ID: <strong className="ml-1 text-slate-800 font-mono">{studentId}</strong>
             </span>
           </div>
@@ -267,7 +267,7 @@ export function StudentExams() {
           disabled={loading}
           className="h-9 px-3.5 text-xs font-semibold rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 self-start sm:self-center"
         >
-          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin text-[#1D61E7]' : 'text-slate-500'}`} />
+          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin text-[#1E56A0]' : 'text-slate-500'}`} />
           Refresh Records
         </Button>
       </div>
@@ -287,7 +287,7 @@ export function StudentExams() {
                 onClick={() => setSelectedSemester(sem)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
                   isActive
-                    ? 'bg-[#1D61E7] text-white shadow-2xs'
+                    ? 'bg-[#1E56A0] text-white shadow-2xs'
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/60'
                 }`}
               >
@@ -321,13 +321,13 @@ export function StudentExams() {
       {/* 3. Examination Cards Section */}
       {loading ? (
         <div className="flex flex-col items-center justify-center p-14 space-y-3 bg-white border border-slate-200/80 rounded-2xl">
-          <Loader2 className="w-7 h-7 animate-spin text-[#1D61E7]" />
+          <Loader2 className="w-7 h-7 animate-spin text-[#1E56A0]" />
           <p className="text-xs font-medium text-slate-500">Loading certified examination schedules and hall tickets...</p>
         </div>
       ) : applicableExams.length === 0 ? (
         <Card className="bg-white border-slate-200/80 rounded-2xl text-center py-14 shadow-2xs">
           <CardContent className="space-y-3 max-w-md mx-auto">
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#1D61E7] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#1E56A0] flex items-center justify-center mx-auto">
               <Calendar className="w-6 h-6" />
             </div>
             <h3 className="text-base font-bold text-slate-900">No Examination Records Scheduled Yet</h3>
@@ -364,7 +364,7 @@ export function StudentExams() {
                   {/* Card Top Strip */}
                   <CardHeader className="p-5 pb-3 bg-slate-50/60 border-b border-slate-100">
                     <div className="flex items-center justify-between mb-2">
-                      <Badge variant="outline" className="text-[10px] font-bold text-[#1D61E7] bg-blue-50/70 border-blue-200">
+                      <Badge variant="outline" className="text-[10px] font-bold text-[#1E56A0] bg-blue-50/70 border-blue-200">
                         {exam.exam_category || 'University Examination'}
                       </Badge>
 
@@ -409,7 +409,7 @@ export function StudentExams() {
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between">
                       <div className="space-y-0.5">
                         <span className="text-[10px] uppercase font-bold text-slate-400 flex items-center">
-                          <Calendar className="w-3 h-3 mr-1 text-[#1D61E7]" /> Examination Schedule Period
+                          <Calendar className="w-3 h-3 mr-1 text-[#1E56A0]" /> Examination Schedule Period
                         </span>
                         <div className="font-bold text-slate-900 text-xs">
                           {new Date(exam.start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -492,7 +492,7 @@ export function StudentExams() {
                     variant="outline"
                     onClick={() => setTimetableModalExam(exam)}
                     disabled={!hasTimetable}
-                    className="h-9 text-xs font-semibold rounded-xl border-slate-200 hover:bg-white hover:text-[#1D61E7]"
+                    className="h-9 text-xs font-semibold rounded-xl border-slate-200 hover:bg-white hover:text-[#1E56A0]"
                   >
                     <Clock className="w-3.5 h-3.5 mr-1 text-slate-500" />
                     View Timetable
@@ -503,7 +503,7 @@ export function StudentExams() {
                     <Button
                       size="sm"
                       onClick={() => setHallTicketModalData({ exam, ticket: studentTicket })}
-                      className="h-9 text-xs font-bold bg-[#1D61E7] hover:bg-blue-700 text-white rounded-xl shadow-2xs"
+                      className="h-9 text-xs font-bold bg-[#1E56A0] hover:bg-blue-700 text-white rounded-xl shadow-2xs"
                     >
                       <Download className="w-3.5 h-3.5 mr-1" />
                       Download Hall Ticket
@@ -556,14 +556,14 @@ export function StudentExams() {
           <DialogHeader className="print:hidden pr-10">
             <DialogTitle className="text-base font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center space-x-2">
-                <Calendar className="w-5 h-5 text-[#1D61E7] shrink-0" />
+                <Calendar className="w-5 h-5 text-[#1E56A0] shrink-0" />
                 <span>Official Examination Timetable</span>
               </span>
               <div className="flex items-center space-x-2">
                 <Button 
                   size="sm" 
                   onClick={handlePrintTimetable}
-                  className="h-8 text-xs font-bold bg-[#1D61E7] hover:bg-blue-700 text-white rounded-xl shadow-2xs"
+                  className="h-8 text-xs font-bold bg-[#1E56A0] hover:bg-blue-700 text-white rounded-xl shadow-2xs"
                 >
                   <Printer className="w-3.5 h-3.5 mr-1" /> Print / Save PDF
                 </Button>
@@ -690,7 +690,7 @@ export function StudentExams() {
         <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto bg-white p-6 rounded-2xl">
           <DialogHeader className="print:hidden">
             <DialogTitle className="text-base font-bold text-slate-900 flex items-center space-x-2">
-              <FileText className="w-5 h-5 text-[#1D61E7]" />
+              <FileText className="w-5 h-5 text-[#1E56A0]" />
               <span>Official University Examination Admit Card</span>
             </DialogTitle>
           </DialogHeader>
@@ -756,7 +756,7 @@ export function StudentExams() {
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 font-bold uppercase block">Student ID</span>
-                      <span className="font-bold text-[#1D61E7] font-mono">{studentId}</span>
+                      <span className="font-bold text-[#1E56A0] font-mono">{studentId}</span>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 font-bold uppercase block">Course</span>
@@ -830,7 +830,7 @@ export function StudentExams() {
                   </div>
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase block">Percentage</span>
-                    <span className="text-base font-extrabold text-[#1D61E7] font-mono">
+                    <span className="text-base font-extrabold text-[#1E56A0] font-mono">
                       {percentage}%
                     </span>
                   </div>

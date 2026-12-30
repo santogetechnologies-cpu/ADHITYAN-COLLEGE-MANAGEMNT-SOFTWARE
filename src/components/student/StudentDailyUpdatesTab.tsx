@@ -104,7 +104,7 @@ export function StudentDailyUpdatesTab() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <CardTitle className="text-xl flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-[#1D61E7]" />
+                <BookOpen className="w-5 h-5 text-[#1E56A0]" />
                 Daily Teaching Updates
               </CardTitle>
               <CardDescription>
@@ -204,12 +204,12 @@ export function StudentDailyUpdatesTab() {
 
                   {u.important_topics && u.important_topics.length > 0 && (
                     <div className="space-y-1">
-                      <span className="text-xs font-semibold text-[#1D61E7] uppercase tracking-wider flex items-center gap-1">
+                      <span className="text-xs font-semibold text-[#1E56A0] uppercase tracking-wider flex items-center gap-1">
                         <Sparkles className="w-3 h-3" /> Exam Priority Topics
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {u.important_topics.map((t, idx) => (
-                          <Badge key={idx} className="text-xs bg-blue-50 text-[#1D61E7] border border-blue-200 hover:bg-blue-100">
+                          <Badge key={idx} className="text-xs bg-blue-50 text-[#1E56A0] border border-blue-200 hover:bg-blue-100">
                             {t}
                           </Badge>
                         ))}

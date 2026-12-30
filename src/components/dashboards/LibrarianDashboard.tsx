@@ -700,13 +700,27 @@ export default function LibrarianDashboard() {
                   const isReturned = !!c.return_date;
                   const live = computeLiveOverdue(c);
                   const isOverdue = !isReturned && live.days > 0;
+                  const matchedBook = books.find(
+                    (bk) =>
+                      (c.book_id && bk.id === c.book_id) ||
+                      (c.accession_no && (bk as any).accession_no === c.accession_no) ||
+                      (c.book_title && bk.title?.trim().toLowerCase() === c.book_title.trim().toLowerCase())
+                  );
+                  const displayBookId =
+                    c.accession_no ||
+                    (matchedBook as any)?.accession_no ||
+                    matchedBook?.isbn ||
+                    matchedBook?.id?.slice(0, 8).toUpperCase() ||
+                    c.book_id ||
+                    '—';
+                  const displayBookTitle = matchedBook?.title || c.book_title || '—';
                   return (
                     <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="p-3 font-mono font-bold text-slate-900">
-                        {c.accession_no}
+                        {displayBookId}
                       </td>
                       <td className="p-3 font-semibold text-slate-900 max-w-xs truncate">
-                        {c.book_title}
+                        {displayBookTitle}
                       </td>
                       <td className="p-3">
                         <div className="font-bold text-slate-900">{c.user_name}</div>

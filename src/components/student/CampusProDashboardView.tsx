@@ -176,25 +176,25 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
       <section className="relative overflow-hidden rounded-2xl bg-white border border-blue-100 shadow-xs p-4 sm:p-6 lg:p-7">
         <div
           aria-hidden="true"
-          className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[#EFF6FF]/90 via-[#F8FBFF]/60 to-transparent pointer-events-none"
+          className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[#E6F0FA]/90 via-[#FAF8F4]/60 to-transparent pointer-events-none"
         />
 
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-3.5 max-w-2xl min-w-0">
             {/* Top date & live session pill */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] border border-blue-200/80 text-[12px] font-bold text-[#0F3774]">
-                <CalendarDays className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F0FA] border border-blue-200/80 text-[12px] font-bold text-[#0B2340]">
+                <CalendarDays className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                 <span>{timeInfo.istDate || 'Academic Calendar'}</span>
               </span>
               {timeInfo.istTime && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-[12px] font-semibold text-slate-800">
-                  <Clock className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                  <Clock className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                   <span>{timeInfo.istTime}</span>
                 </span>
               )}
               {timeInfo.semester && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1D61E7] text-white text-[12px] font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1E56A0] text-white text-[12px] font-bold">
                   {timeInfo.semester}
                 </span>
               )}
@@ -206,16 +206,16 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                 <img
                   src={avatarUrl}
                   alt={studentName}
-                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-[#1D61E7]/20 shadow-xs shrink-0"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-[#1E56A0]/20 shadow-xs shrink-0"
                 />
               ) : (
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#1D61E7] text-white text-xl font-extrabold flex items-center justify-center shadow-sm shrink-0">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#1E56A0] text-white text-xl font-extrabold flex items-center justify-center shadow-sm shrink-0">
                   {initials}
                 </div>
               )}
 
               <div className="min-w-0">
-                <p className="text-[12.5px] sm:text-[13px] font-bold text-[#1D61E7] uppercase tracking-wide">
+                <p className="text-[12.5px] sm:text-[13px] font-bold text-[#1E56A0] uppercase tracking-wide">
                   {timeInfo.greeting || 'Welcome back'}
                 </p>
                 <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight leading-snug break-words">
@@ -226,17 +226,17 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
 
             {/* Clean metadata chips */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F8FE] border border-blue-100 text-[12px] sm:text-[12.5px] font-semibold text-slate-800">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F4EE] border border-blue-100 text-[12px] sm:text-[12.5px] font-semibold text-slate-800">
                 <span className="text-slate-600 font-medium">Roll ID:</span>
-                <span className="font-bold text-[#0F3774]">{studentRoll || 'Not Assigned'}</span>
+                <span className="font-bold text-[#0B2340]">{studentRoll || 'Not Assigned'}</span>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F8FE] border border-blue-100 text-[12px] sm:text-[12.5px] font-semibold text-slate-800">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F4EE] border border-blue-100 text-[12px] sm:text-[12.5px] font-semibold text-slate-800">
                 <span className="text-slate-600 font-medium">Department:</span>
                 <span className="font-bold text-slate-900">{studentDepartment || 'General'}</span>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F8FE] border border-blue-100 text-[12px] sm:text-[12.5px] font-semibold text-slate-800">
-                <span className="text-slate-600 font-medium">Course:</span>
-                <span className="font-bold text-slate-900">{studentClass || 'Current Batch'}</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F4EE] border border-blue-100 text-[12px] sm:text-[12.5px] font-semibold text-slate-800">
+                <span className="text-slate-600 font-medium">Semester:</span>
+                <span className="font-bold text-slate-900">{timeInfo.semester || '—'}</span>
               </div>
               {classTeacherName && (
                 <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[12px] sm:text-[12.5px] font-semibold text-emerald-900">
@@ -256,14 +256,14 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Pending Fees Action Alert (only shown when pendingFees > 0) */}
       {pendingFees > 0 && (
-        <div className="rounded-2xl bg-[#EFF6FF] border border-blue-200 px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-2xl bg-[#E6F0FA] border border-blue-200 px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#1D61E7] text-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#1E56A0] text-white flex items-center justify-center shrink-0">
               <CreditCard className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <p className="text-[14px] font-bold text-slate-900">
-                Pending Fee Balance: <span className="text-[#1D61E7]">{formattedFees}</span>
+                Pending Fee Balance: <span className="text-[#1E56A0]">{formattedFees}</span>
               </p>
               <p className="text-[12.5px] font-medium text-slate-700">
                 Complete your semester fee payment to avoid late surcharges.
@@ -273,7 +273,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('fees')}
-            className="min-h-[42px] touch-manipulation inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1D61E7] hover:bg-[#0F3774] text-white text-[13px] font-bold transition-colors shrink-0"
+            className="min-h-[42px] touch-manipulation inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E56A0] hover:bg-[#0B2340] text-white text-[13px] font-bold transition-colors shrink-0"
           >
             <span>Pay Fees Now</span>
             <ArrowUpRight className="w-4 h-4" />
@@ -287,7 +287,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('attendance')}
-          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1D61E7] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0"
+          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1E56A0] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -303,19 +303,19 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-4">
             <div className="w-full h-2 rounded-full bg-blue-50 overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#1D61E7] transition-all duration-500"
+                className="h-full rounded-full bg-[#1E56A0] transition-all duration-500"
                 style={{ width: `${numericAttendance ?? 0}%` }}
               />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px] font-semibold">
-              <span className={numericAttendance !== null && numericAttendance < 75 ? 'text-amber-700' : 'text-[#1D61E7]'}>
+              <span className={numericAttendance !== null && numericAttendance < 75 ? 'text-amber-700' : 'text-[#1E56A0]'}>
                 {numericAttendance === null
                   ? 'Awaiting attendance logs'
                   : numericAttendance >= 75
                   ? 'Meets 75% requirement'
                   : 'Below 75% threshold'}
               </span>
-              <span className="text-slate-800 group-hover:text-[#1D61E7] inline-flex items-center gap-0.5 shrink-0">
+              <span className="text-slate-800 group-hover:text-[#1E56A0] inline-flex items-center gap-0.5 shrink-0">
                 Details <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -326,7 +326,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('assignments')}
-          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1D61E7] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0 flex flex-col justify-between"
+          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1E56A0] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0 flex flex-col justify-between"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -340,12 +340,12 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
             <AssignmentsStatSvg className="w-12 h-12 shrink-0 group-hover:scale-105 transition-transform" />
           </div>
           <div className="mt-4 pt-2.5 border-t border-blue-50 flex items-center justify-between gap-2 text-[12px] font-semibold">
-            <span className={pendingAssignmentsCount > 0 ? 'text-[#1D61E7]' : 'text-emerald-700'}>
+            <span className={pendingAssignmentsCount > 0 ? 'text-[#1E56A0]' : 'text-emerald-700'}>
               {pendingAssignmentsCount > 0
                 ? `${pendingAssignmentsCount} task${pendingAssignmentsCount === 1 ? '' : 's'} to submit`
                 : 'All assignments submitted'}
             </span>
-            <span className="text-slate-800 group-hover:text-[#1D61E7] inline-flex items-center gap-0.5 shrink-0">
+            <span className="text-slate-800 group-hover:text-[#1E56A0] inline-flex items-center gap-0.5 shrink-0">
               Open <ChevronRight className="w-3.5 h-3.5" />
             </span>
           </div>
@@ -355,7 +355,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('exams')}
-          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1D61E7] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0 flex flex-col justify-between"
+          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1E56A0] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0 flex flex-col justify-between"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -370,7 +370,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="mt-4 pt-2.5 border-t border-blue-50 flex items-center justify-between gap-2 text-[12px] font-semibold">
             <span className="text-slate-800 truncate">{firstExamLabel}</span>
-            <span className="text-slate-800 group-hover:text-[#1D61E7] inline-flex items-center gap-0.5 shrink-0">
+            <span className="text-slate-800 group-hover:text-[#1E56A0] inline-flex items-center gap-0.5 shrink-0">
               Schedule <ChevronRight className="w-3.5 h-3.5" />
             </span>
           </div>
@@ -380,7 +380,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('performance')}
-          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1D61E7] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0"
+          className="group touch-manipulation text-left bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:border-[#1E56A0] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 min-w-0"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -396,17 +396,17 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-4">
             <div className="w-full h-2 rounded-full bg-blue-50 overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#0F3774] transition-all duration-500"
+                className="h-full rounded-full bg-[#0B2340] transition-all duration-500"
                 style={{ width: `${numericGrade ?? 0}%` }}
               />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px] font-semibold">
-              <span className="text-[#1D61E7] truncate">
+              <span className="text-[#1E56A0] truncate">
                 {subjectScores.length > 0
                   ? `${subjectScores.length} subject${subjectScores.length === 1 ? '' : 's'} evaluated`
                   : 'Evaluations pending'}
               </span>
-              <span className="text-slate-800 group-hover:text-[#1D61E7] inline-flex items-center gap-0.5 shrink-0">
+              <span className="text-slate-800 group-hover:text-[#1E56A0] inline-flex items-center gap-0.5 shrink-0">
                 Report <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -432,7 +432,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('timetable')}
-                className="min-h-[38px] touch-manipulation inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-[#1D61E7] text-[#1D61E7] hover:text-white text-[12.5px] font-bold transition-colors shrink-0"
+                className="min-h-[38px] touch-manipulation inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#E6F0FA] hover:bg-[#1E56A0] text-[#1E56A0] hover:text-white text-[12.5px] font-bold transition-colors shrink-0"
               >
                 <span>Full Timetable</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -449,8 +449,8 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => setSelectedDay(day)}
                     className={`min-h-[40px] touch-manipulation py-2 rounded-xl text-[12.5px] font-bold transition-all ${
                       active
-                        ? 'bg-[#1D61E7] text-white shadow-xs'
-                        : 'bg-[#F4F8FE] text-slate-800 hover:bg-blue-100/70 hover:text-[#0F3774]'
+                        ? 'bg-[#1E56A0] text-white shadow-xs'
+                        : 'bg-[#F7F4EE] text-slate-800 hover:bg-blue-100/70 hover:text-[#0B2340]'
                     }`}
                   >
                     {day}
@@ -459,9 +459,9 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               })}
             </div>
 
-            <div className="rounded-xl bg-[#F4F8FE] border border-blue-100 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-xl bg-[#F7F4EE] border border-blue-100 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-white border border-blue-100 flex items-center justify-center text-[#1D61E7] shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-white border border-blue-100 flex items-center justify-center text-[#1E56A0] shrink-0">
                   <BookOpen className="w-4.5 h-4.5" />
                 </div>
                 <div className="min-w-0">
@@ -476,7 +476,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('timetable')}
-                className="min-h-[40px] touch-manipulation px-3.5 py-2 rounded-xl bg-white border border-blue-200 text-[#0F3774] hover:border-[#1D61E7] hover:text-[#1D61E7] text-[12.5px] font-bold transition-colors shrink-0"
+                className="min-h-[40px] touch-manipulation px-3.5 py-2 rounded-xl bg-white border border-blue-200 text-[#0B2340] hover:border-[#1E56A0] hover:text-[#1E56A0] text-[12.5px] font-bold transition-colors shrink-0"
               >
                 View Periods
               </button>
@@ -487,12 +487,12 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
         {/* AI Assistant + Wellbeing Stack */}
         <div className="lg:col-span-5 min-w-0 flex flex-col gap-5">
           {/* AI Assistant Card */}
-          <div className="bg-white rounded-2xl border border-blue-100 shadow-xs p-5 hover:border-[#1D61E7] transition-colors">
+          <div className="bg-white rounded-2xl border border-blue-100 shadow-xs p-5 hover:border-[#1E56A0] transition-colors">
             <div className="flex items-center justify-between gap-3.5">
               <div className="flex items-center gap-3.5 min-w-0">
                 <AiTutorBannerSvg className="w-13 h-13 sm:w-14 sm:h-14 shrink-0" />
                 <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#1D61E7] text-[10.5px] font-bold uppercase tracking-wider mb-1">
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E6F0FA] text-[#1E56A0] text-[10.5px] font-bold uppercase tracking-wider mb-1">
                     <Sparkles className="w-3 h-3" />
                     AI Study Assistant
                   </div>
@@ -507,7 +507,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('learning')}
-                className="min-h-[40px] touch-manipulation px-4 py-2 rounded-xl bg-[#1D61E7] hover:bg-[#0F3774] text-white text-[13px] font-bold transition-colors shrink-0"
+                className="min-h-[40px] touch-manipulation px-4 py-2 rounded-xl bg-[#1E56A0] hover:bg-[#0B2340] text-white text-[13px] font-bold transition-colors shrink-0"
               >
                 Launch
               </button>
@@ -519,7 +519,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                   key={prompt}
                   type="button"
                   onClick={() => onNavigate('learning')}
-                  className="px-2.5 py-1 rounded-lg bg-[#F4F8FE] border border-blue-100 text-[11.5px] font-semibold text-[#0F3774] hover:bg-[#EFF6FF] hover:border-[#1D61E7] transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-[#F7F4EE] border border-blue-100 text-[11.5px] font-semibold text-[#0B2340] hover:bg-[#E6F0FA] hover:border-[#1E56A0] transition-colors"
                 >
                   {prompt}
                 </button>
@@ -561,8 +561,8 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => onSubmitSessionMood(mood.id)}
                     className={`min-h-[54px] touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-xl border text-center transition-all active:scale-95 ${
                       isSelected
-                        ? 'bg-[#1D61E7] border-[#1D61E7] text-white shadow-xs'
-                        : 'bg-[#F4F8FE] border-blue-100 text-slate-900 hover:border-[#1D61E7] hover:bg-[#EFF6FF]'
+                        ? 'bg-[#1E56A0] border-[#1E56A0] text-white shadow-xs'
+                        : 'bg-[#F7F4EE] border-blue-100 text-slate-900 hover:border-[#1E56A0] hover:bg-[#E6F0FA]'
                     }`}
                   >
                     <span className="text-base leading-none">{mood.emoji}</span>
@@ -592,7 +592,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('performance')}
-              className="text-[12.5px] font-bold text-[#1D61E7] hover:text-[#0F3774] inline-flex items-center gap-0.5 shrink-0"
+              className="text-[12.5px] font-bold text-[#1E56A0] hover:text-[#0B2340] inline-flex items-center gap-0.5 shrink-0"
             >
               Details <ChevronRight className="w-4 h-4" />
             </button>
@@ -607,17 +607,17 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                     key={`${item.subject}-${idx}`}
                     type="button"
                     onClick={() => onNavigate('performance')}
-                    className="w-full text-left p-2.5 rounded-xl bg-[#F8FBFF] border border-blue-100/80 hover:border-[#1D61E7] hover:bg-[#EFF6FF] transition-all space-y-1.5"
+                    className="w-full text-left p-2.5 rounded-xl bg-[#FAF8F4] border border-blue-100/80 hover:border-[#1E56A0] hover:bg-[#E6F0FA] transition-all space-y-1.5"
                   >
                     <div className="flex items-center justify-between text-[12.5px] gap-2">
                       <span className="font-bold text-slate-900 truncate">{item.subject}</span>
-                      <span className="font-extrabold text-[#0F3774] shrink-0">
+                      <span className="font-extrabold text-[#0B2340] shrink-0">
                         {score}%{item.grade ? ` (${item.grade})` : ''}
                       </span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-blue-100/70 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#1D61E7] transition-all duration-500"
+                        className="h-full rounded-full bg-[#1E56A0] transition-all duration-500"
                         style={{ width: `${score}%` }}
                       />
                     </div>
@@ -626,7 +626,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               })}
             </div>
           ) : (
-            <div className="rounded-xl bg-[#F4F8FE] border border-blue-100 p-5 text-center flex flex-col items-center">
+            <div className="rounded-xl bg-[#F7F4EE] border border-blue-100 p-5 text-center flex flex-col items-center">
               <EmptyStateAcademicSvg className="w-12 h-12 mb-2" />
               <p className="text-[13.5px] font-bold text-slate-900">No marks published yet</p>
               <p className="text-[12px] font-medium text-slate-600 mt-1">
@@ -649,7 +649,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('exams')}
-              className="text-[12.5px] font-bold text-[#1D61E7] hover:text-[#0F3774] inline-flex items-center gap-0.5 shrink-0"
+              className="text-[12.5px] font-bold text-[#1E56A0] hover:text-[#0B2340] inline-flex items-center gap-0.5 shrink-0"
             >
               View All <ChevronRight className="w-4 h-4" />
             </button>
@@ -668,7 +668,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                     key={exam.id || idx}
                     type="button"
                     onClick={() => onNavigate('exams')}
-                    className="w-full text-left p-3 rounded-xl bg-[#F4F8FE] border border-blue-100 hover:border-[#1D61E7] hover:bg-[#EFF6FF] transition-all flex items-center justify-between gap-3"
+                    className="w-full text-left p-3 rounded-xl bg-[#F7F4EE] border border-blue-100 hover:border-[#1E56A0] hover:bg-[#E6F0FA] transition-all flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="text-[13px] font-bold text-slate-900 truncate">{examSubject}</p>
@@ -679,12 +679,12 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {typeof exam.daysLeft === 'number' && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#1D61E7] text-white text-[10.5px] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-[#1E56A0] text-white text-[10.5px] font-bold">
                           {exam.daysLeft === 0 ? 'Today' : `${exam.daysLeft}d`}
                         </span>
                       )}
                       {examRoom && (
-                        <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[11px] font-bold text-[#0F3774]">
+                        <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[11px] font-bold text-[#0B2340]">
                           {examRoom}
                         </span>
                       )}
@@ -694,7 +694,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               })}
             </div>
           ) : (
-            <div className="rounded-xl bg-[#F4F8FE] border border-blue-100 p-5 text-center flex flex-col items-center">
+            <div className="rounded-xl bg-[#F7F4EE] border border-blue-100 p-5 text-center flex flex-col items-center">
               <EmptyStateAcademicSvg className="w-12 h-12 mb-2" />
               <p className="text-[13.5px] font-bold text-slate-900">No upcoming exams</p>
               <p className="text-[12px] font-medium text-slate-600 mt-1">
@@ -721,9 +721,9 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className="min-h-[86px] touch-manipulation p-3 rounded-xl bg-[#F4F8FE] border border-blue-100 hover:bg-[#EFF6FF] hover:border-[#1D61E7] hover:-translate-y-0.5 text-left transition-all group min-w-0"
+                  className="min-h-[86px] touch-manipulation p-3 rounded-xl bg-[#F7F4EE] border border-blue-100 hover:bg-[#E6F0FA] hover:border-[#1E56A0] hover:-translate-y-0.5 text-left transition-all group min-w-0"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-white border border-blue-100 text-[#1D61E7] flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                  <div className="w-8 h-8 rounded-lg bg-white border border-blue-100 text-[#1E56A0] flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
                     <Icon className="w-4.5 h-4.5" active />
                   </div>
                   <p className="text-[12.5px] font-bold text-slate-900 truncate">{item.label}</p>
@@ -766,7 +766,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                     key={key}
                     type="button"
                     onClick={() => setExpandedNoticeKey(isExpanded ? null : key)}
-                    className="w-full text-left p-3.5 rounded-xl bg-[#F4F8FE] border border-blue-100 hover:border-[#1D61E7] hover:bg-[#EFF6FF] transition-all"
+                    className="w-full text-left p-3.5 rounded-xl bg-[#F7F4EE] border border-blue-100 hover:border-[#1E56A0] hover:bg-[#E6F0FA] transition-all"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[13.5px] font-bold text-slate-900 truncate">
@@ -774,13 +774,13 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                       </h3>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {notice.category && (
-                          <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 text-[10.5px] font-bold text-[#1D61E7]">
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 text-[10.5px] font-bold text-[#1E56A0]">
                             {notice.category}
                           </span>
                         )}
                         <ChevronDown
                           className={`w-4 h-4 text-slate-600 transition-transform duration-200 ${
-                            isExpanded ? 'rotate-180 text-[#1D61E7]' : ''
+                            isExpanded ? 'rotate-180 text-[#1E56A0]' : ''
                           }`}
                         />
                       </div>
@@ -802,7 +802,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
               })}
             </div>
           ) : (
-            <div className="rounded-xl bg-[#F4F8FE] border border-blue-100 p-5 text-center flex flex-col items-center">
+            <div className="rounded-xl bg-[#F7F4EE] border border-blue-100 p-5 text-center flex flex-col items-center">
               <EmptyStateAcademicSvg className="w-12 h-12 mb-2" />
               <p className="text-[13.5px] font-bold text-slate-900">No recent notices</p>
               <p className="text-[12px] font-medium text-slate-600 mt-1">
@@ -835,17 +835,17 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             {isBusAssigned ? (
-              <div className="space-y-3 rounded-xl bg-[#F4F8FE] border border-blue-100 p-4">
+              <div className="space-y-3 rounded-xl bg-[#F7F4EE] border border-blue-100 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12px] font-semibold text-slate-600">Bus Number</span>
-                  <span className="text-[13.5px] font-extrabold text-[#0F3774]">
+                  <span className="text-[13.5px] font-extrabold text-[#0B2340]">
                     {busInfo.busNumber}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12px] font-semibold text-slate-600 shrink-0">Route</span>
                   <span className="text-[13px] font-bold text-slate-900 text-right inline-flex items-center gap-1 min-w-0">
-                    <MapPin className="w-3.5 h-3.5 text-[#1D61E7] shrink-0" />
+                    <MapPin className="w-3.5 h-3.5 text-[#1E56A0] shrink-0" />
                     <span className="truncate">{busInfo.routeName}</span>
                   </span>
                 </div>
@@ -855,8 +855,8 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl bg-[#F4F8FE] border border-blue-100 p-5 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-[#1D61E7] shrink-0 mt-0.5" />
+              <div className="rounded-xl bg-[#F7F4EE] border border-blue-100 p-5 flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-[#1E56A0] shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-bold text-slate-900">No Bus Route Assigned</p>
                   <p className="text-[12px] font-medium text-slate-600 mt-0.5">
@@ -870,7 +870,7 @@ export const CampusProDashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('transport')}
-            className="mt-4 min-h-[42px] touch-manipulation w-full py-2.5 px-4 rounded-xl bg-[#EFF6FF] hover:bg-[#1D61E7] text-[#1D61E7] hover:text-white text-[13px] font-bold transition-colors flex items-center justify-center gap-1.5"
+            className="mt-4 min-h-[42px] touch-manipulation w-full py-2.5 px-4 rounded-xl bg-[#E6F0FA] hover:bg-[#1E56A0] text-[#1E56A0] hover:text-white text-[13px] font-bold transition-colors flex items-center justify-center gap-1.5"
           >
             <span>Open Bus Tracking</span>
             <ArrowUpRight className="w-4 h-4" />

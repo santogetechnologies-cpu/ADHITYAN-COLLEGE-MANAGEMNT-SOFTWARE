@@ -131,7 +131,7 @@ export default function FinanceManagerDashboard() {
     student_record_id: '',
     student_name: '',
     class_name: '',
-    total_due: '65000',
+    total_due: '',
     due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
   });
 
@@ -520,7 +520,7 @@ export default function FinanceManagerDashboard() {
           student_record_id: '',
           student_name: '',
           class_name: collegeCourses[0]?.name ? `${collegeCourses[0].name} (Semester 1)` : '',
-          total_due: '65000',
+          total_due: '',
           due_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
         });
         loadFinanceData();

@@ -208,7 +208,7 @@ export function StudentFeesTab() {
               </div>
               <div>
                 <div className="text-slate-400">Receipt No</div>
-                <div className="font-mono font-bold text-[#1D61E7]">{paymentSuccess.receiptNumber || '—'}</div>
+                <div className="font-mono font-bold text-[#1E56A0]">{paymentSuccess.receiptNumber || '—'}</div>
               </div>
             </div>
 
@@ -309,7 +309,7 @@ export function StudentFeesTab() {
               </div>
               <div>
                 <div className="text-slate-400">Receipt No</div>
-                <div className="font-mono font-bold text-[#1D61E7]">{paymentSuccess.receiptNumber || '—'}</div>
+                <div className="font-mono font-bold text-[#1E56A0]">{paymentSuccess.receiptNumber || '—'}</div>
               </div>
             </div>
 
@@ -382,7 +382,7 @@ export function StudentFeesTab() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 border border-slate-200 rounded-2xl shadow-2xs">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#1D61E7] flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#1E56A0] flex items-center justify-center">
             <GraduationCap className="w-6 h-6" />
           </div>
           <div>
@@ -512,7 +512,7 @@ export function StudentFeesTab() {
                         setPayModalOpen(true);
                       }}
                       disabled={grp.balance <= 0}
-                      className="w-full h-9 text-xs font-bold bg-[#1D61E7] hover:bg-blue-700 text-white"
+                      className="w-full h-9 text-xs font-bold bg-[#1E56A0] hover:bg-blue-700 text-white"
                     >
                       <CreditCard className="w-3.5 h-3.5 mr-1.5" />
                       {grp.balance > 0 ? `Pay Now (${inr(grp.balance)})` : 'Fully Paid'}
@@ -554,7 +554,7 @@ export function StudentFeesTab() {
       <Card className="rounded-2xl border-slate-200">
         <CardHeader className="pb-3 border-b">
           <CardTitle className="text-base font-bold flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-[#1D61E7]" /> Payment History &amp; Official Receipts
+            <Receipt className="w-4 h-4 text-[#1E56A0]" /> Payment History &amp; Official Receipts
           </CardTitle>
           <CardDescription className="text-xs">
             All verified online and desk payments with downloadable QR receipts
@@ -579,7 +579,7 @@ export function StudentFeesTab() {
                 <tbody className="divide-y">
                   {receipts.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-mono font-bold text-[#1D61E7]">{r.receipt_number}</td>
+                      <td className="p-3 font-mono font-bold text-[#1E56A0]">{r.receipt_number}</td>
                       <td className="p-3 text-slate-600">{new Date(r.payment_date).toLocaleDateString('en-IN')}</td>
                       <td className="p-3">
                         <Badge variant="outline" className="text-[10px]">{r.payment_mode}</Badge>

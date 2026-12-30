@@ -68,7 +68,7 @@ export function PrintableHallTicket({
             <Button
               size="sm"
               onClick={handlePrint}
-              className="h-8 text-xs font-bold bg-[#1D61E7] hover:bg-blue-700 text-white rounded-lg shadow-xs"
+              className="h-8 text-xs font-bold bg-[#1E56A0] hover:bg-blue-700 text-white rounded-lg shadow-xs"
             >
               <Printer className="w-3.5 h-3.5 mr-1.5" />
               Print / Save Admit Card
@@ -113,12 +113,12 @@ export function PrintableHallTicket({
         <div className="grid grid-cols-4 gap-4 py-4 text-xs border-b border-slate-200">
           <div className="col-span-3 grid grid-cols-2 gap-y-2 gap-x-4">
             <div><strong className="text-slate-500 font-semibold">Candidate Name:</strong> <div className="font-bold text-slate-900 text-sm">{studentName}</div></div>
-            <div><strong className="text-slate-500 font-semibold">Student ID / Roll:</strong> <div className="font-bold text-[#1D61E7] text-sm">{rollNumber}</div></div>
+            <div><strong className="text-slate-500 font-semibold">Student ID / Roll:</strong> <div className="font-bold text-[#1E56A0] text-sm">{rollNumber}</div></div>
             <div><strong className="text-slate-500 font-semibold">Register Number:</strong> <div className="font-bold text-slate-800 font-mono">{registerNumber}</div></div>
             <div><strong className="text-slate-500 font-semibold">Course & Department:</strong> <div className="font-bold text-slate-900">{department}</div></div>
             <div><strong className="text-slate-500 font-semibold">Academic Term:</strong> <div className="font-bold text-slate-800">{semester || className}</div></div>
             <div><strong className="text-slate-500 font-semibold">Exam Center:</strong> <div className="font-bold text-slate-800">{examCenter}</div></div>
-            <div><strong className="text-slate-500 font-semibold">Assigned Hall & Desk:</strong> <div className="font-bold text-[#1D61E7]">{hallNumber} • {seatNumber}</div></div>
+            <div><strong className="text-slate-500 font-semibold">Assigned Hall & Desk:</strong> <div className="font-bold text-[#1E56A0]">{hallNumber} • {seatNumber}</div></div>
             <div><strong className="text-slate-500 font-semibold">Attendance & Clearance:</strong> <div className="font-bold text-emerald-600">{attendancePct}% (Cleared by CoE)</div></div>
           </div>
 
@@ -163,7 +163,7 @@ export function PrintableHallTicket({
                     <div className="font-bold text-slate-900">{exam.subject}</div>
                     <div className="text-[10px] text-slate-500">Autonomous Degree Evaluation</div>
                   </td>
-                  <td className="p-2.5 font-bold text-[#1D61E7]">
+                  <td className="p-2.5 font-bold text-[#1E56A0]">
                     {exam.room_no || 'Hall B-302'}
                   </td>
                   <td className="p-2.5 border-l border-slate-200 text-center">
@@ -200,7 +200,7 @@ export function PrintableHallTicket({
 
           <div className="text-right space-y-1">
             <div className="h-10 flex items-end justify-end">
-              <span className="font-serif italic text-xs text-[#1D61E7] font-bold tracking-wider">
+              <span className="font-serif italic text-xs text-[#1E56A0] font-bold tracking-wider">
                 Dr. R. Chandrasekar, Ph.D.
               </span>
             </div>

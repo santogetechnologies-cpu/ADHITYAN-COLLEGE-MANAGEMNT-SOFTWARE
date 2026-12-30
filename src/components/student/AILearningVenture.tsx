@@ -211,7 +211,7 @@ export function AILearningVenture() {
   return (
     <div className="space-y-4 max-w-4xl mx-auto pb-8">
       {/* 1. Header Card with Friendly AI Doll Graphic */}
-      <div className="bg-gradient-to-r from-[#0F2F68] via-[#1D61E7] to-[#3B82F6] rounded-2xl p-4 sm:p-5 text-white shadow-md flex items-center justify-between">
+      <div className="bg-gradient-to-r from-[#0B2340] via-[#1E56A0] to-[#3B82F6] rounded-2xl p-4 sm:p-5 text-white shadow-md flex items-center justify-between">
         <div className="flex items-center space-x-3.5">
           {/* Friendly AI Doll Avatar */}
           <div className="relative shrink-0">
@@ -242,7 +242,7 @@ export function AILearningVenture() {
                 <circle cx="32" cy="50" r="3" fill="#EF4444" />
               </svg>
             </div>
-            <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-[#1D61E7] rounded-full animate-pulse" />
+            <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-[#1E56A0] rounded-full animate-pulse" />
           </div>
 
           <div>
@@ -272,7 +272,7 @@ export function AILearningVenture() {
       {/* 2. Interactive Quick Prompt Pills */}
       <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
         <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center">
-          <Sparkles className="w-3.5 h-3.5 mr-1 text-[#1D61E7]" /> Quick Suggestions:
+          <Sparkles className="w-3.5 h-3.5 mr-1 text-[#1E56A0]" /> Quick Suggestions:
         </span>
         {QUICK_PROMPTS.map((p, idx) => (
           <button
@@ -310,7 +310,7 @@ export function AILearningVenture() {
                     className={`p-3.5 rounded-2xl text-xs sm:text-[13px] leading-relaxed shadow-2xs ${
                       isAi
                         ? 'bg-white border border-slate-200/90 text-slate-800 rounded-tl-sm'
-                        : 'bg-[#1D61E7] text-white rounded-tr-sm ml-auto text-left'
+                        : 'bg-[#1E56A0] text-white rounded-tr-sm ml-auto text-left'
                     }`}
                   >
                     <div className="whitespace-pre-wrap">{msg.text}</div>
@@ -354,9 +354,9 @@ export function AILearningVenture() {
               </div>
               <div className="bg-white border border-slate-200 px-3 py-2 rounded-2xl shadow-2xs flex items-center space-x-1.5">
                 <span className="text-[11px] font-medium text-slate-600">Adithya is thinking...</span>
-                <span className="w-1.5 h-1.5 bg-[#1D61E7] rounded-full animate-bounce" />
-                <span className="w-1.5 h-1.5 bg-[#1D61E7] rounded-full animate-bounce [animation-delay:0.2s]" />
-                <span className="w-1.5 h-1.5 bg-[#1D61E7] rounded-full animate-bounce [animation-delay:0.4s]" />
+                <span className="w-1.5 h-1.5 bg-[#1E56A0] rounded-full animate-bounce" />
+                <span className="w-1.5 h-1.5 bg-[#1E56A0] rounded-full animate-bounce [animation-delay:0.2s]" />
+                <span className="w-1.5 h-1.5 bg-[#1E56A0] rounded-full animate-bounce [animation-delay:0.4s]" />
               </div>
             </div>
           )}
@@ -376,13 +376,13 @@ export function AILearningVenture() {
               }
             }}
             placeholder="Type your academic or clinical question here (e.g. 'Explain cardiac cycle step by step')..."
-            className="min-h-[44px] max-h-32 text-xs resize-none bg-slate-50 border-slate-200/90 rounded-xl focus-visible:ring-1 focus-visible:ring-[#1D61E7]"
+            className="min-h-[44px] max-h-32 text-xs resize-none bg-slate-50 border-slate-200/90 rounded-xl focus-visible:ring-1 focus-visible:ring-[#1E56A0]"
             rows={1}
           />
           <Button
             onClick={() => handleSendMessage()}
             disabled={!inputQuery.trim() || isTyping}
-            className="h-11 px-4 bg-[#1D61E7] hover:bg-blue-700 text-white font-bold rounded-xl shrink-0 shadow-2xs"
+            className="h-11 px-4 bg-[#1E56A0] hover:bg-blue-700 text-white font-bold rounded-xl shrink-0 shadow-2xs"
           >
             <Send className="w-4 h-4" />
           </Button>

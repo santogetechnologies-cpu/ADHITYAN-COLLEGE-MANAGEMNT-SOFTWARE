@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +25,16 @@ export default function PlacementOfficerDashboard() {
   const { user } = useAuth();
   const canManage = ['admin', 'principal', 'placement_officer'].includes(user?.role ?? '');
 
-  const [activeTab, setActiveTab] = useState('drives');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validPlacementTabs = ['drives', 'eligibility', 'companies', 'interviews', 'training', 'analytics'];
+  const urlTab = searchParams.get('tab');
+  const activeTab = urlTab && validPlacementTabs.includes(urlTab) ? urlTab : 'drives';
+  const setActiveTab = (nextTab: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'drives') next.delete('tab');
+    else next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
   const [applicantsFor, setApplicantsFor] = useState<PlacementDrive | null>(null);
   const [drives, setDrives] = useState<PlacementDrive[]>([]);
   const [applications, setApplications] = useState<PlacementApplication[]>([]);
@@ -505,15 +515,6 @@ export default function PlacementOfficerDashboard() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="flex flex-wrap h-auto gap-1 bg-slate-100 p-1 rounded-xl">
-          <TabsTrigger value="drives" className="text-xs">Drives &amp; Applications ({drives.length})</TabsTrigger>
-          <TabsTrigger value="eligibility" className="text-xs">Student Eligibility ({students.length})</TabsTrigger>
-          <TabsTrigger value="companies" className="text-xs">Companies ({companies.length})</TabsTrigger>
-          <TabsTrigger value="interviews" className="text-xs">Interviews &amp; Offers</TabsTrigger>
-          <TabsTrigger value="training" className="text-xs">Training &amp; Notices</TabsTrigger>
-          <TabsTrigger value="analytics" className="text-xs">Reports &amp; Analytics</TabsTrigger>
-        </TabsList>
-
         {/* 1. Drives & Applications */}
         <TabsContent value="drives" className="mt-4">
           <Card className="bg-white border-slate-200/80 shadow-2xs">
@@ -704,26 +705,8 @@ export default function PlacementOfficerDashboard() {
           </Card>
         </TabsContent>
 
-        {/* 5. Training & Announcements */}
-        <TabsContent value="training" className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
-            <CardHeader className="pb-3 border-b flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base font-bold flex items-center gap-2"><BookOpen className="w-4 h-4 text-primary" /> Training &amp; Skill Development</CardTitle>
-                <CardDescription className="text-xs">Aptitude, Technical &amp; Communication sessions</CardDescription>
-              </div>
-              {canManage && <Button size="sm" onClick={() => setTrainingModalOpen(true)} className="h-8 text-xs"><Plus className="w-3.5 h-3.5 mr-1" /> Add Session</Button>}
-            </CardHeader>
-            <CardContent className="p-4 space-y-2 text-xs">
-              {trainings.length === 0 ? <p className="text-muted-foreground text-center py-4">No training sessions scheduled.</p> : trainings.map(t => (
-                <div key={t.id} className="border rounded-lg p-3">
-                  <div className="flex justify-between items-center"><span className="font-bold">{t.title}</span><Badge variant="outline">{t.category}</Badge></div>
-                  <div className="text-slate-600 mt-0.5">{t.date} {t.time} • {t.venue} • Trainer: {t.trainer}</div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
+        {/* 5. Placement Announcements */}
+        <TabsContent value="training" className="mt-4 grid grid-cols-1 gap-4">
           <Card className="bg-white border-slate-200/80 shadow-2xs">
             <CardHeader className="pb-3 border-b">
               <CardTitle className="text-base font-bold flex items-center gap-2"><Megaphone className="w-4 h-4 text-primary" /> Placement Announcements</CardTitle>
@@ -875,9 +858,8 @@ export default function PlacementOfficerDashboard() {
                           : [...selectedDepartments, dept];
                         setSelectedDepartments(nextDepts);
                       }}
-                      className={`px-2 py-1 rounded-md text-[11px] border transition-colors ${
-                        active ? 'bg-[#1D61E7] text-white border-[#1D61E7]' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[11px] border transition-colors ${active ? 'bg-[#1D61E7] text-white border-[#1D61E7]' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
                     >
                       {dept}
                     </button>
@@ -909,9 +891,8 @@ export default function PlacementOfficerDashboard() {
                           active ? prev.filter(s => s !== sem) : [...prev, sem].sort((a, b) => a - b)
                         );
                       }}
-                      className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${
-                        active ? 'bg-[#1D61E7] text-white border-[#1D61E7]' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
+                      className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${active ? 'bg-[#1D61E7] text-white border-[#1D61E7]' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
                     >
                       Semester {sem}
                     </button>

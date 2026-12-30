@@ -87,13 +87,13 @@ export default function HostelWardenDashboard() {
   const [attendanceMap, setAttendanceMap] = useState<Record<string, 'Present' | 'Absent' | 'On Out-Pass'>>({});
   const [savingAttendance, setSavingAttendance] = useState(false);
 
-  // Module 8: Mess & Dining
+  // Module 8: Mess & Dining — no hardcoded defaults; loaded strictly from database
   const [messConfig, setMessConfig] = useState<{
     timings: Record<string, string>;
     menu: Record<string, string>;
   }>({
-    timings: { breakfast: '07:30 AM - 09:00 AM', lunch: '12:30 PM - 02:00 PM', snacks: '04:30 PM - 05:30 PM', dinner: '07:30 PM - 09:00 PM' },
-    menu: { breakfast: 'Idli, Sambar, Chutney / Milk & Tea', lunch: 'Steamed Rice, Dal, Seasonal Veg, Curd', snacks: 'Tea / Coffee & Biscuits', dinner: 'Chapati, Rice, Veg Curry / Paneer' },
+    timings: { breakfast: '', lunch: '', snacks: '', dinner: '' },
+    menu: { breakfast: '', lunch: '', snacks: '', dinner: '' },
   });
   const [savingMess, setSavingMess] = useState(false);
 
@@ -848,49 +848,49 @@ export default function HostelWardenDashboard() {
                 const currentStatus = ticketStatuses[t.id] || t.status || 'Open';
                 const currentReply = ticketReplies[t.id] ?? t.resolution_note ?? '';
                 return (
-                <div key={t.id} className="border rounded-xl p-3 space-y-2 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold">{t.category}</span> • <span className="text-slate-600">{t.block_room}</span>
-                      <span className="text-slate-400 ml-2">by {t.student_name}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant="outline" className="text-[10px]">{t.priority}</Badge>
-                      <Badge variant={t.status === 'Resolved' ? 'secondary' : 'default'} className="text-[10px]">{t.status}</Badge>
-                    </div>
-                  </div>
-                  <p className="text-slate-700">{t.description}</p>
-                  {t.resolution_note && (
-                    <div className="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
-                      <span className="font-semibold">Warden Reply: </span>{t.resolution_note}
-                    </div>
-                  )}
-                  {canAct && (
-                    <div className="pt-2 border-t space-y-2">
-                      <Textarea
-                        rows={2}
-                        placeholder="Write reply to student..."
-                        value={currentReply}
-                        onChange={e => setTicketReplies(prev => ({ ...prev, [t.id]: e.target.value }))}
-                        className="text-xs"
-                      />
-                      <div className="flex items-center justify-between gap-2">
-                        <select
-                          value={currentStatus}
-                          onChange={e => setTicketStatuses(prev => ({ ...prev, [t.id]: e.target.value }))}
-                          className="h-8 px-2 border rounded-md bg-white text-xs"
-                        >
-                          <option value="Open">Open</option>
-                          <option value="In Progress">In Progress</option>
-                          <option value="Resolved">Resolved</option>
-                        </select>
-                        <Button size="sm" disabled={savingTicketId === t.id} onClick={() => handleUpdateTicket(t.id)} className="h-7 text-[11px] bg-emerald-600 text-white">
-                          {savingTicketId === t.id ? 'Saving...' : 'Save Reply & Status'}
-                        </Button>
+                  <div key={t.id} className="border rounded-xl p-3 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold">{t.category}</span> • <span className="text-slate-600">{t.block_room}</span>
+                        <span className="text-slate-400 ml-2">by {t.student_name}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline" className="text-[10px]">{t.priority}</Badge>
+                        <Badge variant={t.status === 'Resolved' ? 'secondary' : 'default'} className="text-[10px]">{t.status}</Badge>
                       </div>
                     </div>
-                  )}
-                </div>
+                    <p className="text-slate-700">{t.description}</p>
+                    {t.resolution_note && (
+                      <div className="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                        <span className="font-semibold">Warden Reply: </span>{t.resolution_note}
+                      </div>
+                    )}
+                    {canAct && (
+                      <div className="pt-2 border-t space-y-2">
+                        <Textarea
+                          rows={2}
+                          placeholder="Write reply to student..."
+                          value={currentReply}
+                          onChange={e => setTicketReplies(prev => ({ ...prev, [t.id]: e.target.value }))}
+                          className="text-xs"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <select
+                            value={currentStatus}
+                            onChange={e => setTicketStatuses(prev => ({ ...prev, [t.id]: e.target.value }))}
+                            className="h-8 px-2 border rounded-md bg-white text-xs"
+                          >
+                            <option value="Open">Open</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Resolved">Resolved</option>
+                          </select>
+                          <Button size="sm" disabled={savingTicketId === t.id} onClick={() => handleUpdateTicket(t.id)} className="h-7 text-[11px] bg-emerald-600 text-white">
+                            {savingTicketId === t.id ? 'Saving...' : 'Save Reply & Status'}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </CardContent>

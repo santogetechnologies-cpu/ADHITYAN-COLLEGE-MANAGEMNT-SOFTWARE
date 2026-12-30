@@ -94,7 +94,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
     <header className="hidden lg:flex items-center justify-between gap-4 px-6 py-3.5 bg-white border-b border-blue-100 sticky top-0 z-20">
       {/* Left: Current section breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
-        <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#1D61E7] shrink-0" />
+        <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#1E56A0] shrink-0" />
         <div className="min-w-0">
           <h2 className="text-[15px] font-bold text-slate-900 truncate">{currentModuleLabel}</h2>
           <p className="text-[11.5px] font-medium text-slate-600 truncate">
@@ -106,7 +106,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
       {/* Center: Quick Module Search */}
       <div className="relative flex-1 max-w-md" ref={searchRef}>
         <div className="relative">
-          <Search className="w-4 h-4 text-[#1D61E7] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#1E56A0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
@@ -125,7 +125,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
             }}
             placeholder="Search attendance, timetable, assignments, fees..."
             aria-label="Search student portal modules"
-            className="w-full h-10 pl-10 pr-16 rounded-xl bg-[#F4F8FE] border border-blue-200/80 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:bg-white focus:border-[#1D61E7] focus:ring-2 focus:ring-blue-500/15 transition-all"
+            className="w-full h-10 pl-10 pr-16 rounded-xl bg-[#F7F4EE] border border-blue-200/80 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:bg-white focus:border-[#1E56A0] focus:ring-2 focus:ring-blue-500/15 transition-all"
           />
           {searchQuery ? (
             <button
@@ -158,13 +158,13 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
                     setIsSearchOpen(false);
                     setSearchQuery('');
                   }}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-[#EFF6FF] transition-colors"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-[#E6F0FA] transition-colors"
                 >
                   <div>
                     <p className="text-[13px] font-semibold text-slate-900">{mod.label}</p>
                     <p className="text-[11px] font-medium text-slate-600">{mod.category}</p>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-[#1D61E7]" />
+                  <ArrowRight className="w-4 h-4 text-[#1E56A0]" />
                 </button>
               ))
             ) : (
@@ -178,7 +178,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
 
       {/* Right: Notifications, Settings, Profile */}
       <div className="flex items-center gap-2.5 shrink-0">
-        <div className="flex items-center justify-center rounded-xl bg-[#F4F8FE] border border-blue-100 p-1">
+        <div className="flex items-center justify-center rounded-xl bg-[#F7F4EE] border border-blue-100 p-1">
           <NotificationCenter />
         </div>
 
@@ -187,8 +187,8 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
           onClick={() => onSelectView('settings')}
           aria-label="Open student settings"
           className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all ${currentView === 'settings'
-            ? 'bg-[#1D61E7] border-[#1D61E7] text-white'
-            : 'bg-[#F4F8FE] border-blue-100 text-slate-700 hover:border-[#1D61E7] hover:text-[#1D61E7]'
+            ? 'bg-[#1E56A0] border-[#1E56A0] text-white'
+            : 'bg-[#F7F4EE] border-blue-100 text-slate-700 hover:border-[#1E56A0] hover:text-[#1E56A0]'
             }`}
         >
           <Settings className="w-4.5 h-4.5" />
@@ -199,7 +199,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
           <button
             type="button"
             onClick={() => setIsProfileOpen((prev) => !prev)}
-            className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#F4F8FE] border border-blue-100 hover:border-[#1D61E7] transition-all"
+            className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#F7F4EE] border border-blue-100 hover:border-[#1E56A0] transition-all"
           >
             {avatarUrl ? (
               <img
@@ -208,7 +208,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
                 className="w-8 h-8 rounded-lg object-cover border border-blue-200"
               />
             ) : (
-              <div className="w-8 h-8 rounded-lg bg-[#1D61E7] text-white text-xs font-bold flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[#1E56A0] text-white text-xs font-bold flex items-center justify-center">
                 {initials}
               </div>
             )}
@@ -216,7 +216,7 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
               <p className="text-[12.5px] font-bold text-slate-900 truncate leading-tight">
                 {studentName || 'Student'}
               </p>
-              <p className="text-[11px] font-semibold text-[#1D61E7] truncate leading-tight">
+              <p className="text-[11px] font-semibold text-[#1E56A0] truncate leading-tight">
                 {studentRoll || 'ID Pending'}
               </p>
             </div>
@@ -235,9 +235,9 @@ export const CampusProDesktopHeader: React.FC<DesktopHeaderProps> = ({
                   setIsProfileOpen(false);
                   onSelectView('settings');
                 }}
-                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold text-slate-800 hover:bg-[#EFF6FF] hover:text-[#1D61E7] transition-colors"
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-semibold text-slate-800 hover:bg-[#E6F0FA] hover:text-[#1E56A0] transition-colors"
               >
-                <Settings className="w-4 h-4 text-[#1D61E7]" />
+                <Settings className="w-4 h-4 text-[#1E56A0]" />
                 <span>Profile &amp; Settings</span>
               </button>
               <button

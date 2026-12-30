@@ -226,7 +226,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
                 onError={() => setAvatarError(true)}
               />
             ) : (
-              <div className="w-full h-full bg-gradient-to-tr from-[#0F3774] to-[#1D61E7] text-white font-bold text-2xl flex items-center justify-center uppercase select-none">
+              <div className="w-full h-full bg-gradient-to-tr from-[#0B2340] to-[#1E56A0] text-white font-bold text-2xl flex items-center justify-center uppercase select-none">
                 {studentInitials}
               </div>
             )}
@@ -236,7 +236,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploadingAvatar}
-            className="absolute bottom-0 right-0 p-2 rounded-full bg-[#1D61E7] text-white hover:bg-blue-700 shadow-md transition-transform hover:scale-105"
+            className="absolute bottom-0 right-0 p-2 rounded-full bg-[#1E56A0] text-white hover:bg-blue-700 shadow-md transition-transform hover:scale-105"
             title="Upload profile picture"
           >
             {uploadingAvatar ? (
@@ -258,7 +258,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
         <div className="space-y-1 text-center sm:text-left flex-1 min-w-0">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <h2 className="text-xl font-bold text-slate-900">{user?.name || 'Enrolled Student'}</h2>
-            <Badge className="bg-blue-50 text-[#1D61E7] border-blue-200 text-xs font-semibold">
+            <Badge className="bg-blue-50 text-[#1E56A0] border-blue-200 text-xs font-semibold">
               Verified Student
             </Badge>
           </div>
@@ -297,7 +297,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
         <Card className="bg-white border-slate-200/80 shadow-2xs rounded-2xl">
           <CardHeader className="pb-3 border-b border-slate-100">
             <CardTitle className="text-base font-bold text-slate-900 flex items-center">
-              <User className="w-4 h-4 mr-2 text-[#1D61E7]" />
+              <User className="w-4 h-4 mr-2 text-[#1E56A0]" />
               Personal Information
             </CardTitle>
             <CardDescription className="text-xs">
@@ -366,7 +366,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
               size="sm"
               onClick={handleSaveProfile}
               disabled={saving}
-              className="text-xs bg-[#1D61E7] hover:bg-blue-700 rounded-xl font-semibold"
+              className="text-xs bg-[#1E56A0] hover:bg-blue-700 rounded-xl font-semibold"
             >
               {saving ? (
                 <>
@@ -386,7 +386,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
           <Card className="bg-white border-slate-200/80 shadow-2xs rounded-2xl">
             <CardHeader className="pb-3 border-b border-slate-100">
               <CardTitle className="text-base font-bold text-slate-900 flex items-center">
-                <Bell className="w-4 h-4 mr-2 text-[#1D61E7]" />
+                <Bell className="w-4 h-4 mr-2 text-[#1E56A0]" />
                 Institutional Notification Settings
               </CardTitle>
               <CardDescription className="text-xs">
@@ -490,7 +490,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
                 size="sm"
                 onClick={handleSaveProfile}
                 disabled={saving}
-                className="text-xs bg-[#1D61E7] hover:bg-blue-700 rounded-xl font-semibold"
+                className="text-xs bg-[#1E56A0] hover:bg-blue-700 rounded-xl font-semibold"
               >
                 {saving ? (
                   <>
@@ -513,7 +513,7 @@ export function StudentSettingsTab({ onLogout }: { onLogout: () => void }) {
             <CardHeader className="pb-3 border-b border-slate-100">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base font-bold text-slate-900 flex items-center">
-                  <Users className="w-4 h-4 mr-2 text-[#1D61E7]" />
+                  <Users className="w-4 h-4 mr-2 text-[#1E56A0]" />
                   Linked Parent & Guardian Information
                 </CardTitle>
                 <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">

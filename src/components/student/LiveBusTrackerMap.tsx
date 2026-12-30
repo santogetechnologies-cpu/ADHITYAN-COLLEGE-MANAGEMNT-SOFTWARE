@@ -101,7 +101,7 @@ export function LiveBusTrackerMap({
       {/* Top Telemetry Header */}
       <div className="p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 border-b border-slate-800">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1D61E7] text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-900/40">
+          <div className="w-10 h-10 rounded-xl bg-[#1E56A0] text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-900/40">
             <Bus className="w-5 h-5" />
           </div>
           <div>
@@ -156,7 +156,7 @@ export function LiveBusTrackerMap({
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 w-7 p-0 text-slate-700 hover:bg-blue-50 hover:text-[#1D61E7]"
+              className="h-7 w-7 p-0 text-slate-700 hover:bg-blue-50 hover:text-[#1E56A0]"
               onClick={() => setZoomLevel(prev => Math.min(1.6, prev + 0.15))}
               title="Zoom In"
             >
@@ -165,7 +165,7 @@ export function LiveBusTrackerMap({
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 w-7 p-0 text-slate-700 hover:bg-blue-50 hover:text-[#1D61E7]"
+              className="h-7 w-7 p-0 text-slate-700 hover:bg-blue-50 hover:text-[#1E56A0]"
               onClick={() => setZoomLevel(prev => Math.max(0.85, prev - 0.15))}
               title="Zoom Out"
             >
@@ -174,7 +174,7 @@ export function LiveBusTrackerMap({
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 w-7 p-0 text-slate-700 hover:bg-blue-50 hover:text-[#1D61E7]"
+              className="h-7 w-7 p-0 text-slate-700 hover:bg-blue-50 hover:text-[#1E56A0]"
               onClick={() => setZoomLevel(1)}
               title="Center on Bus"
             >
@@ -186,7 +186,7 @@ export function LiveBusTrackerMap({
             onClick={() => setMapStyle(mapStyle === 'vector' ? 'satellite' : 'vector')}
             className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-md px-2.5 py-1 text-[11px] font-bold text-slate-700 flex items-center space-x-1.5 hover:bg-slate-50 transition-colors"
           >
-            <Layers className="w-3.5 h-3.5 text-[#1D61E7]" />
+            <Layers className="w-3.5 h-3.5 text-[#1E56A0]" />
             <span className="capitalize">{mapStyle}</span>
           </button>
         </div>
@@ -213,7 +213,7 @@ export function LiveBusTrackerMap({
             <defs>
               <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="#10B981" />
-                <stop offset="45%" stopColor="#1D61E7" />
+                <stop offset="45%" stopColor="#1E56A0" />
                 <stop offset="100%" stopColor="#818CF8" />
               </linearGradient>
 
@@ -278,14 +278,14 @@ export function LiveBusTrackerMap({
                 >
                   {/* Outer Glow when selected */}
                   {isSelected && (
-                    <circle r="18" fill="#1D61E7" opacity="0.2" className="animate-pulse" />
+                    <circle r="18" fill="#1E56A0" opacity="0.2" className="animate-pulse" />
                   )}
 
                   {/* Stop Marker Pin */}
                   <circle 
                     r={stop.isNext ? 10 : 8} 
                     fill={stop.isPassed ? '#10B981' : stop.isNext ? '#F59E0B' : '#FFFFFF'} 
-                    stroke="#1D61E7" 
+                    stroke="#1E56A0" 
                     strokeWidth="3" 
                   />
 
@@ -309,7 +309,7 @@ export function LiveBusTrackerMap({
                       height="18" 
                       rx="6" 
                       fill="#FFFFFF" 
-                      stroke={isSelected ? '#1D61E7' : '#E2E8F0'} 
+                      stroke={isSelected ? '#1E56A0' : '#E2E8F0'} 
                       strokeWidth={isSelected ? 1.5 : 1} 
                       className="shadow-sm" 
                     />
@@ -331,11 +331,11 @@ export function LiveBusTrackerMap({
             {/* Live Moving Bus Beacon */}
             <g transform={`translate(${busCoords.x}, ${busCoords.y})`}>
               {/* Radar Wave Ping */}
-              <circle r="22" fill="#1D61E7" opacity={gpsPing ? 0.35 : 0.1} className="transition-all duration-700" />
-              <circle r="14" fill="#1D61E7" opacity="0.2" />
+              <circle r="22" fill="#1E56A0" opacity={gpsPing ? 0.35 : 0.1} className="transition-all duration-700" />
+              <circle r="14" fill="#1E56A0" opacity="0.2" />
 
               {/* Bus Pin Base */}
-              <circle r="12" fill="#1D61E7" stroke="#FFFFFF" strokeWidth="2.5" className="shadow-lg" />
+              <circle r="12" fill="#1E56A0" stroke="#FFFFFF" strokeWidth="2.5" className="shadow-lg" />
               
               {/* Bus Vector Symbol inside */}
               <g transform="translate(-7, -7) scale(0.65)">
@@ -359,7 +359,7 @@ export function LiveBusTrackerMap({
         {/* Selected Stop Details Popover at Bottom of Map */}
         <div className="absolute bottom-3 left-3 right-3 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-3 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#1D61E7] flex items-center justify-center font-bold text-xs shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#1E56A0] flex items-center justify-center font-bold text-xs shrink-0">
               #{selectedStop.id}
             </div>
             <div>

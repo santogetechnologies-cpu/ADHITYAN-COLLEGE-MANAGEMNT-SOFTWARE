@@ -54,8 +54,8 @@ export function StudentDashboard() {
 
   const validViews = useMemo(() => new Set([
     'dashboard', 'announcements', 'attendance', 'timetable', 'class-timetable', 'daily-updates',
-    'learning', 'assignments', 'performance', 'morning-checkin', 
-    'evening-checkin', 'exams', 'fees', 'store', 'transport', 
+    'learning', 'assignments', 'performance', 'morning-checkin',
+    'evening-checkin', 'exams', 'fees', 'store', 'transport',
     'hostel', 'sports', 'disciplinary', 'admin-concerns', 'placement', 'complaints', 'settings'
   ]), []);
 
@@ -207,7 +207,7 @@ export function StudentDashboard() {
       // 3. Pending assignments count
       const submittedIds = new Set((submissions || []).map(s => s.assignment_id));
       const now = new Date();
-      const activePending = (assignments || []).filter(a => 
+      const activePending = (assignments || []).filter(a =>
         !submittedIds.has(a.id) && new Date(a.due_date) >= now
       );
       setPendingAssignmentsCount(activePending.length);
@@ -397,9 +397,8 @@ export function StudentDashboard() {
           DESKTOP SIDEBAR (Visible on lg: 1024px and up)
       ========================================================================= */}
       <div
-        className={`relative z-20 hidden shrink-0 transition-[width] duration-300 ease-out lg:block ${
-          sidebarCollapsed ? 'lg:w-[84px]' : 'lg:w-[264px]'
-        }`}
+        className={`relative z-20 hidden shrink-0 transition-[width] duration-300 ease-out lg:block ${sidebarCollapsed ? 'lg:w-[84px]' : 'lg:w-[264px]'
+          }`}
       >
         <CampusProDesktopSidebar
           currentView={currentView}
@@ -449,7 +448,7 @@ export function StudentDashboard() {
         </div>
 
         {/* Dynamic View Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 w-full min-w-0 bg-[#F4F8FE]">
+        <main className="relative z-10 flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 w-full min-w-0 bg-transparent">
           {user?.is_graduated && (
             <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-2">
               <span>
