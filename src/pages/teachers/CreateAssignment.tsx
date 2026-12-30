@@ -935,20 +935,19 @@ export default function CreateAssignment() {
             </div>
 
             {/* Secondary Horizontal Row: Description, Attachments & Settings */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-2 border-t border-border/60 items-start">
-              <div className="lg:col-span-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3 border-t border-border/60 items-stretch">
+              <div className="lg:col-span-5 flex flex-col">
                 <Label htmlFor="description" className="text-xs">Description</Label>
                 <Textarea
                   id="description"
                   placeholder="Enter assignment description and instructions"
-                  rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="text-xs mt-1"
+                  className="text-xs mt-1.5 flex-1 min-h-[160px] resize-none"
                 />
               </div>
 
-              <div className="lg:col-span-4 space-y-2">
+              <div className="lg:col-span-4 flex flex-col space-y-2">
                 <Label className="text-xs flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" /> Attachments
                 </Label>
@@ -1005,36 +1004,38 @@ export default function CreateAssignment() {
                 )}
               </div>
 
-              <div className="lg:col-span-3 space-y-2">
-                <Label className="text-xs">Options &amp; Controls</Label>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1 text-xs">
-                  <div className="flex items-center space-x-1.5">
-                    <Checkbox id="allowLateSubmission" />
-                    <Label htmlFor="allowLateSubmission" className="text-xs font-normal cursor-pointer">
-                      Allow late
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-1.5">
-                    <Checkbox id="enablePlagiarism" />
-                    <Label htmlFor="enablePlagiarism" className="text-xs font-normal cursor-pointer">
-                      Plagiarism
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-1.5">
-                    <Checkbox id="autoGrade" />
-                    <Label htmlFor="autoGrade" className="text-xs font-normal cursor-pointer">
-                      Auto-grade
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-1.5">
-                    <Checkbox id="sendNotifications" defaultChecked />
-                    <Label htmlFor="sendNotifications" className="text-xs font-normal cursor-pointer">
-                      Notify students
-                    </Label>
+              <div className="lg:col-span-3 flex flex-col justify-between gap-3">
+                <div className="space-y-2">
+                  <Label className="text-xs">Options &amp; Controls</Label>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 pt-1 text-xs">
+                    <div className="flex items-center space-x-1.5">
+                      <Checkbox id="allowLateSubmission" />
+                      <Label htmlFor="allowLateSubmission" className="text-xs font-normal cursor-pointer">
+                        Allow late
+                      </Label>
+                    </div>
+                    <div className="flex items-center space-x-1.5">
+                      <Checkbox id="enablePlagiarism" />
+                      <Label htmlFor="enablePlagiarism" className="text-xs font-normal cursor-pointer">
+                        Plagiarism
+                      </Label>
+                    </div>
+                    <div className="flex items-center space-x-1.5">
+                      <Checkbox id="autoGrade" />
+                      <Label htmlFor="autoGrade" className="text-xs font-normal cursor-pointer">
+                        Auto-grade
+                      </Label>
+                    </div>
+                    <div className="flex items-center space-x-1.5">
+                      <Checkbox id="sendNotifications" defaultChecked />
+                      <Label htmlFor="sendNotifications" className="text-xs font-normal cursor-pointer">
+                        Notify students
+                      </Label>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
+                <div className="mt-auto flex items-center justify-end gap-2 pt-3 border-t border-border/50">
                   <Button variant="outline" size="sm" type="button" onClick={handleBack} className="h-9">
                     Cancel
                   </Button>

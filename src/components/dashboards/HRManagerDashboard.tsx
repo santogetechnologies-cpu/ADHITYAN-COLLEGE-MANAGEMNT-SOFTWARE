@@ -425,10 +425,11 @@ export default function HRManagerDashboard() {
   }, [staffRecords, deptFilter, searchQuery]);
 
   return (
-    <div className="relative min-h-screen bg-[#fffaf2] text-[#5B1A03] p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="relative min-h-screen bg-[#fffaf2] text-[#5B1A03] p-4 sm:p-6 lg:p-8">
       <PortalSvgBackground variant="hr" />
+      <div className="relative z-10 space-y-6">
       {/* Top Directorate Header */}
-      <div className="relative z-10 bg-white/95 backdrop-blur-sm p-5 border border-[#FFC15C]/40 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-white/95 backdrop-blur-sm p-5 border border-[#FFC15C]/40 rounded-2xl shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-[#071E47] text-white flex items-center justify-center font-bold text-sm">
             HR
@@ -997,6 +998,7 @@ export default function HRManagerDashboard() {
           </form>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 }
