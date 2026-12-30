@@ -307,15 +307,67 @@ export function ComprehensiveAdmissionDialog({
     }
   }, []);
 
+  const resetAdmissionForm = useCallback(() => {
+    setActiveTab('student');
+    setStudentData({
+      studentId: '',
+      name: '',
+      email: '',
+      phone: '',
+      dateOfBirth: '',
+      gender: 'Male',
+      bloodGroup: 'O+',
+      address: '',
+      previousSchool: '',
+    });
+    setCustomFields({});
+    setFieldErrors({});
+    setStudentIdCheck({ checking: false, available: null, message: '' });
+    setParentData({
+      name: '',
+      relationship: 'Father',
+      phone: '',
+      email: '',
+      occupation: '',
+      annualIncome: '',
+    });
+    setAcademicData({
+      courseName: coursesList[0]?.name || OFFICIAL_COURSES[0]?.name || '',
+      academicYear: DEFAULT_ADMISSION_CONFIG.general.academicYear,
+      admissionBatch: `${DEFAULT_ADMISSION_CONFIG.general.academicYear} Regular Batch`,
+      qualifyingBoard: 'State Board (HSC)',
+      passingYear: new Date().getFullYear().toString(),
+      qualifyingScore: '',
+      scienceScore: '',
+      meritCategory: 'General Merit',
+      admissionType: '',
+      quota: '',
+      eligibilityVerified: true,
+    });
+    setFeeData({
+      feePlan: 'application_only',
+      includeAdmissionFee: false,
+      paymentMethod: 'UPI',
+      remarks: '',
+    });
+    setDocuments([]);
+    setPreviewDoc(null);
+    createdAppIdRef.current = null;
+    depositKeyRef.current = crypto.randomUUID();
+  }, [coursesList]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      resetAdmissionForm();
+      return;
+    }
     createdAppIdRef.current = null;
     depositKeyRef.current = crypto.randomUUID();
     void loadAdmissionSetup();
     const onUpdated = () => { void loadAdmissionSetup(); };
     window.addEventListener('admission_setup_updated', onUpdated);
     return () => window.removeEventListener('admission_setup_updated', onUpdated);
-  }, [open, loadAdmissionSetup]);
+  }, [open, loadAdmissionSetup, resetAdmissionForm]);
 
   useRealtimeSubscription({ table: 'app_settings', onChange: loadAdmissionSetup, enabled: open });
   useRealtimeSubscription({ table: 'admission_form_fields', onChange: loadAdmissionSetup, enabled: open });
