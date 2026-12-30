@@ -360,6 +360,47 @@ All colors MUST be HSL for consistency.
     border-color: #EE7022;
     box-shadow: 0 0 0 2px rgba(238, 112, 34, 0.18);
   }
+
+  /* HR Manager Portal: card hover polish + larger, more readable table text */
+  .hr-portal-root .bg-card,
+  .hr-portal-root .hr-hover-card {
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+
+  .hr-portal-root .bg-card:hover,
+  .hr-portal-root .hr-hover-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(238, 112, 34, 0.55);
+    box-shadow: 0 14px 28px -12px rgba(91, 26, 3, 0.18);
+  }
+
+  .hr-portal-root table {
+    font-size: 0.875rem; /* 14px */
+    line-height: 1.45;
+  }
+
+  .hr-portal-root table thead th {
+    font-size: 0.78rem; /* ~12.5px */
+    line-height: 1.35;
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+  }
+
+  .hr-portal-root table tbody td {
+    font-size: 0.875rem; /* 14px */
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+  }
+
+  .hr-portal-root table tbody td .text-\[10px\],
+  .hr-portal-root table tbody td .text-\[11px\] {
+    font-size: 0.78rem; /* bump tiny sub-labels inside table cells */
+    line-height: 1.35;
+  }
+
+  .hr-portal-root table tbody td .text-xs {
+    font-size: 0.84rem;
+  }
 }
 
 /* Hide scrollbar & scroll buttons on portal sidebars while keeping smooth wheel/touch scrolling */

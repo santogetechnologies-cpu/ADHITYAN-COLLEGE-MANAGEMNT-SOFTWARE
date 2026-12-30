@@ -650,12 +650,15 @@ export default function ReceptionistDashboard() {
         {visitorStats.map((stat) => {
           const Icon = stat.icon;
           return (
-            <Card key={stat.title} className="shadow-2xs border-slate-200">
+            <Card
+              key={stat.title}
+              className="group shadow-2xs border-slate-200 transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.20)]"
+            >
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold text-slate-600">
                   {stat.title}
                 </CardTitle>
-                <Icon className="h-4 w-4 text-muted-foreground" />
+                <Icon className="h-4 w-4 text-muted-foreground transition-transform duration-200 group-hover:scale-110 group-hover:text-[#EE7022]" />
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold font-mono text-slate-900">
@@ -672,7 +675,7 @@ export default function ReceptionistDashboard() {
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Visitor Management */}
-        <Card>
+        <Card className="transition-all duration-200 hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.18)]">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Users className="h-5 w-5" />
@@ -752,7 +755,7 @@ export default function ReceptionistDashboard() {
         </Card>
 
         {/* Today's Appointments */}
-        <Card>
+        <Card className="transition-all duration-200 hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.18)]">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Calendar className="h-5 w-5" />
@@ -813,7 +816,7 @@ export default function ReceptionistDashboard() {
       </div>
 
       {/* TODAY'S ADMISSIONS & ENROLLED STUDENTS TABLE (Requirement 4) */}
-      <Card className="shadow-2xs border-slate-200">
+      <Card className="shadow-2xs border-slate-200 transition-all duration-200 hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.18)]">
         <CardHeader className="pb-3 border-b border-slate-100">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center space-x-2.5">
@@ -1028,7 +1031,7 @@ export default function ReceptionistDashboard() {
       <ApprovedAdmissionsAwaitingLoginSection onAccountProvisioned={loadReceptionData} />
 
       {/* Recent Enquiries & Follow-ups */}
-      <Card>
+      <Card className="transition-all duration-200 hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.18)]">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2">
             <MessageSquare className="h-5 w-5" />
@@ -1047,7 +1050,7 @@ export default function ReceptionistDashboard() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               {enquiries.map((enquiry) => (
-                <div key={enquiry.id} className="p-4 border rounded-lg space-y-2 hover:border-primary/50 transition-colors">
+                <div key={enquiry.id} className="p-4 border rounded-lg space-y-2 transition-all duration-200 hover:-translate-y-1 hover:border-[#EE7022]/60 hover:shadow-[0_10px_22px_-10px_rgba(91,26,3,0.18)]">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-muted rounded">
                       {enquiry.enquiry_code}

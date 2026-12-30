@@ -425,7 +425,7 @@ export default function HRManagerDashboard() {
   }, [staffRecords, deptFilter, searchQuery]);
 
   return (
-    <div className="relative min-h-screen bg-[#fffaf2] text-[#5B1A03] p-4 sm:p-6 lg:p-8">
+    <div className="hr-portal-root relative min-h-screen bg-[#fffaf2] text-[#5B1A03] p-4 sm:p-6 lg:p-8">
       <PortalSvgBackground variant="hr" />
       <div className="relative z-10 space-y-6">
       {/* Top Directorate Header */}
@@ -466,47 +466,47 @@ export default function HRManagerDashboard() {
 
       {/* Institutional HR KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#5B1A03]/45 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.20)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Total Teaching Faculty</span>
-              <GraduationCap className="w-4 h-4 text-primary" />
+              <GraduationCap className="w-4 h-4 text-primary transition-transform duration-200 group-hover:scale-110" />
             </div>
             <div className="text-2xl font-black text-slate-900">{teachingCount}</div>
-            <span className="text-[11px] text-slate-500">Teacher accounts</span>
+            <span className="text-xs text-slate-500">Teacher accounts</span>
           </CardContent>
         </Card>
 
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:scale-[1.01] hover:border-[#EE7022]/65 hover:shadow-[0_14px_28px_-10px_rgba(238,112,34,0.22)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Non-Teaching Staff</span>
-              <Users className="w-4 h-4 text-blue-600" />
+              <Users className="w-4 h-4 text-blue-600 transition-transform duration-200 group-hover:scale-110" />
             </div>
             <div className="text-2xl font-black text-slate-900">{nonTeachingCount}</div>
-            <span className="text-[11px] text-slate-500">Other staff accounts</span>
+            <span className="text-xs text-slate-500">Other staff accounts</span>
           </CardContent>
         </Card>
 
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#FFC15C]/90 hover:shadow-[0_14px_28px_-10px_rgba(255,193,92,0.35)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Monthly Payroll Bill</span>
-              <DollarSign className="w-4 h-4 text-emerald-600" />
+              <DollarSign className="w-4 h-4 text-emerald-600 transition-transform duration-200 group-hover:scale-110" />
             </div>
             <div className="text-2xl font-black text-slate-900">{latestRun ? `₹ ${Number(latestRun.total_net_disbursed).toLocaleString('en-IN')}` : '—'}</div>
-            <span className="text-[11px] text-slate-500">{latestRun ? `${latestRun.month_year} net (${latestRun.status})` : 'No payroll run yet'}</span>
+            <span className="text-xs text-slate-500">{latestRun ? `${latestRun.month_year} net (${latestRun.status})` : 'No payroll run yet'}</span>
           </CardContent>
         </Card>
 
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="group bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:-translate-y-1.5 hover:border-[#EE7022]/60 hover:shadow-[0_14px_28px_-10px_rgba(91,26,3,0.18)]">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Staff On Leave Today</span>
-              <Calendar className="w-4 h-4 text-amber-600" />
+              <Calendar className="w-4 h-4 text-amber-600 transition-transform duration-200 group-hover:scale-110" />
             </div>
             <div className="text-2xl font-black text-amber-700">{onLeaveToday}</div>
-            <span className="text-[11px] text-slate-500">Approved leave covering today</span>
+            <span className="text-xs text-slate-500">Approved leave covering today</span>
           </CardContent>
         </Card>
       </div>
