@@ -858,7 +858,7 @@ export function CorporatePayrollConsole() {
                 <th className="p-2.5 text-right">Other Ded.</th>
                 <th className="p-2.5 text-right">Transfer Amount</th>
                 <th className="p-2.5 text-left">Bank &amp; Status</th>
-                <th className="p-2.5 text-right">Actions</th>
+                <th className="p-2.5 pr-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -949,7 +949,8 @@ export function CorporatePayrollConsole() {
                           )}
                         </div>
                       </td>
-                      <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
+                      <td className="p-2.5 pr-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                         {eligible && !tr && (
                           <Button
                             size="sm"
@@ -1006,13 +1007,14 @@ export function CorporatePayrollConsole() {
                             Retry
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setBreakdownItem(p)}>
+                        <Button size="sm" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => setBreakdownItem(p)}>
                           Breakdown
                         </Button>
-                        <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => openSlip(p)}>
+                        <Button size="sm" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => openSlip(p)}>
                           <Printer className="w-3 h-3 mr-1" />
                           Payslip
                         </Button>
+                        </div>
                       </td>
                     </tr>
                   );
