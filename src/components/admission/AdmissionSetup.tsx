@@ -852,7 +852,7 @@ function FeeConfigCard({
   const [form, setForm] = useState({
     courseName: courses[0] || '',
     academicYear: config.general.academicYear || '2026-27',
-    applicationFee: '500',
+    applicationFee: '',
     tuitionFee: '',
     admissionFee: '',
     labFee: '',
@@ -942,20 +942,20 @@ function FeeConfigCard({
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Application (₹)</Label>
-            <Input type="number" min="0" value={form.applicationFee} onChange={(e) => setForm({ ...form, applicationFee: e.target.value })} className="font-mono" />
+            <Input type="number" min="0" value={form.applicationFee} onChange={(e) => setForm({ ...form, applicationFee: e.target.value })} placeholder="0" className="font-mono" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Semester Fee (₹)</Label>
-            <Input type="number" min="0" value={form.tuitionFee} onChange={(e) => setForm({ ...form, tuitionFee: e.target.value })} placeholder="45000" className="font-mono" />
+            <Input type="number" min="0" value={form.tuitionFee} onChange={(e) => setForm({ ...form, tuitionFee: e.target.value })} placeholder="0" className="font-mono" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Admission (₹)</Label>
-            <Input type="number" min="0" value={form.admissionFee} onChange={(e) => setForm({ ...form, admissionFee: e.target.value })} placeholder="5000" className="font-mono" />
+            <Input type="number" min="0" value={form.admissionFee} onChange={(e) => setForm({ ...form, admissionFee: e.target.value })} placeholder="0" className="font-mono" />
           </div>
           <div className="flex gap-2 items-end">
             <div className="space-y-1.5 flex-1">
               <Label className="text-xs font-semibold">Lab (₹)</Label>
-              <Input type="number" min="0" value={form.labFee} onChange={(e) => setForm({ ...form, labFee: e.target.value })} placeholder="2500" className="font-mono" />
+              <Input type="number" min="0" value={form.labFee} onChange={(e) => setForm({ ...form, labFee: e.target.value })} placeholder="0" className="font-mono" />
             </div>
             <Button onClick={saveRule} disabled={busy}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
