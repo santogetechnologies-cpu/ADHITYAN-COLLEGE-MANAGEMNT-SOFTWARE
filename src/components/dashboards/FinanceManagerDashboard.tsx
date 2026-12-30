@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { hrPayrollFundService, type HRFundLedger, type HRPayrollRequirement } from '@/services/hrPayrollFundService';
 import { corporatePayoutService, type CorporateTransferRecord, type PayoutGatewayStatus } from '@/services/corporatePayoutService';
@@ -72,9 +73,27 @@ export default function FinanceManagerDashboard() {
   const { collegeCourses } = useCollegeCourses();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [activeFinanceTab, setActiveFinanceTab] = useState<
-    'overview' | 'student_fees' | 'structures' | 'expenses' | 'scholarships' | 'receipts' | 'reports' | 'hr_payroll'
-  >('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validFinanceTabs = [
+    'overview',
+    'student_fees',
+    'structures',
+    'expenses',
+    'scholarships',
+    'receipts',
+    'reports',
+    'hr_payroll',
+  ] as const;
+  type FinanceTab = typeof validFinanceTabs[number];
+  const urlTab = searchParams.get('tab');
+  const activeFinanceTab: FinanceTab =
+    urlTab && (validFinanceTabs as readonly string[]).includes(urlTab) ? (urlTab as FinanceTab) : 'overview';
+  const setActiveFinanceTab = (nextTab: FinanceTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'overview') next.delete('tab');
+    else next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
 
   // Core Data State
   const [studentFees, setStudentFees] = useState<StudentFee[]>([]);
@@ -732,76 +751,6 @@ export default function FinanceManagerDashboard() {
             Collect Fee Payment
           </Button>
         </div>
-      </div>
-
-      {/* Finance Portal Sub-Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'overview' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('overview')}
-          className="text-xs font-bold"
-        >
-          Overview & Telemetry
-        </Button>
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'student_fees' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('student_fees')}
-          className="text-xs font-bold"
-        >
-          Student Fee Accounts ({studentFees.length})
-        </Button>
-        {canConfigureFees && (
-          <Button
-            size="sm"
-            variant={activeFinanceTab === 'structures' ? 'default' : 'outline'}
-            onClick={() => setActiveFinanceTab('structures')}
-            className="text-xs font-bold"
-          >
-            Fee Setup
-          </Button>
-        )}
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'expenses' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('expenses')}
-          className="text-xs font-bold"
-        >
-          Expenses & Vouchers
-        </Button>
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'scholarships' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('scholarships')}
-          className="text-xs font-bold"
-        >
-          Scholarships & Waivers
-        </Button>
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'receipts' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('receipts')}
-          className="text-xs font-bold"
-        >
-          Official Receipts ({receipts.length})
-        </Button>
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'reports' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('reports')}
-          className="text-xs font-bold"
-        >
-          Financial Reports
-        </Button>
-        <Button
-          size="sm"
-          variant={activeFinanceTab === 'hr_payroll' ? 'default' : 'outline'}
-          onClick={() => setActiveFinanceTab('hr_payroll')}
-          className="text-xs font-bold"
-        >
-          Corporate Payroll Treasury
-        </Button>
       </div>
 
       {/* 1. OVERVIEW TAB */}

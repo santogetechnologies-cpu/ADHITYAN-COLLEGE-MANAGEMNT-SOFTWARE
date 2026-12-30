@@ -89,7 +89,14 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     home: '/dashboard/finance_manager',
     allowedRoutes: ['/data-centre', '/dashboard', '/finance', '/accounts'],
     navItems: [
-      { label: 'Finance Hub', path: '/dashboard/finance_manager' },
+      { label: 'Overview & Telemetry', path: '/dashboard/finance_manager?tab=overview' },
+      { label: 'Student Fee Accounts', path: '/dashboard/finance_manager?tab=student_fees' },
+      { label: 'Fee Setup', path: '/dashboard/finance_manager?tab=structures' },
+      { label: 'Expenses & Vouchers', path: '/dashboard/finance_manager?tab=expenses' },
+      { label: 'Scholarships & Waivers', path: '/dashboard/finance_manager?tab=scholarships' },
+      { label: 'Official Receipts', path: '/dashboard/finance_manager?tab=receipts' },
+      { label: 'Financial Reports', path: '/dashboard/finance_manager?tab=reports' },
+      { label: 'Corporate Payroll Treasury', path: '/dashboard/finance_manager?tab=hr_payroll' },
     ],
   },
   financier: {
