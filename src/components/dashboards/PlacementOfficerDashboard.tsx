@@ -470,7 +470,7 @@ export default function PlacementOfficerDashboard() {
 
       {/* KPI Cards */}
       <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:shadow-md hover:border-emerald-300 hover:-translate-y-0.5">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Highest Package</span>
@@ -480,7 +480,7 @@ export default function PlacementOfficerDashboard() {
             <span className="text-[11px] text-slate-500">Avg: {average !== null ? `₹ ${average.toFixed(1)} LPA` : '—'}</span>
           </CardContent>
         </Card>
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:shadow-md hover:border-blue-300 hover:-translate-y-0.5">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Registered Students</span>
@@ -490,7 +490,7 @@ export default function PlacementOfficerDashboard() {
             <span className="text-[11px] text-slate-500">{applications.length} total applications</span>
           </CardContent>
         </Card>
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:shadow-md hover:border-primary/40 hover:-translate-y-0.5">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Shortlisted / Selected</span>
@@ -502,7 +502,7 @@ export default function PlacementOfficerDashboard() {
             </span>
           </CardContent>
         </Card>
-        <Card className="bg-white border-slate-200/80 shadow-2xs">
+        <Card className="bg-white border-slate-200/80 shadow-2xs transition-all duration-200 hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium uppercase tracking-wider">Partner Recruiters</span>
@@ -517,7 +517,7 @@ export default function PlacementOfficerDashboard() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         {/* 1. Drives & Applications */}
         <TabsContent value="drives" className="mt-4">
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base font-bold">Recruitment Drives ({filteredDrives.length})</CardTitle>
@@ -544,7 +544,7 @@ export default function PlacementOfficerDashboard() {
                     {filteredDrives.length === 0 ? (
                       <tr><td colSpan={5} className="p-6 text-center text-slate-500">No placement drives created yet.</td></tr>
                     ) : filteredDrives.map((d) => (
-                      <tr key={d.id} className="hover:bg-slate-50/70">
+                      <tr key={d.id} className="transition-colors duration-150 hover:bg-slate-50/90">
                         <td className="p-3">
                           <div className="font-bold text-slate-900">{d.company_name}</div>
                           <div className="text-slate-600">{d.job_title}</div>
@@ -585,7 +585,7 @@ export default function PlacementOfficerDashboard() {
 
         {/* 2. Student Eligibility */}
         <TabsContent value="eligibility" className="mt-4">
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base font-bold">Student Eligibility Directory ({eligibleStudents.length})</CardTitle>
@@ -612,7 +612,7 @@ export default function PlacementOfficerDashboard() {
                 </thead>
                 <tbody className="divide-y">
                   {eligibleStudents.map(s => (
-                    <tr key={s.user_id} className="hover:bg-slate-50/70">
+                    <tr key={s.user_id} className="transition-colors duration-150 hover:bg-slate-50/90">
                       <td className="p-3">
                         <div className="font-bold">{s.name}</div>
                         <div className="text-[10px] font-mono text-slate-500">{s.student_code}</div>
@@ -635,7 +635,7 @@ export default function PlacementOfficerDashboard() {
 
         {/* 3. Companies */}
         <TabsContent value="companies" className="mt-4">
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-3 border-b flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-base font-bold">Company Management ({companies.length})</CardTitle>
@@ -648,7 +648,7 @@ export default function PlacementOfficerDashboard() {
                 const companyDrives = drives.filter(d => d.company_name.toLowerCase() === c.name.toLowerCase());
                 const hires = applications.filter(a => a.status === 'Selected' && companyDrives.some(d => d.id === a.drive_id)).length;
                 return (
-                  <div key={c.id} className="border rounded-xl p-3 space-y-1">
+                  <div key={c.id} className="border rounded-xl p-3 space-y-1 transition-all duration-200 hover:bg-slate-50/80 hover:border-primary/40 hover:shadow-sm">
                     <div className="flex justify-between items-center">
                       <span className="font-bold text-sm">{c.name}</span>
                       <Badge variant="outline" className="text-[10px]">{companyDrives.length} drive(s) • {hires} hire(s)</Badge>
@@ -664,7 +664,7 @@ export default function PlacementOfficerDashboard() {
 
         {/* 4. Interviews & Offers */}
         <TabsContent value="interviews" className="mt-4 space-y-4">
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-3 border-b flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-base font-bold">Interview Schedule ({interviews.length})</CardTitle>
@@ -674,7 +674,7 @@ export default function PlacementOfficerDashboard() {
             </CardHeader>
             <CardContent className="p-4 space-y-2 text-xs">
               {interviews.length === 0 ? <p className="text-muted-foreground text-center py-4">No interviews scheduled yet.</p> : interviews.map(iv => (
-                <div key={iv.id} className="border rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div key={iv.id} className="border rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-all duration-200 hover:bg-slate-50/80 hover:border-primary/40 hover:shadow-sm">
                   <div>
                     <div className="font-bold">{iv.company_name} — {iv.round}</div>
                     <div className="text-slate-600">{iv.date} {iv.time ? `at ${iv.time}` : ''} • Venue: {iv.venue || 'Campus'}</div>
@@ -686,14 +686,14 @@ export default function PlacementOfficerDashboard() {
             </CardContent>
           </Card>
 
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-3 border-b">
               <CardTitle className="text-base font-bold">Recorded Offers ({offers.length})</CardTitle>
               <CardDescription className="text-xs">Selected student offers with CTC package and joining dates</CardDescription>
             </CardHeader>
             <CardContent className="p-4 space-y-2 text-xs">
               {offers.length === 0 ? <p className="text-muted-foreground text-center py-4">No offers recorded yet. Record an offer from a drive's Applicants list.</p> : offers.map(o => (
-                <div key={o.id} className="border rounded-lg p-3 flex justify-between items-center">
+                <div key={o.id} className="border rounded-lg p-3 flex justify-between items-center transition-all duration-200 hover:bg-slate-50/80 hover:border-primary/40 hover:shadow-sm">
                   <div>
                     <div className="font-bold">{o.student_name} — {o.company_name} ({o.role})</div>
                     <div className="text-slate-500">Joining: {o.joining_date || 'TBD'} {o.notes ? `• ${o.notes}` : ''}</div>
@@ -707,7 +707,7 @@ export default function PlacementOfficerDashboard() {
 
         {/* 5. Placement Announcements */}
         <TabsContent value="training" className="mt-4 grid grid-cols-1 gap-4">
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-3 border-b">
               <CardTitle className="text-base font-bold flex items-center gap-2"><Megaphone className="w-4 h-4 text-primary" /> Placement Announcements</CardTitle>
               <CardDescription className="text-xs">Broadcast notices to Student Placement Portal</CardDescription>
@@ -722,7 +722,7 @@ export default function PlacementOfficerDashboard() {
               )}
               <div className="space-y-2 max-h-56 overflow-y-auto">
                 {announcements.map(a => (
-                  <div key={a.id} className="border rounded-lg p-2.5">
+                  <div key={a.id} className="border rounded-lg p-2.5 transition-all duration-200 hover:bg-slate-50/80 hover:border-primary/40 hover:shadow-sm">
                     <div className="font-semibold">{a.title}</div>
                     <div className="text-slate-600">{a.message}</div>
                   </div>
@@ -739,7 +739,7 @@ export default function PlacementOfficerDashboard() {
               <Download className="w-3.5 h-3.5 mr-1.5" /> Export Placement CSV Report
             </Button>
           </div>
-          <Card className="bg-white border-slate-200/80 shadow-2xs">
+          <Card className="bg-white border-slate-200/80 shadow-2xs transition-shadow duration-200 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-bold">Department-wise Applications vs Selections</CardTitle>
             </CardHeader>
@@ -960,7 +960,7 @@ export default function PlacementOfficerDashboard() {
                 {applications.filter(a => a.drive_id === applicantsFor?.id).length === 0 ? (
                   <tr><td colSpan={5} className="p-6 text-center text-slate-500">No applications yet.</td></tr>
                 ) : applications.filter(a => a.drive_id === applicantsFor?.id).map(a => (
-                  <tr key={a.id} className="border-b last:border-0">
+                  <tr key={a.id} className="border-b last:border-0 transition-colors duration-150 hover:bg-slate-50/90">
                     <td className="p-2"><div className="font-semibold">{a.student_name}</div><div className="text-[10px] text-slate-500 font-mono">{a.roll_number}</div></td>
                     <td className="p-2">{a.department}</td>
                     <td className="p-2 text-right font-mono">{a.cgpa} {a.cgpa_verified ? '✓' : ''}</td>
