@@ -25,6 +25,7 @@ import { ROLE_CONFIGS } from '@/config/roles';
 export function AccountProvisioningWorkspace() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const isReceptionist = user?.role === 'receptionist';
   const backTarget = user?.role === 'admin' ? '/admin' : (ROLE_CONFIGS[user?.role || 'receptionist']?.home || '/dashboard/receptionist');
   const backLabel = user?.role === 'admin' ? 'Admin Console' : 'Back to Dashboard';
   const [activeTab, setActiveTab] = useState<'admission' | 'student_import' | 'parent_import' | 'combined_import'>('admission');
@@ -106,9 +107,12 @@ export function AccountProvisioningWorkspace() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         
         {/* Independence & Telemetry Widget */}
-        <IndependenceStatsCard stats={stats} isLoading={isLoadingStats} />
+        <IndependenceStatsCard stats={stats} isLoading={isLoadingStats} showArchitectureBanner={!isReceptionist} />
 
         {/* 4 Separated Functional Workflow Tabs */}
+        {isReceptionist ? (
+          <StudentAdmissionSection onStatusChange={loadStats} hideAwaitingLoginSection />
+        ) : (
         <Tabs value={activeTab} onValueChange={(val: any) => setActiveTab(val)} className="w-full">
           <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full bg-slate-200/80 p-1 rounded-xl">
             <TabsTrigger value="admission" className="text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-indigo-900 data-[state=active]:shadow-2xs">
@@ -152,6 +156,7 @@ export function AccountProvisioningWorkspace() {
             <CombinedBulkImportTab onSuccess={loadStats} />
           </TabsContent>
         </Tabs>
+        )}
 
       </main>
 

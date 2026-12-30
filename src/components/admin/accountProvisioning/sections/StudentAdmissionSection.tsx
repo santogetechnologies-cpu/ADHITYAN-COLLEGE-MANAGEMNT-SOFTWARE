@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApprovedAdmissionsAwaitingLoginSection } from '@/components/admission/ApprovedAdmissionsAwaitingLoginSection';
 
-interface StudentAdmissionSectionProps { onStatusChange: () => void }
+interface StudentAdmissionSectionProps { onStatusChange: () => void; hideAwaitingLoginSection?: boolean }
 
 const STAGES = ['Approved', 'Offered', 'Enrolled'];
 
@@ -18,7 +18,7 @@ const STAGES = ['Approved', 'Offered', 'Enrolled'];
  * step is validated and audited. This screen used to create and change merit-list rows directly (invented merit score 88,
  * rank 1, a made-up email domain), bypassing that lifecycle.
  */
-export function StudentAdmissionSection({ onStatusChange }: StudentAdmissionSectionProps) {
+export function StudentAdmissionSection({ onStatusChange, hideAwaitingLoginSection = false }: StudentAdmissionSectionProps) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,12 +39,14 @@ export function StudentAdmissionSection({ onStatusChange }: StudentAdmissionSect
 
   return (
     <div className="space-y-6">
-      <ApprovedAdmissionsAwaitingLoginSection
-        onAccountProvisioned={() => {
-          void load();
-          onStatusChange();
-        }}
-      />
+      {!hideAwaitingLoginSection && (
+        <ApprovedAdmissionsAwaitingLoginSection
+          onAccountProvisioned={() => {
+            void load();
+            onStatusChange();
+          }}
+        />
+      )}
 
       <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
         <div>

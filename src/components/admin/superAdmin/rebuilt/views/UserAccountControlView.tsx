@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminUserService, AdminManagedUser } from '@/services/adminUserService';
 import { UserRole } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { 
   Users, 
   Search, 
@@ -37,6 +38,9 @@ export function UserAccountControlView() {
   const [newPassword, setNewPassword] = useState('');
   const [isResetting, setIsResetting] = useState(false);
 
+  // Dynamic departments from live college_courses table
+  const [departments, setDepartments] = useState<string[]>([]);
+
   // New User Dialog
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -44,8 +48,22 @@ export function UserAccountControlView() {
     email: '',
     password: '',
     role: 'student' as UserRole,
-    department: 'Cardiac Technology'
+    department: ''
   });
+
+  useEffect(() => {
+    supabase
+      .from('college_courses')
+      .select('name')
+      .eq('is_active', true)
+      .order('name', { ascending: true })
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setDepartments(data.map((c: any) => String(c.name || '').trim()).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     loadUsers();
@@ -97,6 +115,10 @@ export function UserAccountControlView() {
       toast.error('Password cannot be empty');
       return;
     }
+    if (newPassword.trim().length < 6) {
+      toast.error('Password must be at least 6 characters long');
+      return;
+    }
     setIsResetting(true);
     try {
       await adminUserService.resetUserPassword(resetUser.id, newPassword.trim());
@@ -116,17 +138,21 @@ export function UserAccountControlView() {
       toast.error('All fields are required');
       return;
     }
+    if (createForm.password.trim().length < 6) {
+      toast.error('Password must be at least 6 characters long');
+      return;
+    }
     try {
       await adminUserService.createUser({
         name: createForm.name,
         email: createForm.email,
         password: createForm.password,
         role: createForm.role,
-        department: createForm.department
+        department: createForm.department || undefined
       });
       toast.success(`User account created for ${createForm.name}`);
       setIsCreateOpen(false);
-      setCreateForm({ name: '', email: '', password: '', role: 'student', department: 'Cardiac Technology' });
+      setCreateForm({ name: '', email: '', password: '', role: 'student', department: '' });
       loadUsers();
     } catch (err: any) {
       toast.error(`Account creation failed: ${err.message || 'Error'}`);
@@ -203,11 +229,20 @@ export function UserAccountControlView() {
                 <SelectItem value="all">All Roles ({users.length})</SelectItem>
                 <SelectItem value="admin">Administrators</SelectItem>
                 <SelectItem value="principal">Principals</SelectItem>
-                <SelectItem value="teacher">Teachers & Faculty</SelectItem>
+                <SelectItem value="hod">Heads of Department (HOD)</SelectItem>
+                <SelectItem value="coe">Controller of Examinations</SelectItem>
+                <SelectItem value="teacher">Teachers &amp; Faculty</SelectItem>
                 <SelectItem value="student">Students</SelectItem>
                 <SelectItem value="parent">Parents</SelectItem>
                 <SelectItem value="finance_manager">Finance Managers</SelectItem>
+                <SelectItem value="accountant">Accountants</SelectItem>
+                <SelectItem value="hr_manager">HR Managers</SelectItem>
                 <SelectItem value="receptionist">Receptionists</SelectItem>
+                <SelectItem value="librarian">Librarians</SelectItem>
+                <SelectItem value="hostel_warden">Hostel Wardens</SelectItem>
+                <SelectItem value="store_manager">Store Managers</SelectItem>
+                <SelectItem value="transport_driver">Transport Drivers</SelectItem>
+                <SelectItem value="placement_officer">Placement Officers</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -435,14 +470,43 @@ export function UserAccountControlView() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="student">Student</SelectItem>
+                      <SelectItem value="parent">Parent</SelectItem>
                       <SelectItem value="teacher">Teacher</SelectItem>
+                      <SelectItem value="hod">HOD</SelectItem>
+                      <SelectItem value="coe">Controller of Examinations</SelectItem>
                       <SelectItem value="principal">Principal</SelectItem>
                       <SelectItem value="finance_manager">Finance Manager</SelectItem>
+                      <SelectItem value="accountant">Accountant</SelectItem>
+                      <SelectItem value="hr_manager">HR Manager</SelectItem>
                       <SelectItem value="receptionist">Receptionist</SelectItem>
+                      <SelectItem value="librarian">Librarian</SelectItem>
+                      <SelectItem value="hostel_warden">Hostel Warden</SelectItem>
+                      <SelectItem value="store_manager">Store Manager</SelectItem>
+                      <SelectItem value="transport_driver">Transport Driver</SelectItem>
+                      <SelectItem value="placement_officer">Placement Officer</SelectItem>
                       <SelectItem value="admin">Administrator</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
+                {departments.length > 0 && (
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Department / Course (optional)</label>
+                    <Select
+                      value={createForm.department || '__none__'}
+                      onValueChange={(val) => setCreateForm({ ...createForm, department: val === '__none__' ? '' : val })}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Select department" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">None / General</SelectItem>
+                        {departments.map((dept) => (
+                          <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
 
               <DialogFooter>

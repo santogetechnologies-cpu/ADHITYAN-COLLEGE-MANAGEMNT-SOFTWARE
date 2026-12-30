@@ -228,33 +228,27 @@ export function RebuiltSuperAdminControlCenter() {
     }
   };
 
-  // Rollback to Snapshot
-  const handleRollbackSelected = async (snapshotData: any, versionTag: string) => {
-    if (!masterConfig) return;
+  // Rollback to real append-only release in app_setting_versions via RPC
+  const handleRollbackSelected = async (versionNumber: number, versionTag: string) => {
     setIsSaving(true);
     try {
-      const merged: MasterSystemConfigState = {
-        ...masterConfig,
-        ...snapshotData,
-        activeReleaseVersion: versionTag
-      };
-      const ok = await superAdminService.saveMasterConfiguration(merged);
-      if (!ok) {
-        toast.error('Rollback failed: could not persist restored configuration.');
+      const result = await superAdminService.rollbackConfiguration(versionNumber, {
+        email: user?.email || 'admin@adhityan.edu.in',
+        id: user?.id,
+      });
+      if (!result.success) {
+        toast.error(`Rollback failed: ${result.error || 'Error'}`);
         return;
       }
-      const pub = await superAdminService.publishRelease(
-        `Rollback to ${versionTag}`,
-        `Restored and published configuration from ${versionTag}.`,
-        user?.email || 'admin@adhityan.edu.in'
-      );
-      if (!pub.success) {
-        toast.error(`Rollback saved as draft, but live publish failed: ${pub.error || 'Error'}`);
-        return;
-      }
-      setMasterConfig({ ...merged, activeReleaseVersion: pub.release?.release_version || versionTag });
+      const verifiedLive = await superAdminService.getMasterConfiguration({ includeDrafts: false, force: true });
+      setMasterConfig(verifiedLive);
       setHasUnsavedChanges(false);
-      window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: pub.release?.release_version || versionTag } }));
+      setHasPendingDraft(false);
+      await Promise.all([
+        reloadCollegeData(),
+        permissionEnforcementService.refreshConfig(true),
+      ]);
+      window.dispatchEvent(new CustomEvent('system_config_published', { detail: { version: verifiedLive.activeReleaseVersion || versionTag } }));
       toast.success(`Rolled back and published configuration live from ${versionTag}.`);
     } finally {
       setIsSaving(false);

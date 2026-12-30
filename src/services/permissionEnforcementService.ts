@@ -94,6 +94,14 @@ class PermissionEnforcementService {
       '/admin/campus-store': 'store',
       '/admin/finance': 'finance',
       '/finance': 'finance',
+      '/dashboard/hr_manager': 'faculty',
+      '/hr': 'payroll',
+      '/admin/hr': 'payroll',
+      '/admin/teachers': 'faculty',
+      '/admin/staff': 'faculty',
+      '/admin/users': 'faculty',
+      '/admin/audit-log': 'compliance',
+      '/admin/settings': 'compliance',
       '/teachers/create-assignment': 'academics',
       '/teachers/message-parents': 'communication',
       '/teachers/generate-report': 'academics',
@@ -195,13 +203,30 @@ class PermissionEnforcementService {
     const requiredPerm = `${entity}:${action}`;
     const wildcardPerm = `${entity}:manage`;
 
-    // Map common domain aliases
+    // Map common domain aliases so Super Admin role presets work seamlessly with CRUD enforcement
     const aliases: Record<string, string[]> = {
       'attendance:create': ['mark_attendance', 'attendance:write'],
       'attendance:edit': ['mark_attendance', 'attendance:write'],
       'attendance:view': ['view_assigned_students', 'attendance:read'],
       'academics:create': ['create_assignment', 'assignments:write'],
-      'academics:edit': ['post_daily_lesson', 'assignments:write']
+      'academics:edit': ['post_daily_lesson', 'assignments:write'],
+      'staff:view': ['manage_staff_records', 'faculty:read'],
+      'staff:create': ['manage_staff_records', 'faculty:create'],
+      'staff:edit': ['manage_staff_records', 'faculty:edit'],
+      'faculty:view': ['manage_staff_records'],
+      'faculty:create': ['manage_staff_records'],
+      'faculty:edit': ['manage_staff_records'],
+      'leaves:view': ['review_leaves', 'leave:read'],
+      'leaves:approve': ['review_leaves', 'leave:approve'],
+      'leaves:edit': ['review_leaves', 'leave:write'],
+      'payroll:view': ['view_payroll', 'payroll:read'],
+      'admissions:create': ['intake_admissions', 'admissions:write'],
+      'admissions:view': ['intake_admissions', 'admissions:read'],
+      'visitors:create': ['log_visitors'],
+      'appointments:create': ['schedule_appointments'],
+      'library:create': ['catalog_books', 'issue_return_books'],
+      'library:edit': ['catalog_books', 'issue_return_books'],
+      'library:view': ['catalog_books', 'issue_return_books', 'manage_digital_resources'],
     };
     const matchedAliases = aliases[requiredPerm] || [];
 

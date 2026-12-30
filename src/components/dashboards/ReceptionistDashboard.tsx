@@ -47,7 +47,6 @@ import { supabase } from '@/lib/supabase';
 import { ReceptionVisitor, ReceptionAppointment, ReceptionEnquiry, CalendarEvent, Profile, AdmissionApplication } from '@/types/database.types';
 import { useToast } from '@/hooks/use-toast';
 import { ComprehensiveAdmissionDialog } from '@/components/admission/ComprehensiveAdmissionDialog';
-import { ApprovedAdmissionsAwaitingLoginSection } from '@/components/admission/ApprovedAdmissionsAwaitingLoginSection';
 import { ComprehensiveStudentSearchDialog } from '@/components/reception/ComprehensiveStudentSearchDialog';
 import { ParentAccountManagementDialog } from '@/components/parent/ParentAccountManagementDialog';
 import { useCollegeCourses } from '@/hooks/useCollegeCourses';
@@ -168,11 +167,11 @@ export default function ReceptionistDashboard() {
   const loadReceptionData = useCallback(async () => {
     try {
       const [visData, appData, enqData, eventsData, admissionApps] = await Promise.all([
-        db.getReceptionVisitors(),
-        db.getReceptionAppointments(),
-        db.getReceptionEnquiries(),
-        db.getCalendarEvents(),
-        db.getAdmissionApplications()
+        db.getReceptionVisitors().catch(() => []),
+        db.getReceptionAppointments().catch(() => []),
+        db.getReceptionEnquiries().catch(() => []),
+        db.getCalendarEvents().catch(() => []),
+        db.getAdmissionApplications().catch(() => [])
       ]);
       setVisitors(visData || []);
       setAppointments(appData || []);
@@ -327,6 +326,12 @@ export default function ReceptionistDashboard() {
           notes: ''
         });
         loadReceptionData();
+      } else {
+        toast({
+          title: 'Booking Failed',
+          description: 'Unable to save appointment in Supabase. Please verify your permissions and try again.',
+          variant: 'destructive'
+        });
       }
     } catch (err: any) {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
@@ -777,7 +782,8 @@ export default function ReceptionistDashboard() {
                 </div>
               </div>
             ) : (
-              appointments.slice(0, 5).map((appointment) => (
+              <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              {appointments.map((appointment) => (
                 <div key={appointment.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors">
                   <div className="flex-1 pr-2">
                     <div className="font-medium">{appointment.person}</div>
@@ -809,7 +815,8 @@ export default function ReceptionistDashboard() {
                     </Button>
                   </div>
                 </div>
-              ))
+              ))}
+              </div>
             )}
           </CardContent>
         </Card>
@@ -1026,9 +1033,6 @@ export default function ReceptionistDashboard() {
           )}
         </CardContent>
       </Card>
-
-      {/* APPROVED ADMISSIONS AWAITING PORTAL LOGIN SETUP */}
-      <ApprovedAdmissionsAwaitingLoginSection onAccountProvisioned={loadReceptionData} />
 
       {/* Recent Enquiries & Follow-ups */}
       <Card className="transition-all duration-200 hover:-translate-y-1 hover:border-[#EE7022]/55 hover:shadow-[0_14px_28px_-12px_rgba(91,26,3,0.18)]">

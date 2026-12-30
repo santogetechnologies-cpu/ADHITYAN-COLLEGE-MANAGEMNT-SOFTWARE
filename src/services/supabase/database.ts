@@ -3383,11 +3383,17 @@ export const db = {
 
   async getReceptionAppointments(): Promise<T.ReceptionAppointment[]> {
     try {
-      let { data, error } = await supabase.from('reception_appointments').select('*').order('time');
+      let { data, error } = await supabase
+        .from('reception_appointments')
+        .select('*')
+        .order('created_at', { ascending: false });
       if (error || !data || data.length === 0) {
         const admin = await getAdminClient();
         if (admin) {
-          const res = await admin.from('reception_appointments').select('*').order('time');
+          const res = await admin
+            .from('reception_appointments')
+            .select('*')
+            .order('created_at', { ascending: false });
           if (!res.error && res.data && res.data.length > 0) {
             data = res.data;
             error = null;
@@ -3400,9 +3406,9 @@ export const db = {
         const userMatch = with_whom.match(/\[UID:\s*([^\]]+)\]/);
         const telMatch = with_whom.match(/\[Tel:\s*([^\]]+)\]/);
         const notesMatch = with_whom.match(/\[Notes:\s*([^\]]+)\]/);
-        const with_user_id = userMatch ? userMatch[1].trim() : (a.with_user_id || undefined);
-        const contact = telMatch ? telMatch[1].trim() : (a.contact || undefined);
-        const notes = notesMatch ? notesMatch[1].trim() : (a.notes || undefined);
+        const with_user_id = a.with_user_id || (userMatch ? userMatch[1].trim() : undefined);
+        const contact = a.contact || (telMatch ? telMatch[1].trim() : undefined);
+        const notes = a.notes || (notesMatch ? notesMatch[1].trim() : undefined);
         const cleanWithWhom = with_whom
           .replace(/\[UID:[^\]]+\]/g, '')
           .replace(/\[Tel:[^\]]+\]/g, '')
@@ -3425,6 +3431,19 @@ export const db = {
 
   async createReceptionAppointment(appointment: Omit<T.ReceptionAppointment, 'id' | 'created_at'>): Promise<T.ReceptionAppointment | null> {
     try {
+      const todayIso = new Date().toISOString().split('T')[0];
+      const fullRow: Record<string, any> = {
+        person: appointment.person,
+        with_whom: appointment.with_whom,
+        with_user_id: appointment.with_user_id || null,
+        contact: appointment.contact || null,
+        notes: appointment.notes || null,
+        appointment_date: (appointment as any).appointment_date || todayIso,
+        time: appointment.time,
+        type: appointment.type,
+        status: appointment.status || 'scheduled',
+      };
+
       const packWithWhom = [
         appointment.with_whom,
         appointment.with_user_id ? `[UID: ${appointment.with_user_id}]` : '',
@@ -3432,7 +3451,7 @@ export const db = {
         appointment.notes ? `[Notes: ${appointment.notes}]` : '',
       ].filter(Boolean).join(' ');
 
-      const rowToInsert = {
+      const legacyRow = {
         person: appointment.person,
         with_whom: packWithWhom,
         time: appointment.time,
@@ -3440,11 +3459,20 @@ export const db = {
         status: appointment.status || 'scheduled',
       };
 
-      let { data, error } = await supabase.from('reception_appointments').insert(rowToInsert).select().single();
+      let { data, error } = await supabase.from('reception_appointments').insert(fullRow).select().single();
+      // Fallback for older schemas missing optional columns
+      if (error && (error.code === '42703' || /column/i.test(error.message || ''))) {
+        const retry = await supabase.from('reception_appointments').insert(legacyRow).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) {
         const admin = await getAdminClient();
         if (admin) {
-          const res = await admin.from('reception_appointments').insert(rowToInsert).select().single();
+          let res = await admin.from('reception_appointments').insert(fullRow).select().single();
+          if (res.error && (res.error.code === '42703' || /column/i.test(res.error.message || ''))) {
+            res = await admin.from('reception_appointments').insert(legacyRow).select().single();
+          }
           if (!res.error && res.data) {
             data = res.data;
             error = null;
@@ -3459,9 +3487,9 @@ export const db = {
       return {
         ...data,
         with_whom: appointment.with_whom,
-        with_user_id: appointment.with_user_id,
-        contact: appointment.contact,
-        notes: appointment.notes,
+        with_user_id: data.with_user_id || appointment.with_user_id,
+        contact: data.contact || appointment.contact,
+        notes: data.notes || appointment.notes,
       };
     } catch (err) {
       console.error('createReceptionAppointment error:', err);

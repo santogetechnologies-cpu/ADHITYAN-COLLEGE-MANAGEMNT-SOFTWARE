@@ -148,7 +148,7 @@ export function RoleControlCenterView({
   const navItems = masterConfig.navigation[selectedRoleKey]?.items || [];
   const widgets = masterConfig.dashboards[selectedRoleKey]?.widgets || [];
 
-  // 1. Page Access Toggle
+  // 1. Page Access Toggle — updates both allowedRoutes AND masterConfig.pages[role].pages (enforced at runtime)
   const toggleRouteAccess = (routePath: string, enabled: boolean) => {
     const currentRoutes = currentRoleConfig.allowedRoutes || [];
     const nextRoutes = enabled
@@ -158,6 +158,27 @@ export function RoleControlCenterView({
     onUpdateRoleConfig(selectedRoleKey, {
       ...currentRoleConfig,
       allowedRoutes: nextRoutes
+    });
+
+    const routeMeta = STANDARD_ROUTES_CATALOG.find(r => r.path === routePath);
+    const existingPages = masterConfig.pages?.[selectedRoleKey]?.pages || [];
+    const hasEntry = existingPages.some(p => p.path === routePath);
+    const nextPages = hasEntry
+      ? existingPages.map(p => (p.path === routePath ? { ...p, enabled } : p))
+      : [
+          ...existingPages,
+          {
+            id: `page_${routePath.replace(/[^a-z0-9]/gi, '_')}`,
+            path: routePath,
+            label: routeMeta?.label || routePath,
+            module: routeMeta?.module || 'general',
+            enabled,
+          },
+        ];
+
+    onUpdateRolePage(selectedRoleKey, {
+      role: selectedRoleKey,
+      pages: nextPages,
     });
   };
 
@@ -650,9 +671,13 @@ export function RoleControlCenterView({
         {/* SUB-TAB 6: FORMS & FIELDS */}
         <TabsContent value="forms" className="mt-4">
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
-            <div className="pb-3 border-b border-slate-100">
+            <div className="pb-3 border-b border-slate-100 space-y-2">
               <h3 className="text-sm font-bold text-slate-900">Form Field Governance & Visibility</h3>
-              <p className="text-xs text-slate-500">Control field states across Student Admission, Fee Collection, and Course Creation forms.</p>
+              <p className="text-xs text-slate-500">Preview field rule toggles across Student Admission, Fee Collection, and Course Creation forms.</p>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 flex items-center gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                <span>Preview only: per-field visibility rules are not yet persisted to Supabase or enforced by form components.</span>
+              </div>
             </div>
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
@@ -696,9 +721,13 @@ export function RoleControlCenterView({
         {/* SUB-TAB 7: TABLES & DATA VISIBILITY */}
         <TabsContent value="tables" className="mt-4">
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
-            <div className="pb-3 border-b border-slate-100">
+            <div className="pb-3 border-b border-slate-100 space-y-2">
               <h3 className="text-sm font-bold text-slate-900">Table Columns & Data Masking</h3>
-              <p className="text-xs text-slate-500">Configure which columns {currentRoleConfig.label} can view, and apply data masking on sensitive identifiers.</p>
+              <p className="text-xs text-slate-500">Preview which columns {currentRoleConfig.label} can view, and masking rules on sensitive identifiers.</p>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 flex items-center gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                <span>Preview only: per-column masking rules are not yet persisted to Supabase or enforced by table components.</span>
+              </div>
             </div>
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
